@@ -42,7 +42,7 @@ export default function LoginScreen() {
   return (
     <div style={{ maxWidth: 320, margin: '60px auto', textAlign: 'center' }}>
       <div style={{ fontSize: 40, marginBottom: 8 }}>🎯</div>
-      <h2 style={{ marginBottom: 4 }}>Backsberger Open</h2>
+      <h1 style={{ margin: '0 0 4px', fontSize: 22, letterSpacing: 'normal' }}>Backsberger Open</h1>
       <p style={{ color: '#888', marginBottom: 24 }}>Wer bist du?</p>
 
       <div style={{ marginBottom: 16, textAlign: 'left' }}>
