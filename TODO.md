@@ -145,10 +145,10 @@ Phones must reach the app through a single address (LAN or Cloudflare Tunnel).
 
 **Branch:** `feature/fix-typescript-errors`
 
-- [ ] `BracketScreen.tsx`: correct `Array.from` typing (8 errors)
-- [ ] Test fixtures: match the current `Tournament` / `StandingEntry` types (3 errors)
-- [ ] `vite.config.ts`: accept the Vitest `test` section (1 error)
-- [ ] `npm run build` succeeds
+- [x] `BracketScreen.tsx`: correct `Array.from` typing (8 errors)
+- [x] Test fixtures: match the current `Tournament` / `StandingEntry` types (4 errors)
+- [x] `vite.config.ts`: accept the Vitest `test` section (1 error)
+- [x] `npm run build` succeeds
 
 ---
 

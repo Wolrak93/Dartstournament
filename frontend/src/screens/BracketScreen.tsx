@@ -110,13 +110,13 @@ export default function BracketScreen() {
   }, [lastEvent, loadBracket])
 
   // Always show 4 QF and 2 SF slots; fill missing ones with null (→ TBD)
-  const qfSlots = Array.from<KOMatchupRead | null>(
+  const qfSlots = Array.from(
     { length: 4 },
-    (_, i) => bracket?.quarter_finals[i] ?? null,
+    (_, i): KOMatchupRead | null => bracket?.quarter_finals[i] ?? null,
   )
-  const sfSlots = Array.from<KOMatchupRead | null>(
+  const sfSlots = Array.from(
     { length: 2 },
-    (_, i) => bracket?.semi_finals[i] ?? null,
+    (_, i): KOMatchupRead | null => bracket?.semi_finals[i] ?? null,
   )
 
   if (tournamentId === null) {
