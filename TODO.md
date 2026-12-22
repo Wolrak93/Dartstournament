@@ -132,12 +132,12 @@ Implementation plan: `docs/superpowers/plans/2026-06-07-cycle3-mobile-web-interf
 
 Phones must reach the app through a single address (LAN or Cloudflare Tunnel).
 
-- [ ] Vite proxy: forward `/api/*` (HTTP + WebSocket) to the backend, stripping the prefix
+- [x] Vite proxy: forward `/api/*` (HTTP + WebSocket) to the backend, stripping the prefix
       (prefix needed because `/mobile/bracket` is both a page and an API path)
-- [ ] `client.ts`: default to same-origin `/api`; `VITE_API_URL` still overrides
-- [ ] Allow the Cloudflare quick-tunnel hostname in the Vite dev server
-- [ ] Update `DEPLOYMENT.md` (LAN + tunnel instructions)
-- [ ] Tests: API and WebSocket base URLs
+- [x] `client.ts`: default to same-origin `/api`; `VITE_API_URL` still overrides
+- [x] Allow the Cloudflare quick-tunnel hostname in the Vite dev server
+- [x] Update `DEPLOYMENT.md` (LAN + tunnel instructions)
+- [x] Tests: API and WebSocket base URLs
 
 ---
 
