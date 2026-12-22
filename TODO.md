@@ -238,11 +238,11 @@ Gap from Cycle 1/2: only the quarter-finals and the first Lightning Round are ev
 
 Decision: the final is won with 2 legs; at 1:1 a third leg (501) decides.
 
-- [ ] Backend: legs in match, visits, state and undo
-- [ ] Main screen: show leg score, start the next leg
-- [ ] Mobile: show the leg score in the live match and the bracket
-- [ ] Mark the tournament as finished after final and third-place match; phones keep showing it
-- [ ] Tests: 2:0, 2:1, undo across a leg boundary
+- [x] Backend: legs in match, visits, state and undo
+- [x] Main screen: show leg score, start the next leg
+- [x] Mobile: show the leg score in the live match and the bracket
+- [x] Mark the tournament as finished after final and third-place match; phones keep showing it
+- [x] Tests: 2:0, 2:1, undo across a leg boundary
 
 ---
 

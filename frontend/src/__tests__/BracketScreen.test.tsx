@@ -63,6 +63,8 @@ function makeMatchup(
     starting_score_p2: 501,
     status: winnerId !== null ? 'finished' : 'pending',
     winner_id: winnerId,
+    legs_p1: null,
+    legs_p2: null,
   }
 }
 
@@ -260,5 +262,15 @@ describe('BracketScreen', () => {
     })
     renderBracket()
     await waitFor(() => expect(getKOBracket).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows the leg score of the final once a leg is played', async () => {
+    vi.mocked(getKOBracket).mockResolvedValue({
+      ...makeFullBracket(),
+      final: { ...makeMatchup(7, 'final', 1, 3), legs_p1: 1, legs_p2: 0 },
+      third_place: { ...makeMatchup(8, 'third_place', 5, 7) },
+    })
+    renderBracket()
+    expect(await screen.findByText('1 : 0')).toBeInTheDocument()
   })
 })

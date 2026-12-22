@@ -97,3 +97,9 @@
   width: 2rem;
   flex-shrink: 0;
 }
+
+.bracket-vs--legs {
+  color: #f3f4f6;
+  font-size: 1.1rem;
+  font-weight: 700;
+}

@@ -45,6 +45,10 @@ const makeState = (overrides: Partial<MatchStateResponse> = {}): MatchStateRespo
   current_player_id: 2,
   remaining_p1: 201,
   remaining_p2: 241,
+  legs_to_win: 1,
+  current_leg: 1,
+  legs_p1: 0,
+  legs_p2: 0,
   visit_count_p1: 2,
   visit_count_p2: 1,
   visit_count_p3: null,
@@ -152,5 +156,17 @@ describe('SpielePage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }))
     expect(await screen.findByText('Jonas vs Lena')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  })
+
+  it('shows the leg score of the final', async () => {
+    vi.mocked(getMobileMatches).mockResolvedValue(
+      makeMatches({ live: [{ ...LIVE, round_type: 'ko' }] }),
+    )
+    vi.mocked(getMatchState).mockResolvedValue(
+      makeState({ round_type: 'ko', legs_to_win: 2, current_leg: 2, legs_p1: 1 }),
+    )
+    render(<SpielePage />)
+    expect(await screen.findByText('Finale, Leg 2')).toBeInTheDocument()
+    expect(screen.getByText('Legs 1 : 0')).toBeInTheDocument()
   })
 })

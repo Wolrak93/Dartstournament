@@ -38,6 +38,7 @@ function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
     player4_id: null,
     starting_score_p1: 301,
     starting_score_p2: 301,
+    legs_to_win: 1,
     winner_id: null,
     starting_player_id: null,
     status: 'pending',

@@ -26,6 +26,12 @@ function PlayerName({ name, winner }: { name: string | null; winner: string | nu
   )
 }
 
+// Only the final has a leg score.
+function legScore(match: BracketMatch): string | null {
+  if (!('legs_p1' in match) || !match.legs_p1 && !match.legs_p2) return null
+  return `${match.legs_p1} : ${match.legs_p2}`
+}
+
 function Round({ label, matches }: { label: string; matches: BracketMatch[] }) {
   return (
     <section aria-label={label}>
@@ -37,7 +43,11 @@ function Round({ label, matches }: { label: string; matches: BracketMatch[] }) {
             className={match.is_completed ? 'mobile-bracket-match mobile-bracket-match--completed' : 'mobile-bracket-match'}
           >
             <PlayerName name={match.player1_name} winner={match.winner_name} />
-            <span className="mobile-bracket-vs">vs</span>
+            {legScore(match) !== null ? (
+              <span className="mobile-bracket-legs">{legScore(match)}</span>
+            ) : (
+              <span className="mobile-bracket-vs">vs</span>
+            )}
             <PlayerName name={match.player2_name} winner={match.winner_name} />
           </li>
         ))}

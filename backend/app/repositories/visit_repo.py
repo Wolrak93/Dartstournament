@@ -18,10 +18,12 @@ async def create_visit(
     dart3: int,
     total: int,
     is_bust: bool,
+    leg_number: int = 1,
 ) -> Visit:
     visit = Visit(
         match_id=match_id,
         player_id=player_id,
+        leg_number=leg_number,
         visit_number=visit_number,
         dart1=dart1,
         dart2=dart2,
@@ -42,7 +44,7 @@ async def list_visits_by_match_and_player(
     result = await db.execute(
         select(Visit)
         .where(Visit.match_id == match_id, Visit.player_id == player_id)
-        .order_by(Visit.visit_number)
+        .order_by(Visit.leg_number, Visit.visit_number)
     )
     return list(result.scalars().all())
 
@@ -54,7 +56,7 @@ async def list_visits_by_match(
     result = await db.execute(
         select(Visit)
         .where(Visit.match_id == match_id)
-        .order_by(Visit.visit_number, Visit.id)
+        .order_by(Visit.leg_number, Visit.visit_number, Visit.id)
     )
     return list(result.scalars().all())
 

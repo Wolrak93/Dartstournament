@@ -86,6 +86,9 @@ class MobileBracketMatch(BaseModel):
     player2_name: str | None
     winner_name: str | None
     is_completed: bool
+    # Leg score, only for matches over several legs (the final)
+    legs_p1: int | None = None
+    legs_p2: int | None = None
 
 
 class MobileBracketRound(BaseModel):

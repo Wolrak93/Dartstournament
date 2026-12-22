@@ -48,10 +48,16 @@ class Match(Base):
     starting_score_p1: Mapped[int] = mapped_column(Integer, nullable=False)
     starting_score_p2: Mapped[int] = mapped_column(Integer, nullable=False)
 
+    # Legs needed to win the match: 1, or 2 in the final (best of 3).
+    legs_to_win: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+
     winner_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("players.id"), nullable=True
     )
-    # Set after bull throw: the player who throws first in this leg.
+    # Set after bull throw: the player who throws first in leg 1.
+    # The start alternates from leg to leg.
     starting_player_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("players.id"), nullable=True
     )
@@ -80,6 +86,10 @@ class Visit(Base):
     player_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("players.id"), nullable=False
     )
+    leg_number: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    # Counts the visits of this player within the leg.
     visit_number: Mapped[int] = mapped_column(Integer, nullable=False)
     dart1: Mapped[int] = mapped_column(Integer, nullable=False)
     dart2: Mapped[int] = mapped_column(Integer, nullable=False)

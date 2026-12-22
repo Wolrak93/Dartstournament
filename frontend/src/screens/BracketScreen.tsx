@@ -44,6 +44,7 @@ function BracketPlayer({
 
 function BracketMatch({ match, playerMap }: BracketMatchProps) {
   const isFinished = match.status === 'finished'
+  const legsPlayed = (match.legs_p1 ?? 0) + (match.legs_p2 ?? 0) > 0
   return (
     <div className="bracket-match" data-testid="bracket-match">
       <BracketPlayer
@@ -51,7 +52,11 @@ function BracketMatch({ match, playerMap }: BracketMatchProps) {
         isWinner={isFinished && match.winner_id === match.player1_id}
         playerMap={playerMap}
       />
-      <div className="bracket-vs">vs</div>
+      {legsPlayed ? (
+        <div className="bracket-vs bracket-vs--legs">{`${match.legs_p1} : ${match.legs_p2}`}</div>
+      ) : (
+        <div className="bracket-vs">vs</div>
+      )}
       <BracketPlayer
         playerId={match.player2_id}
         isWinner={isFinished && match.winner_id === match.player2_id}

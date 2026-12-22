@@ -37,6 +37,7 @@ from app.repositories.visit_repo import list_visits_by_match
 from app.schemas.match import MatchRead
 from app.schemas.tournament import TournamentPlayerRead, TournamentRead
 from app.services.handicap import compute_doubles_handicap, compute_singles_handicap
+from app.services.match import get_leg_score
 from app.services.vorrunde import (
     PlayerStanding,
     SwissState,
@@ -98,6 +99,9 @@ class KOMatchupRead(BaseModel):
     starting_score_p2: int
     status: MatchStatus
     winner_id: int | None
+    # Leg score, only for matches over several legs (the final)
+    legs_p1: int | None = None
+    legs_p2: int | None = None
 
 
 class KOBracketResponse(BaseModel):
@@ -219,6 +223,7 @@ async def clone_tournament(
             player4_id=orig_match.player4_id,
             starting_score_p1=orig_match.starting_score_p1,
             starting_score_p2=orig_match.starting_score_p2,
+            legs_to_win=orig_match.legs_to_win,
             winner_id=orig_match.winner_id,
             starting_player_id=orig_match.starting_player_id,
             second_player_id=orig_match.second_player_id,
@@ -233,6 +238,7 @@ async def clone_tournament(
             new_visit = Visit(
                 match_id=new_match.id,
                 player_id=orig_visit.player_id,
+                leg_number=orig_visit.leg_number,
                 visit_number=orig_visit.visit_number,
                 dart1=orig_visit.dart1,
                 dart2=orig_visit.dart2,
@@ -915,6 +921,8 @@ async def get_ko_bracket(
     # The third-place match is created first, because it is played first.
     third = _to_read(r3[0], "third_place") if len(r3) == 2 else None
     final = _to_read(r3[1], "final") if len(r3) == 2 else None
+    if final is not None:
+        final.legs_p1, final.legs_p2 = await get_leg_score(db, r3[1])
 
     # Reconstruct qualified players from QF participants
     qualified: list[QualifiedPlayerRead] = []

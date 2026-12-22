@@ -15,7 +15,11 @@ const OPEN_SLOT: MobileBracketMatch = {
   player2_name: null,
   winner_name: null,
   is_completed: false,
+  legs_p1: null,
+  legs_p2: null,
 }
+
+const NO_LEGS = { legs_p1: null, legs_p2: null }
 
 const makeBracket = (overrides: Partial<MobileBracketResponse> = {}): MobileBracketResponse => ({
   tournament_id: 1,
@@ -23,8 +27,8 @@ const makeBracket = (overrides: Partial<MobileBracketResponse> = {}): MobileBrac
     {
       label: 'Viertelfinale',
       matches: [
-        { match_id: 10, player1_name: 'Lars', player2_name: 'Jonas', winner_name: 'Jonas', is_completed: true },
-        { match_id: 11, player1_name: 'Mike', player2_name: 'Henrik', winner_name: null, is_completed: false },
+        { match_id: 10, player1_name: 'Lars', player2_name: 'Jonas', winner_name: 'Jonas', is_completed: true, ...NO_LEGS },
+        { match_id: 11, player1_name: 'Mike', player2_name: 'Henrik', winner_name: null, is_completed: false, ...NO_LEGS },
       ],
     },
     { label: 'Finale', matches: [OPEN_SLOT] },
@@ -57,6 +61,18 @@ describe('BracketPage', () => {
     expect(within(open).queryByRole('img', { name: 'Sieger' })).not.toBeInTheDocument()
   })
 
+  it('shows the leg score of the final', async () => {
+    const final: MobileBracketMatch = {
+      match_id: 30, player1_name: 'Lars', player2_name: 'Mike', winner_name: 'Mike', is_completed: true, legs_p1: 1, legs_p2: 2,
+    }
+    vi.mocked(getMobileBracket).mockResolvedValue(
+      makeBracket({ ko_rounds: [{ label: 'Finale', matches: [final] }] }),
+    )
+    render(<BracketPage />)
+    const section = await screen.findByRole('region', { name: 'Finale' })
+    expect(within(section).getByText('1 : 2')).toBeInTheDocument()
+  })
+
   it('shows undecided players as question marks', async () => {
     render(<BracketPage />)
     const final = await screen.findByRole('region', { name: 'Finale' })
@@ -86,7 +102,7 @@ describe('BracketPage', () => {
     vi.mocked(getMobileBracket).mockResolvedValue(
       makeBracket({
         ko_rounds: [
-          { label: 'Viertelfinale', matches: [{ match_id: 11, player1_name: 'Mike', player2_name: 'Henrik', winner_name: 'Henrik', is_completed: true }] },
+          { label: 'Viertelfinale', matches: [{ match_id: 11, player1_name: 'Mike', player2_name: 'Henrik', winner_name: 'Henrik', is_completed: true, ...NO_LEGS }] },
         ],
       }),
     )
