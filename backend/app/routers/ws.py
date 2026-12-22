@@ -14,6 +14,7 @@ Event protocol (all messages are JSON objects with a "type" field):
                                      starting_score_p1, starting_score_p2}}
   {"type": "score_update", "data": {match_id, player_id, visit_number,
                                      total, is_bust, remaining_after,
+                                     leg_finished, legs_p1, legs_p2,
                                      match_finished, winner_id,
                                      special_events}}
   {"type": "special_event","data": {match_id, player_id, event_type,
@@ -24,6 +25,7 @@ Event protocol (all messages are JSON objects with a "type" field):
   -------------------------------------
   {"type": "standings_update", "data": {"tournament_id": <id>}}
   {"type": "bracket_update",   "data": {"tournament_id": <id>}}
+                                      — new KO round or changed leg score
   {"type": "matches_update",   "data": {"tournament_id": <id>}}
                                       — a match was started or reopened
   {"type": "pong"}

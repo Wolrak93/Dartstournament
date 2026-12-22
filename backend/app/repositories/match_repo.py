@@ -19,6 +19,7 @@ async def create_match(
     starting_score_p2: int,
     player3_id: int | None = None,
     player4_id: int | None = None,
+    legs_to_win: int = 1,
 ) -> Match:
     match = Match(
         tournament_id=tournament_id,
@@ -30,6 +31,7 @@ async def create_match(
         starting_score_p2=starting_score_p2,
         player3_id=player3_id,
         player4_id=player4_id,
+        legs_to_win=legs_to_win,
         status=MatchStatus.pending,
     )
     db.add(match)

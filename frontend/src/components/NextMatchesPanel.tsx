@@ -17,6 +17,14 @@ const ROUND_LABELS: Record<string, string> = {
   lightning: 'Lightning',
 }
 
+function roundLabel(match: MatchRead): string {
+  // Round 3 holds the third-place match and the final (the only match with legs).
+  if (match.round_type === 'ko' && match.round_number === 3) {
+    return match.legs_to_win > 1 ? 'Finale' : 'Spiel um Platz 3'
+  }
+  return `${ROUND_LABELS[match.round_type] ?? match.round_type} · Runde ${match.round_number}`
+}
+
 function matchLink(match: MatchRead): string {
   if (match.status === 'in_progress') return `/score/${match.id}`
   if (
@@ -64,9 +72,7 @@ function MatchCard({ match, playerMap }: MatchCardProps) {
   return (
     <div className={`nm-card${isActive ? ' nm-card--active' : ''}`}>
       <div className="nm-card-header">
-        <span className="nm-round-label">
-          {ROUND_LABELS[match.round_type] ?? match.round_type} · Runde {match.round_number}
-        </span>
+        <span className="nm-round-label">{roundLabel(match)}</span>
       </div>
 
       <div className="nm-matchup">

@@ -12,7 +12,7 @@ from app.database import get_db
 from app.models.match import Match, MatchStatus, RoundType
 from app.models.player import Player
 from app.models.special_event import SpecialEvent
-from app.models.tournament import Tournament, TournamentPlayer, TournamentStatus
+from app.models.tournament import Tournament, TournamentPlayer
 from app.routers.tournaments import get_standings
 from app.schemas.mobile import (
     MobileBracketMatch,
@@ -32,18 +32,17 @@ from app.schemas.mobile import (
     MobileUpcomingMatch,
 )
 from app.services.ko import TOTAL_KO_SPOTS
+from app.services.match import get_leg_score
 
 router = APIRouter(prefix="/mobile", tags=["mobile"])
 _bearer = HTTPBearer()
 
 
 async def _get_active_tournament(db: AsyncSession) -> Tournament | None:
-    # Newest first: tournaments of earlier years may never be marked as finished.
+    # Always the newest one: phones keep showing a tournament after its final, and
+    # older tournaments that were never finished must not take its place.
     result = await db.execute(
-        select(Tournament)
-        .where(Tournament.status != TournamentStatus.finished)
-        .order_by(Tournament.id.desc())
-        .limit(1)
+        select(Tournament).order_by(Tournament.id.desc()).limit(1)
     )
     return result.scalars().first()
 
@@ -211,16 +210,20 @@ async def mobile_bracket(
     ]
     ko_rounds = []
     for label, stage_matches, slots in stages if ko_matches else []:
-        matches = [
-            MobileBracketMatch(
-                match_id=m.id,
-                player1_name=player_map.get(m.player1_id),
-                player2_name=player_map.get(m.player2_id),
-                winner_name=player_map.get(m.winner_id) if m.winner_id else None,
-                is_completed=(m.status == MatchStatus.finished),
+        matches = []
+        for m in stage_matches:
+            legs_p1, legs_p2 = await get_leg_score(db, m)
+            matches.append(
+                MobileBracketMatch(
+                    match_id=m.id,
+                    player1_name=player_map.get(m.player1_id),
+                    player2_name=player_map.get(m.player2_id),
+                    winner_name=player_map.get(m.winner_id) if m.winner_id else None,
+                    is_completed=(m.status == MatchStatus.finished),
+                    legs_p1=legs_p1,
+                    legs_p2=legs_p2,
+                )
             )
-            for m in stage_matches
-        ]
         open_slot = MobileBracketMatch(
             match_id=None,
             player1_name=None,

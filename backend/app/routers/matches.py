@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.exceptions import bad_request, conflict, not_found
-from app.models.match import MatchStatus, RoundType
+from app.models.match import Match, MatchStatus, RoundType
+from app.models.tournament import TournamentStatus
 from app.repositories.match_repo import (
     get_match_by_id,
     list_matches_by_tournament,
@@ -19,10 +20,10 @@ from app.repositories.match_repo import (
     update_standings_after_vorrunde_match,
 )
 from app.repositories.special_event_repo import count_event_by_type_in_tournament
+from app.repositories.tournament_repo import update_tournament_status
 from app.repositories.visit_repo import (
     get_last_visit_by_match,
     list_visits_by_match,
-    list_visits_by_match_and_player,
     list_visits_by_match_recent_first,
 )
 from app.schemas.match import (
@@ -42,6 +43,7 @@ from app.services.events import detect_events
 from app.services.match import (
     Dart,
     DartBand,
+    compute_leg_status,
     dart_from_score,
     get_checkout_suggestion,
     persist_visit,
@@ -128,10 +130,14 @@ def _player_avg(visits: list) -> float:
     return sum(v.total for v in visits) / len(visits)
 
 
-def _current_player_id(match, visit_counts: dict[int, int]) -> int | None:
+def _current_player_id(
+    match, visit_counts: dict[int, int], leg_number: int = 1
+) -> int | None:
     """Determine whose turn it is based on visit counts and starting player.
 
-    Singles: alternates p1/p2 based on visit counts.
+    visit_counts must only contain the visits of the given leg.
+    Singles: alternates p1/p2 based on visit counts; the bull throw decides who
+    starts leg 1, after that the start alternates.
     Doubles: fixed rotation [sp, opp1, sp_partner, opp2] derived from visit counts.
     """
     if match.starting_player_id is None:
@@ -144,7 +150,8 @@ def _current_player_id(match, visit_counts: dict[int, int]) -> int | None:
         p2 = match.player2_id
         c1 = visit_counts.get(p1, 0)
         c2 = visit_counts.get(p2, 0)
-        if match.starting_player_id == p1:
+        p1_starts = (match.starting_player_id == p1) == (leg_number % 2 == 1)
+        if p1_starts:
             return p1 if c1 == c2 else p2
         return p2 if c1 == c2 else p1
 
@@ -171,6 +178,26 @@ def _current_player_id(match, visit_counts: dict[int, int]) -> int | None:
     turn_order = [sp, opp1, sp_partner, opp2]
     total_visits = sum(visit_counts.get(pid, 0) for pid in turn_order)
     return turn_order[total_visits % 4]
+
+
+async def _sync_tournament_status(db: AsyncSession, match: Match) -> None:
+    """Finish the tournament once final and third-place match are over.
+
+    Also reopens it when one of the two is reopened by an undo.
+    """
+    if match.round_type != RoundType.ko or match.round_number != 3:
+        return
+    last_round = [
+        m
+        for m in await list_matches_by_tournament(db, match.tournament_id)
+        if m.round_type == RoundType.ko and m.round_number == 3
+    ]
+    finished = all(m.status == MatchStatus.finished for m in last_round)
+    await update_tournament_status(
+        db,
+        match.tournament_id,
+        TournamentStatus.finished if finished else TournamentStatus.ko,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -264,6 +291,14 @@ async def record_bull_throw(
     )
 
 
+async def _broadcast_bracket_update(tournament_id: int) -> None:
+    """Tell tournament subscribers that the leg score of the final changed."""
+    await manager.broadcast_tournament(
+        tournament_id,
+        {"type": "bracket_update", "data": {"tournament_id": tournament_id}},
+    )
+
+
 async def _broadcast_matches_update(tournament_id: int) -> None:
     """Tell tournament subscribers that a match became live (again)."""
     await manager.broadcast_tournament(
@@ -344,11 +379,9 @@ async def record_visit(
             "invalid_flags_length",
         )
 
-    # Determine visit number for this player
-    existing_visits = await list_visits_by_match_and_player(
-        db, match_id, body.player_id
-    )
-    visit_number = len(existing_visits) + 1
+    # Everything below refers to the current leg only.
+    legs = compute_leg_status(match, await list_visits_by_match(db, match_id))
+    visit_number = sum(v.player_id == body.player_id for v in legs.visits) + 1
 
     # Determine which team the player is on and compute remaining
     is_doubles = match.player3_id is not None
@@ -357,26 +390,11 @@ async def record_visit(
     else:
         team1 = {match.player1_id}
 
-    if body.player_id in team1:
-        team_visits = await list_visits_by_match_and_player(
-            db, match_id, match.player1_id
-        )
-        if is_doubles:
-            team_visits_p3 = await list_visits_by_match_and_player(
-                db, match_id, match.player3_id
-            )
-            team_visits = team_visits + team_visits_p3
-        remaining = _compute_remaining(team_visits, match.starting_score_p1)
-    else:
-        team_visits = await list_visits_by_match_and_player(
-            db, match_id, match.player2_id
-        )
-        if is_doubles:
-            team_visits_p4 = await list_visits_by_match_and_player(
-                db, match_id, match.player4_id
-            )
-            team_visits = team_visits + team_visits_p4
-        remaining = _compute_remaining(team_visits, match.starting_score_p2)
+    is_team1 = body.player_id in team1
+    team_visits = [v for v in legs.visits if (v.player_id in team1) == is_team1]
+    remaining = _compute_remaining(
+        team_visits, match.starting_score_p1 if is_team1 else match.starting_score_p2
+    )
 
     # Determine single_out_mode using the TEAM's combined visit count.
     # team_visits already holds all visits for this player's team (computed above).
@@ -420,16 +438,21 @@ async def record_visit(
         darts=darts,
         result=visit_result,
         events=events,
+        leg_number=legs.current_leg,
     )
 
-    # Check if match is finished
-    match_finished = visit_result.remaining_after == 0
+    # Check if the leg, and with it the match, is finished
+    leg_finished = visit_result.remaining_after == 0
+    legs_p1 = legs.legs_p1 + (leg_finished and is_team1)
+    legs_p2 = legs.legs_p2 + (leg_finished and not is_team1)
+    match_finished = max(legs_p1, legs_p2) >= match.legs_to_win
     winner_id = None
     if match_finished:
         winner_id = body.player_id
         await update_match_winner(db, match_id=match_id, winner_id=winner_id)
         if match.round_type == RoundType.vorrunde:
             await update_standings_after_vorrunde_match(db, match, winner_id)
+        await _sync_tournament_status(db, match)
 
     await db.commit()
 
@@ -464,6 +487,9 @@ async def record_visit(
                 "total": visit_result.total,
                 "is_bust": visit_result.is_bust,
                 "remaining_after": visit_result.remaining_after,
+                "leg_finished": leg_finished,
+                "legs_p1": legs_p1,
+                "legs_p2": legs_p2,
                 "match_finished": match_finished,
                 "winner_id": winner_id,
                 "special_events": [
@@ -511,6 +537,8 @@ async def record_visit(
                 "data": {"tournament_id": match.tournament_id},
             },
         )
+    elif leg_finished:
+        await _broadcast_bracket_update(match.tournament_id)
 
     return VisitResponse(
         visit_id=visit.id,
@@ -519,6 +547,9 @@ async def record_visit(
         total=visit_result.total,
         is_bust=visit_result.is_bust,
         remaining_after=visit_result.remaining_after,
+        leg_finished=leg_finished,
+        legs_p1=legs_p1,
+        legs_p2=legs_p2,
         match_finished=match_finished,
         winner_id=winner_id,
         special_events=event_items,
@@ -539,26 +570,27 @@ async def get_match_state(
 
     all_visits = await list_visits_by_match(db, match_id)
 
-    # Per-player visit counts
+    legs = compute_leg_status(match, all_visits)
+
+    # Per-player visit counts in the current leg
     visit_counts: dict[int, int] = {}
-    for v in all_visits:
+    for v in legs.visits:
         visit_counts[v.player_id] = visit_counts.get(v.player_id, 0) + 1
 
-    # Compute remaining per side
+    # Compute remaining per side in the current leg
+    team1_ids = {match.player1_id, match.player3_id}
+    team1_visits = [v for v in legs.visits if v.player_id in team1_ids]
+    team2_visits = [v for v in legs.visits if v.player_id not in team1_ids]
+    remaining_p1 = _compute_remaining(team1_visits, match.starting_score_p1)
+    remaining_p2 = _compute_remaining(team2_visits, match.starting_score_p2)
+
+    # The averages cover the whole match
     visits_p1 = [v for v in all_visits if v.player_id == match.player1_id]
     visits_p2 = [v for v in all_visits if v.player_id == match.player2_id]
 
     if match.player3_id is not None:
         visits_p3 = [v for v in all_visits if v.player_id == match.player3_id]
         visits_p4 = [v for v in all_visits if v.player_id == match.player4_id]
-        team1_visits = visits_p1 + visits_p3
-        team2_visits = visits_p2 + visits_p4
-    else:
-        team1_visits = visits_p1
-        team2_visits = visits_p2
-
-    remaining_p1 = _compute_remaining(team1_visits, match.starting_score_p1)
-    remaining_p2 = _compute_remaining(team2_visits, match.starting_score_p2)
 
     count_p1 = visit_counts.get(match.player1_id, 0)
     count_p2 = visit_counts.get(match.player2_id, 0)
@@ -580,7 +612,7 @@ async def get_match_state(
     # Most recent visit score (for display purposes)
     last_visit_total: int | None = all_visits[-1].total if all_visits else None
 
-    current_player_id = _current_player_id(match, visit_counts)
+    current_player_id = _current_player_id(match, visit_counts, legs.current_leg)
 
     # Determine single_out_mode using the TEAM's combined visit count.
     round_type_str = match.round_type.value
@@ -607,11 +639,6 @@ async def get_match_state(
     # Checkout suggestion for current player
     checkout = None
     if current_player_id is not None and match.status == MatchStatus.in_progress:
-        team1_ids = (
-            {match.player1_id, match.player3_id}
-            if match.player3_id
-            else {match.player1_id}
-        )
         if current_player_id in team1_ids:
             remaining_for_current = remaining_p1
         else:
@@ -638,6 +665,10 @@ async def get_match_state(
         current_player_id=current_player_id,
         remaining_p1=remaining_p1,
         remaining_p2=remaining_p2,
+        legs_to_win=match.legs_to_win,
+        current_leg=legs.current_leg,
+        legs_p1=legs.legs_p1,
+        legs_p2=legs.legs_p2,
         visit_count_p1=count_p1,
         visit_count_p2=count_p2,
         visit_count_p3=count_p3,
@@ -734,6 +765,7 @@ async def undo_last_visit(
         if match.round_type == RoundType.vorrunde and former_winner_id is not None:
             await undo_standings_after_vorrunde_match(db, match, former_winner_id)
         await reopen_match(db, match_id)
+        await _sync_tournament_status(db, match)
 
     await db.commit()
 
@@ -753,6 +785,8 @@ async def undo_last_visit(
                 {"type": "standings_update", "data": {"tournament_id": match.tournament_id}},
             )
         await _broadcast_matches_update(match.tournament_id)
+    elif match.legs_to_win > 1:
+        await _broadcast_bracket_update(match.tournament_id)
 
     return UndoVisitResponse(undone_visit_id=visit_id, match_id=match_id)
 
@@ -790,6 +824,7 @@ async def finish_match(
 
     tournament_id = match.tournament_id
     await update_match_winner(db, match_id=match_id, winner_id=body.winner_id)
+    await _sync_tournament_status(db, match)
     await db.commit()
 
     await manager.broadcast_match(

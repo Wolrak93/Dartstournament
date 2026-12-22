@@ -96,6 +96,22 @@
   flex-shrink: 0;
 }
 
+.score-vs--legs {
+  flex-direction: column;
+}
+
+.score-legs {
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.score-legs-label {
+  font-size: 0.85rem;
+  color: #9b9bc8;
+}
+
 .score-vs {
   display: flex;
   align-items: center;
@@ -582,6 +598,12 @@
 .score-btn--undo:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.score-overlay-legs {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: #fff;
 }
 
 /* ---- Undo bar ---- */

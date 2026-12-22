@@ -360,6 +360,57 @@ def _find_finishing_dart(darts: list[Dart], remaining: int) -> Dart:
 
 
 # ---------------------------------------------------------------------------
+# Legs
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class LegStatus:
+    """Leg score of a match, derived from its visits (so undo needs no extra work).
+
+    current_leg is the leg being played, or the last leg once the match is decided.
+    legs_p1 / legs_p2 are the legs won by the team of player1 / player2.
+    visits holds the visits of current_leg only.
+    """
+
+    current_leg: int
+    legs_p1: int
+    legs_p2: int
+    visits: list
+
+
+def compute_leg_status(match: object, visits: list) -> LegStatus:
+    """Derive the leg score and the current leg from all visits of a match."""
+    team1 = {match.player1_id, match.player3_id}
+    legs_p1 = legs_p2 = 0
+    leg = 1
+    while True:
+        leg_visits = [v for v in visits if v.leg_number == leg]
+        scored_p1 = sum(v.total for v in leg_visits if v.player_id in team1)
+        scored_p2 = sum(v.total for v in leg_visits if v.player_id not in team1)
+        if scored_p1 == match.starting_score_p1:
+            legs_p1 += 1
+        elif scored_p2 == match.starting_score_p2:
+            legs_p2 += 1
+        else:
+            break  # this leg is still open
+        if max(legs_p1, legs_p2) >= match.legs_to_win:
+            break  # match decided
+        leg += 1
+    return LegStatus(leg, legs_p1, legs_p2, leg_visits)
+
+
+async def get_leg_score(db: object, match: object) -> tuple[int | None, int | None]:
+    """Leg score for the brackets; (None, None) for matches with a single leg."""
+    from app.repositories.visit_repo import list_visits_by_match
+
+    if match.legs_to_win == 1:
+        return None, None
+    legs = compute_leg_status(match, await list_visits_by_match(db, match.id))
+    return legs.legs_p1, legs.legs_p2
+
+
+# ---------------------------------------------------------------------------
 # Single-Out fallback
 # ---------------------------------------------------------------------------
 
@@ -740,6 +791,7 @@ async def persist_visit(
     darts: list[Dart],
     result: VisitResult,
     events: list,
+    leg_number: int = 1,
 ) -> object:
     """Persist a single visit and its detected special events to the database.
 
@@ -747,10 +799,11 @@ async def persist_visit(
         db:           Async SQLAlchemy session (must be committed by caller).
         match_id:     DB id of the match this visit belongs to.
         player_id:    DB id of the player who threw.
-        visit_number: Sequential visit number for this player in this match.
+        visit_number: Sequential visit number for this player in this leg.
         darts:        List of exactly 3 Dart objects (before bust zeroing).
         result:       VisitResult from process_visit().
         events:       Detected special events from detect_events().
+        leg_number:   Leg this visit belongs to.
 
     Returns:
         The newly created Visit ORM object (flushed but not committed).
@@ -768,6 +821,7 @@ async def persist_visit(
         dart3=darts[2].score,
         total=result.total,
         is_bust=result.is_bust,
+        leg_number=leg_number,
     )
 
     for detected in events:

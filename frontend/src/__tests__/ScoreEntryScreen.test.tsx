@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -31,7 +31,14 @@ vi.mock('../hooks/useAudio', () => ({
   useAudio: vi.fn(() => ({ playScore: vi.fn(), playBust: vi.fn(), playWin: vi.fn(), playGameOn: vi.fn() })),
 }))
 
-import { getMatch, getPlayers, getMatchState, getMatchVisits, recordVisit } from '../api/client'
+import {
+  getMatch,
+  getPlayers,
+  getMatchState,
+  getMatchVisits,
+  recordVisit,
+  undoLastVisit,
+} from '../api/client'
 import { useWebSocket } from '../hooks/useWebSocket'
 
 // ---------------------------------------------------------------------------
@@ -50,6 +57,7 @@ function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
     player4_id: null,
     starting_score_p1: 301,
     starting_score_p2: 301,
+    legs_to_win: 1,
     winner_id: null,
     starting_player_id: 10,
     status: 'in_progress',
@@ -66,6 +74,10 @@ function makeMatchState(overrides: Partial<MatchStateResponse> = {}): MatchState
     current_player_id: 10,
     remaining_p1: 301,
     remaining_p2: 301,
+    legs_to_win: 1,
+    current_leg: 1,
+    legs_p1: 0,
+    legs_p2: 0,
     visit_count_p1: 0,
     visit_count_p2: 0,
     visit_count_p3: null,
@@ -93,6 +105,9 @@ function makeVisitResponse(overrides: Partial<VisitResponse> = {}): VisitRespons
     total: 60,
     is_bust: false,
     remaining_after: 241,
+    leg_finished: false,
+    legs_p1: 0,
+    legs_p2: 0,
     match_finished: false,
     winner_id: null,
     special_events: [],
@@ -558,6 +573,90 @@ describe('ScoreEntryScreen', () => {
       expect(await screen.findByText('Bracket')).toBeInTheDocument()
     },
   )
+
+  // ---- legs (final) ----
+
+  describe('final with legs', () => {
+    const finalState = (overrides: Partial<MatchStateResponse> = {}) =>
+      makeMatchState({
+        round_type: 'ko',
+        legs_to_win: 2,
+        remaining_p1: 501,
+        remaining_p2: 501,
+        ...overrides,
+      })
+
+    const throwT20 = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByRole('button', { name: 'T20' }))
+      await user.click(screen.getByRole('button', { name: '✓' }))
+    }
+
+    /** Finishes leg 1; afterwards the server already reports leg 2. */
+    const finishFirstLeg = async () => {
+      vi.mocked(recordVisit).mockResolvedValue(
+        makeVisitResponse({ remaining_after: 0, leg_finished: true, legs_p1: 1 }),
+      )
+      const user = userEvent.setup()
+      renderScoreEntry()
+      await waitForLoaded()
+      vi.mocked(getMatchState).mockResolvedValue(
+        finalState({ current_leg: 2, legs_p1: 1, current_player_id: 20 }),
+      )
+      await throwT20(user)
+      return { user, dialog: await screen.findByRole('dialog') }
+    }
+
+    beforeEach(() => {
+      vi.mocked(getMatch).mockResolvedValue(
+        makeMatch({ round_type: 'ko', round_number: 3, legs_to_win: 2 }),
+      )
+      vi.mocked(getMatchState).mockResolvedValue(finalState())
+    })
+
+    it('shows the current leg and the leg score', async () => {
+      vi.mocked(getMatchState).mockResolvedValue(
+        finalState({ current_leg: 3, legs_p1: 1, legs_p2: 1 }),
+      )
+      renderScoreEntry()
+      await waitForLoaded()
+      expect(screen.getByText('Finale — Leg 3')).toBeInTheDocument()
+      expect(screen.getByText('1 : 1')).toBeInTheDocument()
+    })
+
+    it('announces the leg winner and who starts, then continues with the next leg', async () => {
+      const { user, dialog } = await finishFirstLeg()
+      expect(within(dialog).getByText('Leg 1 gewonnen: Lars')).toBeInTheDocument()
+      expect(within(dialog).getByText('Stand 1 : 0')).toBeInTheDocument()
+      expect(within(dialog).getByText('Mike beginnt Leg 2.')).toBeInTheDocument()
+
+      await user.click(within(dialog).getByRole('button', { name: 'Leg 2 starten' }))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.getByText('Finale — Leg 2')).toBeInTheDocument()
+    })
+
+    it('can undo the checkout before the next leg starts', async () => {
+      const { user, dialog } = await finishFirstLeg()
+      vi.mocked(undoLastVisit).mockResolvedValue({ undone_visit_id: 1, match_id: 1 })
+      vi.mocked(getMatchState).mockResolvedValue(finalState({ remaining_p1: 60 }))
+      await user.click(within(dialog).getByRole('button', { name: /korrigieren/ }))
+      expect(await screen.findByText('Finale — Leg 1')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    it('shows the legs instead of the remaining points at the end', async () => {
+      vi.mocked(getMatch).mockResolvedValue(
+        makeMatch({ round_type: 'ko', legs_to_win: 2, status: 'finished', winner_id: 20 }),
+      )
+      vi.mocked(getMatchState).mockResolvedValue(
+        finalState({ status: 'finished', current_leg: 3, legs_p1: 1, legs_p2: 2 }),
+      )
+      renderScoreEntry()
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByText('Sieger: Mike')).toBeInTheDocument()
+      expect(within(dialog).getByText('Lars: 1 Leg')).toBeInTheDocument()
+      expect(within(dialog).getByText('Mike: 2 Legs')).toBeInTheDocument()
+    })
+  })
 
   // ---- doubles mode ---------------------------------------------------------------
 

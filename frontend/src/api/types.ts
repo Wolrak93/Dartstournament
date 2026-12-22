@@ -80,6 +80,7 @@ export interface MatchRead {
   player4_id: number | null
   starting_score_p1: number
   starting_score_p2: number
+  legs_to_win: number
   winner_id: number | null
   starting_player_id: number | null
   status: MatchStatus
@@ -104,6 +105,9 @@ export interface KOMatchupRead {
   starting_score_p2: number
   status: MatchStatus
   winner_id: number | null
+  // Leg score, only for matches over several legs (the final)
+  legs_p1: number | null
+  legs_p2: number | null
 }
 
 export interface KOBracketResponse {
@@ -160,6 +164,9 @@ export interface VisitResponse {
   total: number
   is_bust: boolean
   remaining_after: number
+  leg_finished: boolean
+  legs_p1: number
+  legs_p2: number
   match_finished: boolean
   winner_id: number | null
   special_events: SpecialEventItem[]
@@ -191,6 +198,11 @@ export interface MatchStateResponse {
   current_player_id: number | null
   remaining_p1: number
   remaining_p2: number
+  legs_to_win: number
+  current_leg: number
+  legs_p1: number
+  legs_p2: number
+  // Visit counts refer to the current leg, averages to the whole match
   visit_count_p1: number
   visit_count_p2: number
   visit_count_p3: number | null
@@ -284,6 +296,9 @@ export interface MobileBracketMatch {
   player2_name: string | null
   winner_name: string | null
   is_completed: boolean
+  // Leg score, only for matches over several legs (the final)
+  legs_p1: number | null
+  legs_p2: number | null
 }
 
 export interface MobileBracketRound {

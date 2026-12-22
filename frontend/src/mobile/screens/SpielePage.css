@@ -51,6 +51,13 @@
   padding-bottom: 16px;
 }
 
+.live-card-legs {
+  margin: 6px 0 0;
+  color: #f3f4f6;
+  font-weight: 700;
+  text-align: center;
+}
+
 .live-card-throw {
   margin: 10px 0 0;
   padding: 6px 8px;

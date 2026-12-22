@@ -31,6 +31,10 @@ function roundLabel(roundType: RoundType, roundNumber: number): string {
   }
 }
 
+function formatLegs(legs: number): string {
+  return legs === 1 ? '1 Leg' : `${String(legs)} Legs`
+}
+
 function formatAvg(avg: number): string {
   return avg.toFixed(2)
 }
@@ -276,6 +280,8 @@ export default function ScoreEntryScreen() {
   // ---- overlays ----
   const [matchFinished, setMatchFinished] = useState(false)
   const [winnerId, setWinnerId] = useState<number | null>(null)
+  // Winner of the leg that just ended, until the referee starts the next leg.
+  const [legWinnerId, setLegWinnerId] = useState<number | null>(null)
 
   // ---- special event popup queue ----
   // eventPopupKey increments on each dequeue so that the popup component remounts
@@ -505,7 +511,7 @@ export default function ScoreEntryScreen() {
       })
 
       // Announce the visit score via audio
-      if (res.match_finished) {
+      if (res.leg_finished) {
         playWin()
       } else if (res.is_bust) {
         playBust()
@@ -530,6 +536,9 @@ export default function ScoreEntryScreen() {
       ])
       setMatchState(newState)
       setVisitHistory(newHistory)
+      if (res.leg_finished && !res.match_finished) {
+        setLegWinnerId(res.player_id)
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Fehler beim Speichern')
     } finally {
@@ -548,6 +557,7 @@ export default function ScoreEntryScreen() {
         setMatchFinished(false)
         setWinnerId(null)
       }
+      setLegWinnerId(null)
       const [newState, newHistory] = await Promise.all([
         getMatchState(parseInt(matchId, 10)),
         getMatchVisits(parseInt(matchId, 10)),
@@ -564,6 +574,11 @@ export default function ScoreEntryScreen() {
   // ---------------------------------------------------------------------------
   // Navigation
   // ---------------------------------------------------------------------------
+
+  function handleNextLeg() {
+    setLegWinnerId(null)
+    playGameOn()
+  }
 
   function handleNextMatch() {
     navigate(roundType === 'vorrunde' ? '/standings' : '/bracket')
@@ -598,6 +613,9 @@ export default function ScoreEntryScreen() {
         : team2Ids
   const winnerTeamNames = winnerTeamIds.map((pid) => playerMap.get(pid)?.name ?? '—').join(' & ')
 
+  // Only the final is played over several legs.
+  const hasLegs = matchState.legs_to_win > 1
+
   const isTeam1Active =
     activePlayerId != null && team1Ids.includes(activePlayerId)
 
@@ -605,7 +623,11 @@ export default function ScoreEntryScreen() {
     <div className="score-screen">
       {/* ---- header ---- */}
       <div className="score-header">
-        <span className="score-round-label">{roundLabel(match.round_type, match.round_number)}</span>
+        <span className="score-round-label">
+          {hasLegs
+            ? `Finale — Leg ${String(matchState.current_leg)}`
+            : roundLabel(match.round_type, match.round_number)}
+        </span>
         {showSingleOutBanner && (
           <span className="score-single-out-badge score-single-out-badge--active" role="alert">
             ✓ Single-Out aktiv
@@ -659,7 +681,14 @@ export default function ScoreEntryScreen() {
           )}
         </div>
 
-        <div className="score-vs">VS</div>
+        {hasLegs ? (
+          <div className="score-vs score-vs--legs">
+            <span className="score-legs">{`${String(matchState.legs_p1)} : ${String(matchState.legs_p2)}`}</span>
+            <span className="score-legs-label">Legs</span>
+          </div>
+        ) : (
+          <div className="score-vs">VS</div>
+        )}
 
         {/* Team 2 */}
         <div
@@ -735,6 +764,36 @@ export default function ScoreEntryScreen() {
         </div>
       )}
 
+      {/* ---- leg finished overlay ---- */}
+      {legWinnerId !== null && !matchFinished && (
+        <div className="score-overlay score-overlay--finished" role="dialog" aria-modal="true">
+          <div className="score-overlay-content">
+            <div className="score-overlay-winner-name">
+              {`Leg ${String(matchState.current_leg - 1)} gewonnen: ${playerMap.get(legWinnerId)?.name ?? '—'}`}
+            </div>
+            <div className="score-overlay-legs">
+              {`Stand ${String(matchState.legs_p1)} : ${String(matchState.legs_p2)}`}
+            </div>
+            {activePlayerId !== null && (
+              <div className="score-overlay-sub">
+                {`${playerMap.get(activePlayerId)?.name ?? '—'} beginnt Leg ${String(matchState.current_leg)}.`}
+              </div>
+            )}
+            <button className="score-btn score-btn--primary" onClick={handleNextLeg} type="button">
+              {`Leg ${String(matchState.current_leg)} starten`}
+            </button>
+            <button
+              className="score-btn score-btn--undo"
+              onClick={() => void handleUndo()}
+              disabled={undoing}
+              type="button"
+            >
+              {undoing ? '...' : '↩ Letzten Wurf korrigieren'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* ---- match finished overlay ---- */}
       {matchFinished && (
         <div className="score-overlay score-overlay--finished" role="dialog" aria-modal="true">
@@ -748,11 +807,11 @@ export default function ScoreEntryScreen() {
             <div className="score-overlay-scores">
               <span className="score-overlay-score-entry">
                 {team1Ids.map((pid) => playerMap.get(pid)?.name ?? '—').join(' & ')}:{' '}
-                {String(matchState.remaining_p1)} Rest
+                {hasLegs ? formatLegs(matchState.legs_p1) : `${String(matchState.remaining_p1)} Rest`}
               </span>
               <span className="score-overlay-score-entry">
                 {team2Ids.map((pid) => playerMap.get(pid)?.name ?? '—').join(' & ')}:{' '}
-                {String(matchState.remaining_p2)} Rest
+                {hasLegs ? formatLegs(matchState.legs_p2) : `${String(matchState.remaining_p2)} Rest`}
               </span>
             </div>
             <button

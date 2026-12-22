@@ -67,11 +67,15 @@ function LiveMatchCard({ match }: { match: MobileLiveMatch }) {
   }, [match.match_id, lastEvent])
 
   const [team1, team2] = teamNames(match)
+  // Only the final is played over several legs.
+  const hasLegs = state !== null && state.legs_to_win > 1
   const throwText = state !== null ? describeThrow(match, state) : null
 
   return (
     <div className="live-card">
-      <p className="live-card-round">{ROUND_LABEL[match.round_type]}</p>
+      <p className="live-card-round">
+        {hasLegs ? `Finale, Leg ${state.current_leg}` : ROUND_LABEL[match.round_type]}
+      </p>
       <div className="live-card-teams">
         <div className="live-card-team">
           <span className="live-card-name">{team1}</span>
@@ -83,6 +87,7 @@ function LiveMatchCard({ match }: { match: MobileLiveMatch }) {
           <span className="live-card-score">{state?.remaining_p2 ?? '–'}</span>
         </div>
       </div>
+      {hasLegs && <p className="live-card-legs">{`Legs ${state.legs_p1} : ${state.legs_p2}`}</p>}
       {throwText !== null && <p className="live-card-throw">{throwText}</p>}
     </div>
   )
