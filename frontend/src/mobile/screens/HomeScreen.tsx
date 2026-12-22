@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getMobileMatches } from '../../api/client'
+import { getStoredPlayerName } from '../mobileAuth'
 import './HomeScreen.css'
 
 const formatLiveCount = (count: number): string => {
@@ -10,6 +11,7 @@ const formatLiveCount = (count: number): string => {
 
 export default function HomeScreen() {
   const [liveText, setLiveText] = useState('Lädt…')
+  const playerName = getStoredPlayerName()
 
   useEffect(() => {
     getMobileMatches()
@@ -28,27 +30,30 @@ export default function HomeScreen() {
   ]
 
   return (
-    <div className="mobile-tiles">
-      {tiles.map(({ icon, label, subtext, path }) => {
-        const content = (
-          <>
-            <span className="mobile-tile-icon" aria-hidden="true">
-              {icon}
-            </span>
-            <span className="mobile-tile-label">{label}</span>
-            <span className="mobile-tile-subtext">{subtext}</span>
-          </>
-        )
-        return path !== null ? (
-          <Link key={label} to={path} className="mobile-tile">
-            {content}
-          </Link>
-        ) : (
-          <div key={label} className="mobile-tile mobile-tile--disabled">
-            {content}
-          </div>
-        )
-      })}
-    </div>
+    <>
+      <div className="mobile-tiles">
+        {tiles.map(({ icon, label, subtext, path }) => {
+          const content = (
+            <>
+              <span className="mobile-tile-icon" aria-hidden="true">
+                {icon}
+              </span>
+              <span className="mobile-tile-label">{label}</span>
+              <span className="mobile-tile-subtext">{subtext}</span>
+            </>
+          )
+          return path !== null ? (
+            <Link key={label} to={path} className="mobile-tile">
+              {content}
+            </Link>
+          ) : (
+            <div key={label} className="mobile-tile mobile-tile--disabled">
+              {content}
+            </div>
+          )
+        })}
+      </div>
+      {playerName !== null && <p className="mobile-login-name">{`Eingeloggt als ${playerName}`}</p>}
+    </>
   )
 }

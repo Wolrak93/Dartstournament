@@ -1,0 +1,84 @@
+/* Mobile StatisticsPage — averages chart and event counts */
+
+.stats-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.stats-filter select {
+  width: 100%;
+  padding: 12px;
+  background: #1e3a5f;
+  border: none;
+  border-radius: 8px;
+  color: #4fc3f7;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.stats-filter select:focus-visible {
+  outline: 2px solid #4fc3f7;
+  outline-offset: 2px;
+}
+
+/* One shared grid, so that all bars start and end at the same position. */
+.stats-averages {
+  display: grid;
+  grid-template-columns: max-content 1fr max-content;
+  gap: 0 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stats-averages li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+  padding: 5px 0;
+  color: #d1d5db;
+  font-size: 0.95rem;
+}
+
+.stats-averages li[aria-current] {
+  color: #f3f4f6;
+  font-weight: 700;
+}
+
+.stats-track {
+  border-left: 1px solid #3a3a5c;
+}
+
+.stats-bar {
+  display: block;
+  height: 12px;
+  background: #4fc3f7;
+  border-radius: 0 4px 4px 0;
+}
+
+/* With a selected player, the other bars step back. */
+.stats-averages--filtered li:not([aria-current]) .stats-bar {
+  background: #4b7088;
+}
+
+.stats-value {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.stats-events {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+
+.stats-events dd {
+  margin: 0;
+  color: #f3f4f6;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

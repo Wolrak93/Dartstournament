@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   clearToken,
   getStoredPlayerId,
+  getStoredPlayerName,
   getToken,
   isLoggedIn,
   setToken,
@@ -39,11 +40,18 @@ describe('mobileAuth', () => {
     expect(getStoredPlayerId()).toBeNull()
   })
 
-  it('clearToken removes token and player id', () => {
-    setToken('tok', 5)
+  it('stores the player name', () => {
+    expect(getStoredPlayerName()).toBeNull()
+    setToken('tok', 5, 'Lars')
+    expect(getStoredPlayerName()).toBe('Lars')
+  })
+
+  it('clearToken removes token, player id and name', () => {
+    setToken('tok', 5, 'Lars')
     clearToken()
     expect(getToken()).toBeNull()
     expect(getStoredPlayerId()).toBeNull()
+    expect(getStoredPlayerName()).toBeNull()
     expect(isLoggedIn()).toBe(false)
   })
 })

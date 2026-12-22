@@ -30,7 +30,7 @@ export default function LoginScreen() {
     setError(null)
     try {
       const resp = await mobileLogin(selectedId, pin)
-      setToken(resp.token, resp.player_id)
+      setToken(resp.token, resp.player_id, resp.name)
       navigate('/mobile')
     } catch {
       setError('Ungültige PIN. Bitte nochmal versuchen.')

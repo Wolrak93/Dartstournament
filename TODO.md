@@ -251,28 +251,28 @@ Decision: the final is won with 2 legs; at 1:1 a third leg (501) decides.
 **Branch:** `feature/mobile-stats-profil`
 
 ### StatisticsPage (`/mobile/statistiken`)
-- [ ] Player dropdown: "Alle Spieler" default, individual players selectable
-- [ ] Top Averages: horizontal bar chart (relative to highest avg)
-- [ ] Besondere Ereignisse tiles: 180er, Bulls Eye, Tripel 20, Bounce (totals or per-player)
-- [ ] Refresh on WebSocket `standings_update` event
+- [x] Player dropdown: "Alle Spieler" default, individual players selectable
+- [x] Top Averages: horizontal bar chart (relative to highest avg)
+- [x] Besondere Ereignisse tiles: 180er, Bulls Eye, Tripel 20, Bounce (totals or per-player)
+- [x] Refresh on WebSocket `standings_update` event
 
 ### ProfilPage (`/mobile/profil`)
-- [ ] Photo (served via `/static/`), name, nickname, fun fact (from `playerProfiles.json`)
-- [ ] Aktueller Stand card (rank + points)
-- [ ] Spielstärke-Profil section: disabled, "Coming soon (Cycle 6)"
-- [ ] Stats grid: W/L, Avg, Bonus-Pkt
-- [ ] Logout button (`clearToken()` → `/mobile/login`)
+- [x] Photo (served via `/static/`), name, nickname, fun fact (from `playerProfiles.json`)
+- [x] Aktueller Stand card (rank + points)
+- [x] Spielstärke-Profil section: disabled, "Coming soon (Cycle 6)"
+- [x] Stats grid: W/L, Avg, Bonus-Pkt
+- [x] Logout button (`clearToken()` → `/mobile/login`)
 
 ### HomeScreen footer (`/mobile`)
-- [ ] Show "Eingeloggt als <Name>" (part of the approved mockup)
+- [x] Show "Eingeloggt als <Name>" (part of the approved mockup)
 
 ### Backend
-- [ ] `GET /mobile/me`: rank must match the standings table (currently ignores the average)
-- [ ] `GET /mobile/me`: count doubles wins of the partner (`winner_id` holds only one player)
+- [x] `GET /mobile/me`: rank must match the standings table (currently ignores the average)
+- [x] `GET /mobile/me`: count doubles wins of the partner (`winner_id` holds only one player)
 
 ### Tests
-- [ ] StatisticsPage: renders player names and event count tiles
-- [ ] ProfilPage: shows name and rank; "Coming soon" section present
+- [x] StatisticsPage: renders player names and event count tiles
+- [x] ProfilPage: shows name and rank; "Coming soon" section present
 
 ---
 

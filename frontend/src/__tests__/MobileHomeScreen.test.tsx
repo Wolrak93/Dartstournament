@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { getMobileMatches } from '../api/client'
 import type { MobileLiveMatch, MobileMatchesResponse } from '../api/types'
+import { setToken } from '../mobile/mobileAuth'
 import HomeScreen from '../mobile/screens/HomeScreen'
 
 vi.mock('../api/client', () => ({ getMobileMatches: vi.fn() }))
@@ -41,6 +42,7 @@ const renderHome = () =>
 
 describe('Mobile HomeScreen', () => {
   beforeEach(() => {
+    localStorage.clear()
     vi.mocked(getMobileMatches).mockResolvedValue(makeMatches(0))
   })
 
@@ -62,6 +64,12 @@ describe('Mobile HomeScreen', () => {
     renderHome()
     await screen.findByText('Kein Match aktiv')
     expect(screen.getByRole('link', { name })).toHaveAttribute('href', path)
+  })
+
+  it('shows who is logged in', async () => {
+    setToken('token', 4, 'Lars')
+    renderHome()
+    expect(await screen.findByText('Eingeloggt als Lars')).toBeInTheDocument()
   })
 
   it('opens the target page on tap', async () => {

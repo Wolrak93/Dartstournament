@@ -1,17 +1,17 @@
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import create_mobile_token, verify_mobile_token
 from app.database import get_db
-from app.models.match import Match, MatchStatus, RoundType
+from app.models.match import Match, MatchStatus, RoundType, Visit
 from app.models.player import Player
-from app.models.special_event import SpecialEvent
+from app.models.special_event import EventType, SpecialEvent
 from app.models.tournament import Tournament, TournamentPlayer
 from app.routers.tournaments import get_standings
 from app.schemas.mobile import (
@@ -263,6 +263,79 @@ async def mobile_bracket(
     )
 
 
+async def _player_stats(
+    db: AsyncSession, tournament: Tournament
+) -> list[MobilePlayerStats]:
+    """Statistics of all participants over the whole tournament, best average first.
+
+    The average uses the same rule as the standings: visits without busts, finished
+    matches only.
+    """
+    tp_result = await db.execute(
+        select(TournamentPlayer, Player)
+        .join(Player, TournamentPlayer.player_id == Player.id)
+        .where(TournamentPlayer.tournament_id == tournament.id)
+    )
+
+    matches_result = await db.execute(
+        select(Match).where(
+            Match.tournament_id == tournament.id,
+            Match.status == MatchStatus.finished,
+        )
+    )
+    wins: dict[int, int] = defaultdict(int)
+    games: dict[int, int] = defaultdict(int)
+    for m in matches_result.scalars().all():
+        team1 = [pid for pid in (m.player1_id, m.player3_id) if pid is not None]
+        team2 = [pid for pid in (m.player2_id, m.player4_id) if pid is not None]
+        for pid in team1 + team2:
+            games[pid] += 1
+        # In doubles, winner_id holds only one player of the winning team.
+        for pid in team1 if m.winner_id in team1 else team2:
+            wins[pid] += 1
+
+    avg_result = await db.execute(
+        select(Visit.player_id, func.avg(Visit.total))
+        .join(Match, Visit.match_id == Match.id)
+        .where(
+            Match.tournament_id == tournament.id,
+            Match.status == MatchStatus.finished,
+            Visit.is_bust.is_(False),
+        )
+        .group_by(Visit.player_id)
+    )
+    averages: dict[int, float] = {pid: avg for pid, avg in avg_result.all()}
+
+    events_result = await db.execute(
+        select(
+            SpecialEvent.player_id,
+            SpecialEvent.event_type,
+            func.sum(SpecialEvent.count),
+        )
+        .join(Visit, SpecialEvent.visit_id == Visit.id)
+        .join(Match, Visit.match_id == Match.id)
+        .where(Match.tournament_id == tournament.id)
+        .group_by(SpecialEvent.player_id, SpecialEvent.event_type)
+    )
+    events: dict[int, dict[str, int]] = defaultdict(dict)
+    for pid, event_type, count in events_result.all():
+        events[pid][event_type.value] = count
+
+    stats = [
+        MobilePlayerStats(
+            player_id=player.id,
+            name=player.name,
+            avg_score=averages.get(player.id, 0.0),
+            wins=wins[player.id],
+            losses=games[player.id] - wins[player.id],
+            bonus_points=tp.bonus_points,
+            event_counts=events[player.id],
+        )
+        for tp, player in tp_result.all()
+    ]
+    return sorted(stats, key=lambda s: (-s.avg_score, s.name))
+
+
 @router.get("/stats", response_model=MobileStatsResponse)
 async def mobile_stats(
     _player: Player = Depends(_get_current_player),
@@ -272,66 +345,12 @@ async def mobile_stats(
     if tournament is None:
         return MobileStatsResponse(tournament_id=None, players=[], totals={})
 
-    tp_result = await db.execute(
-        select(TournamentPlayer, Player)
-        .join(Player, TournamentPlayer.player_id == Player.id)
-        .where(TournamentPlayer.tournament_id == tournament.id)
-    )
-    tp_rows = tp_result.all()
-    player_map: dict[int, str] = {player.id: player.name for _, player in tp_rows}
-    tp_map: dict[int, TournamentPlayer] = {player.id: tp for tp, player in tp_rows}
-
-    events_result = await db.execute(
-        select(SpecialEvent)
-        .join(Match, SpecialEvent.match_id == Match.id)
-        .where(Match.tournament_id == tournament.id)
-    )
-    all_events = events_result.scalars().all()
-
-    player_events: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
-    totals: dict[str, int] = defaultdict(int)
-    for ev in all_events:
-        player_events[ev.player_id][ev.event_type] += 1
-        totals[ev.event_type] += 1
-
-    finished_matches_result = await db.execute(
-        select(Match).where(
-            Match.tournament_id == tournament.id,
-            Match.status == MatchStatus.finished,
-        )
-    )
-    finished_matches_stats = finished_matches_result.scalars().all()
-
-    wins_per_player: dict[int, int] = defaultdict(int)
-    games_per_player: dict[int, int] = defaultdict(int)
-    for m in finished_matches_stats:
-        team1 = [m.player1_id] + ([m.player3_id] if m.player3_id is not None else [])
-        team2 = [m.player2_id] + ([m.player4_id] if m.player4_id is not None else [])
-        for pid in team1 + team2:
-            if pid is not None:
-                games_per_player[pid] += 1
-        if m.winner_id is not None:
-            winning_team = team1 if m.winner_id in team1 else team2
-            for pid in winning_team:
-                wins_per_player[pid] += 1
-
-    player_stats = [
-        MobilePlayerStats(
-            player_id=pid,
-            name=player_map[pid],
-            avg_score=tp_map[pid].avg_score,
-            wins=wins_per_player[pid],
-            losses=games_per_player[pid] - wins_per_player[pid],
-            bonus_points=tp_map[pid].bonus_points,
-            event_counts=dict(player_events[pid]),
-        )
-        for pid in player_map
-    ]
-
+    players = await _player_stats(db, tournament)
+    totals: Counter[str] = Counter()
+    for player in players:
+        totals.update(player.event_counts)
     return MobileStatsResponse(
-        tournament_id=tournament.id,
-        players=sorted(player_stats, key=lambda x: x.avg_score, reverse=True),
-        totals=dict(totals),
+        tournament_id=tournament.id, players=players, totals=dict(totals)
     )
 
 
@@ -340,62 +359,36 @@ async def mobile_me(
     current_player: Player = Depends(_get_current_player),
     db: AsyncSession = Depends(get_db),
 ):
-    photo_url = (
-        f"/static/{current_player.photo_path}" if current_player.photo_path else None
-    )
-
-    tournament = await _get_active_tournament(db)
-    rank = None
-    reg_points = 0.0
-    bonus_points = 0
-    wins = 0
-    losses = 0
-    avg_score = 0.0
-
-    if tournament:
-        tp_result = await db.execute(
-            select(TournamentPlayer, Player)
-            .join(Player, TournamentPlayer.player_id == Player.id)
-            .where(TournamentPlayer.tournament_id == tournament.id)
-            .order_by(TournamentPlayer.reg_points.desc())
-        )
-        rows = tp_result.all()
-        for pos, (tp, player) in enumerate(rows, start=1):
-            if player.id == current_player.id:
-                rank = pos
-                reg_points = tp.reg_points
-                bonus_points = tp.bonus_points
-                avg_score = tp.avg_score
-                break
-
-        wins_result = await db.execute(
-            select(Match).where(
-                Match.tournament_id == tournament.id,
-                Match.winner_id == current_player.id,
-                Match.status == MatchStatus.finished,
-            )
-        )
-        wins = len(wins_result.scalars().all())
-        games_result = await db.execute(
-            select(Match).where(
-                Match.tournament_id == tournament.id,
-                Match.status == MatchStatus.finished,
-                (Match.player1_id == current_player.id)
-                | (Match.player2_id == current_player.id)
-                | (Match.player3_id == current_player.id)
-                | (Match.player4_id == current_player.id),
-            )
-        )
-        losses = len(games_result.scalars().all()) - wins
-
-    return MobileProfileResponse(
+    photo_path = current_player.photo_path
+    profile = MobileProfileResponse(
+        tournament_id=None,
         player_id=current_player.id,
         name=current_player.name,
-        photo_url=photo_url,
-        rank=rank,
-        reg_points=reg_points,
-        bonus_points=bonus_points,
-        wins=wins,
-        losses=losses,
-        avg_score=avg_score,
+        photo_url=f"/static/{photo_path}" if photo_path else None,
+        rank=None,
+        total_points=0.0,
+        bonus_points=0,
+        wins=0,
+        losses=0,
+        avg_score=0.0,
+        count_180=0,
     )
+    tournament = await _get_active_tournament(db)
+    if tournament is None:
+        return profile
+    profile.tournament_id = tournament.id
+
+    # Same calculation as the main screen, so both always show the same rank.
+    for entry in await get_standings(tournament.id, db):
+        if entry.player_id == current_player.id:
+            profile.rank = entry.rank
+            profile.total_points = entry.total_points
+            profile.bonus_points = entry.bonus_points
+
+    for stats in await _player_stats(db, tournament):
+        if stats.player_id == current_player.id:
+            profile.wins = stats.wins
+            profile.losses = stats.losses
+            profile.avg_score = stats.avg_score
+            profile.count_180 = stats.event_counts.get(EventType.GEWORFEN_180.value, 0)
+    return profile

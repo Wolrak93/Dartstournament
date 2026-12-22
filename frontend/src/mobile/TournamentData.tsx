@@ -24,6 +24,8 @@ interface TournamentDataProps<T> {
   /** Must be a stable reference, otherwise the data is loaded on every render. */
   load: () => Promise<T>
   errorText: string
+  /** Render the children even if there is no tournament (default: only a hint). */
+  showWithoutTournament?: boolean
   children: (data: T) => ReactNode
 }
 
@@ -34,6 +36,7 @@ interface TournamentDataProps<T> {
 export default function TournamentData<T extends { tournament_id: number | null }>({
   load,
   errorText,
+  showWithoutTournament = false,
   children,
 }: TournamentDataProps<T>) {
   const [data, setData] = useState<T | null>(null)
@@ -73,11 +76,9 @@ export default function TournamentData<T extends { tournament_id: number | null 
         <p className="mobile-hint">Zurzeit gibt es kein aktives Turnier.</p>
       )}
       {data !== null && data.tournament_id !== null && (
-        <>
-          <TournamentUpdates tournamentId={data.tournament_id} onUpdate={reload} />
-          {children(data)}
-        </>
+        <TournamentUpdates tournamentId={data.tournament_id} onUpdate={reload} />
       )}
+      {data !== null && (data.tournament_id !== null || showWithoutTournament) && children(data)}
     </div>
   )
 }

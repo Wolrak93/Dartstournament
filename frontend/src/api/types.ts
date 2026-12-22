@@ -338,13 +338,17 @@ export interface MobileStatsResponse {
 }
 
 export interface MobileProfileResponse {
+  tournament_id: number | null
   player_id: number
   name: string
   photo_url: string | null
+  // Vorrunde standings; rank is null for players who do not take part
   rank: number | null
-  reg_points: number
+  total_points: number
   bonus_points: number
+  // Whole tournament
   wins: number
   losses: number
   avg_score: number
+  count_180: number
 }
