@@ -24,11 +24,15 @@ import type {
 
 import { getToken } from '../mobile/mobileAuth'
 
+// Defaults to the same-origin /api prefix, which Vite proxies to the backend
+// (see vite.config.ts), so phones only need the address of the frontend.
 export const API_BASE: string =
-  (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8000'
+  (import.meta.env.VITE_API_URL as string | undefined) ?? '/api'
 
-// Derive WebSocket base URL from the HTTP base URL.
-export const WS_BASE: string = API_BASE.replace(/^http/, 'ws')
+// WebSocket URLs are built absolute: a relative base is resolved against the page host.
+export const WS_BASE: string = API_BASE.startsWith('/')
+  ? `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}${API_BASE}`
+  : API_BASE.replace(/^http/, 'ws')
 
 // Returns the full URL for a player photo served as a static file by the backend.
 export const playerPhotoUrl = (photoPath: string): string =>

@@ -51,7 +51,7 @@ Before the tournament starts, assign a 4-digit PIN to each player so they can lo
 
 ```bash
 cd backend
-uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+uv run uvicorn app.main:app --port 8000
 ```
 
 **Frontend:**
@@ -61,12 +61,36 @@ cd frontend
 npm run dev
 ```
 
+The frontend forwards every request under `/api` (including WebSockets) to the
+backend at `http://127.0.0.1:8000`. Only the frontend port has to be reachable
+from other devices. Set `VITE_API_URL` only if the backend runs elsewhere.
+
+Main screen: `http://localhost:5173`
+
+## Phone Access (Same Network)
+
+1. Start the frontend so that it accepts connections from the network:
+
+   ```bash
+   cd frontend
+   npm run dev -- --host
+   ```
+
+2. Open the "Network" address printed by Vite on the phone and append
+   `/mobile/login`, e.g. `http://192.168.1.20:5173/mobile/login`.
+
+The Windows firewall must allow inbound connections on port 5173. On
+company-managed PCs this may be blocked by policy; use a private PC instead.
+
 ## Remote Access (Cloudflare Tunnel)
 
-To make the mobile interface reachable on players' phones:
+To make the mobile interface reachable without a shared network:
 
 ```bash
 cloudflared tunnel --url http://localhost:5173
 ```
 
-The CORS policy is already set to `["*"]` to allow cross-origin requests from the tunnel URL.
+Open the printed `https://….trycloudflare.com` address on the phone and append
+`/mobile/login`. API calls and WebSockets go through the same tunnel. The URL is
+public: anyone who knows it can reach the whole app, including the main screen.
+Do not run a tunnel on a company PC without approval from IT.
