@@ -194,19 +194,24 @@ Phones must reach the app through a single address (LAN or Cloudflare Tunnel).
 **Branch:** `feature/mobile-bracket-screens`
 
 ### VorrundeSeite (`/mobile/vorrunde`)
-- [ ] Standings table: Rank, Name, W/L, Avg, Punkte, Bonus
-- [ ] KO-qualifizierte Zeilen (top 6) grün hervorgehoben
-- [ ] Refresh on WebSocket `standings_update` event
+- [x] Standings table: Rank, Name, W/L, Avg, Punkte, Bonus
+- [x] KO-qualifizierte Zeilen (top 6) grün hervorgehoben
+- [x] Refresh on WebSocket `standings_update` event
 
 ### BracketPage (`/mobile/bracket`)
-- [ ] Two tabs: "KO" and "Nebenrunde"
-- [ ] KO tab: rounds (Viertelfinale → Halbfinale → Finale) with match results
-- [ ] Nebenrunde tab: list of lightning matches with results
-- [ ] Refresh on WebSocket `bracket_update` event
+- [x] Two tabs: "KO" and "Nebenrunde"
+- [x] KO tab: rounds (Viertelfinale → Halbfinale → Finale) with match results
+- [x] Nebenrunde tab: list of lightning matches with results
+- [x] Refresh on WebSocket `bracket_update` event
+
+### Shared & backend (gaps found during implementation)
+- [x] `TournamentData` component: loading, error, "no tournament" and live refresh for all data pages
+- [x] `GET /mobile/standings`: same calculation as the main screen (ranking incl. average, Vorrunde matches only)
+- [x] `GET /mobile/bracket`: final and third-place match no longer swapped; open slots for later rounds
 
 ### Tests
-- [ ] Vorrunde: renders player names; KO-qualified rows present
-- [ ] BracketPage: KO tab shows Viertelfinale; tab switch shows Nebenrunde
+- [x] Vorrunde: renders player names; KO-qualified rows present
+- [x] BracketPage: KO tab shows Viertelfinale; tab switch shows Nebenrunde
 
 ---
 
@@ -229,6 +234,10 @@ Phones must reach the app through a single address (LAN or Cloudflare Tunnel).
 
 ### HomeScreen footer (`/mobile`)
 - [ ] Show "Eingeloggt als <Name>" (part of the approved mockup)
+
+### Backend
+- [ ] `GET /mobile/me`: rank must match the standings table (currently ignores the average)
+- [ ] `GET /mobile/me`: count doubles wins of the partner (`winner_id` holds only one player)
 
 ### Tests
 - [ ] StatisticsPage: renders player names and event count tiles

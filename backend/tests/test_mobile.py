@@ -248,7 +248,135 @@ def test_mobile_standings_no_active_tournament(client: TestClient):
     assert body["phase"] == "none"
 
 
+def _seed_tournament(client: TestClient, players: list[dict], matches: list[dict]):
+    """Seed a KO-phase tournament. Players get the names P1, P2, … (IDs 1, 2, …)."""
+    from app.models.match import Match, MatchStatus
+    from app.models.player import Player
+    from app.models.tournament import Tournament, TournamentPlayer, TournamentStatus
+
+    async def seed():
+        async with client._session_factory() as db:
+            db.add(Tournament(player_count=len(players), status=TournamentStatus.ko))
+            db.add_all([Player(name=f"P{i}") for i in range(1, len(players) + 1)])
+            await db.flush()
+            for pid, fields in enumerate(players, start=1):
+                db.add(TournamentPlayer(tournament_id=1, player_id=pid, **fields))
+            for fields in matches:
+                done = fields.get("winner_id") is not None
+                db.add(
+                    Match(
+                        tournament_id=1,
+                        starting_score_p1=301,
+                        starting_score_p2=301,
+                        status=MatchStatus.finished if done else MatchStatus.pending,
+                        **fields,
+                    )
+                )
+            await db.commit()
+
+    client._event_loop.run_until_complete(seed())
+
+
+def _get_as_p1(client: TestClient, path: str) -> dict:
+    from app.auth import create_mobile_token
+
+    token = create_mobile_token(player_id=1, name="P1")
+    resp = client.get(path, headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    return resp.json()
+
+
+def _match(round_type: str, round_number: int, p1: int, p2: int, winner=None) -> dict:
+    from app.models.match import RoundType
+
+    return {
+        "round_type": RoundType(round_type),
+        "round_number": round_number,
+        "player1_id": p1,
+        "player2_id": p2,
+        "winner_id": winner,
+    }
+
+
+def test_mobile_standings_match_main_screen(client: TestClient):
+    """Same ranking and numbers as the referee's standings table."""
+    players = [
+        {"reg_points": 3.0, "avg_score": 40.0, "bonus_points": 0},
+        {"reg_points": 3.0, "avg_score": 60.0, "bonus_points": 0},  # avg decides
+        *[{"reg_points": 2.0, "avg_score": 50.0 - i} for i in range(4)],
+        {"reg_points": 1.0, "avg_score": 50.0, "bonus_points": 10},
+        {"reg_points": 0.0, "avg_score": 30.0, "bonus_points": 500},  # bonus decides
+        {"reg_points": 0.0, "avg_score": 20.0, "bonus_points": 5},
+    ]
+    matches = [
+        _match("vorrunde", 1, 1, 2, winner=1),
+        _match("ko", 1, 1, 2, winner=2),  # must not count towards W/L
+    ]
+    _seed_tournament(client, players, matches)
+
+    entries = _get_as_p1(client, "/mobile/standings")["entries"]
+    main = client.get("/tournaments/1/standings").json()
+
+    assert [e["player_id"] for e in entries] == [2, 1, 3, 4, 5, 6, 8, 7, 9]
+    for mobile_entry, main_entry in zip(entries, main, strict=True):
+        assert mobile_entry["rank"] == main_entry["rank"]
+        assert mobile_entry["player_id"] == main_entry["player_id"]
+        assert mobile_entry["total_points"] == main_entry["total_points"]
+        assert mobile_entry["wins"] == main_entry["wins"]
+    assert [e["ko_qualified"] for e in entries] == [True] * 8 + [False]
+    p1 = entries[1]
+    assert (p1["name"], p1["wins"], p1["losses"]) == ("P1", 1, 0)
+    assert p1["total_points"] == pytest.approx(3.4)
+
+
 # --- GET /mobile/bracket ---
+
+def test_mobile_bracket_empty_before_ko(client: TestClient):
+    _seed_tournament(client, [{}] * 2, [_match("vorrunde", 1, 1, 2)])
+    assert _get_as_p1(client, "/mobile/bracket")["ko_rounds"] == []
+
+
+def test_mobile_bracket_shows_open_slots_for_later_rounds(client: TestClient):
+    quarter_finals = [
+        _match("ko", 1, 1, 8, winner=1),
+        *[_match("ko", 1, n, 9 - n) for n in (2, 3, 4)],
+    ]
+    _seed_tournament(client, [{}] * 8, quarter_finals)
+
+    rounds = _get_as_p1(client, "/mobile/bracket")["ko_rounds"]
+    assert [(r["label"], len(r["matches"])) for r in rounds] == [
+        ("Viertelfinale", 4),
+        ("Halbfinale", 2),
+        ("Spiel um Platz 3", 1),
+        ("Finale", 1),
+    ]
+    assert rounds[0]["matches"][0]["winner_name"] == "P1"
+    open_slot = rounds[1]["matches"][0]
+    assert open_slot["match_id"] is None
+    assert open_slot["player1_name"] is None
+    assert open_slot["is_completed"] is False
+
+
+def test_mobile_bracket_final_matches_main_screen(client: TestClient):
+    """Round 3 holds the final first, then the third-place match."""
+    _seed_tournament(
+        client,
+        [{}] * 4,
+        [
+            _match("ko", 1, 1, 2),
+            _match("ko", 3, 1, 2, winner=2),
+            _match("ko", 3, 3, 4, winner=3),
+        ],
+    )
+    rounds = {
+        r["label"]: r["matches"][0]
+        for r in _get_as_p1(client, "/mobile/bracket")["ko_rounds"]
+    }
+    main = client.get("/tournaments/1/ko/bracket").json()
+    assert rounds["Finale"]["match_id"] == main["final"]["match_id"]
+    assert rounds["Finale"]["winner_name"] == "P2"
+    assert rounds["Spiel um Platz 3"]["match_id"] == main["third_place"]["match_id"]
+
 
 def test_mobile_bracket_no_active_tournament(client: TestClient):
     from app.auth import create_mobile_token

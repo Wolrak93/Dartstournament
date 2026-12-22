@@ -1,27 +1,4 @@
-/* Mobile SpielePage — live match, upcoming queue and results */
-
-.spiele {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.spiele-heading {
-  margin: 0 0 8px;
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: normal;
-}
-
-.spiele-heading--live {
-  color: #ff7043;
-}
-
-.spiele-hint {
-  margin: 0;
-}
-
-/* ----- Live match ----- */
+/* Mobile SpielePage — live match card */
 
 .live-card {
   padding: 14px;
@@ -82,64 +59,4 @@
   color: #81c784;
   font-size: 0.9rem;
   text-align: center;
-}
-
-/* ----- Match lists ----- */
-
-.spiele-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.spiele-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  background: #1a1a2e;
-  border-radius: 8px;
-  color: #d1d5db;
-  font-size: 0.95rem;
-  line-height: 1.3;
-}
-
-.spiele-row-round {
-  color: #9ca3af;
-  font-size: 0.8rem;
-}
-
-.spiele-row-winner {
-  color: #81c784;
-  font-weight: 700;
-  text-align: right;
-}
-
-/* ----- Error ----- */
-
-.spiele-error {
-  padding: 12px 14px;
-  background: #3b1d22;
-  border: 1px solid #7f2d38;
-  border-radius: 8px;
-  color: #fecaca;
-}
-
-.spiele-error p {
-  margin: 0 0 10px;
-}
-
-.spiele-error button {
-  padding: 10px 16px;
-  background: #1e3a5f;
-  border: none;
-  border-radius: 8px;
-  color: #4fc3f7;
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
 }

@@ -13,6 +13,7 @@ from app.models.match import Match, MatchStatus, RoundType
 from app.models.player import Player
 from app.models.special_event import SpecialEvent
 from app.models.tournament import Tournament, TournamentPlayer, TournamentStatus
+from app.routers.tournaments import get_standings
 from app.schemas.mobile import (
     MobileBracketMatch,
     MobileBracketResponse,
@@ -30,6 +31,7 @@ from app.schemas.mobile import (
     MobileStatsResponse,
     MobileUpcomingMatch,
 )
+from app.services.ko import TOTAL_KO_SPOTS
 
 router = APIRouter(prefix="/mobile", tags=["mobile"])
 _bearer = HTTPBearer()
@@ -152,66 +154,25 @@ async def mobile_standings(
     if tournament is None:
         return MobileStandingsResponse(tournament_id=None, phase="none", entries=[])
 
-    result = await db.execute(
-        select(TournamentPlayer, Player)
-        .join(Player, TournamentPlayer.player_id == Player.id)
-        .where(TournamentPlayer.tournament_id == tournament.id)
-        .order_by(TournamentPlayer.reg_points.desc())
-    )
-    rows = result.all()
+    players_result = await db.execute(select(Player))
+    player_map: dict[int, str] = {p.id: p.name for p in players_result.scalars().all()}
 
-    # Load all finished matches once to avoid N+1 queries
-    matches_result = await db.execute(
-        select(Match).where(
-            Match.tournament_id == tournament.id,
-            Match.status == MatchStatus.finished,
+    # Same calculation as the main screen, so both always show the same table.
+    entries = [
+        MobileStandingEntry(
+            rank=entry.rank,
+            player_id=entry.player_id,
+            name=player_map.get(entry.player_id, "?"),
+            wins=entry.wins,
+            losses=entry.games_played - entry.wins,
+            avg_score=entry.avg_score,
+            reg_points=entry.reg_points,
+            total_points=entry.total_points,
+            bonus_points=entry.bonus_points,
+            ko_qualified=entry.rank <= TOTAL_KO_SPOTS,
         )
-    )
-    finished_matches = matches_result.scalars().all()
-
-    # Aggregate wins and games for all players in Python (includes doubles partners)
-    wins_map: dict[int, int] = {}
-    games_map: dict[int, int] = {}
-    for tp, player in rows:
-        wins_map[player.id] = 0
-        games_map[player.id] = 0
-
-    for m in finished_matches:
-        team1 = [m.player1_id] + ([m.player3_id] if m.player3_id is not None else [])
-        team2 = [m.player2_id] + ([m.player4_id] if m.player4_id is not None else [])
-        for pid in team1 + team2:
-            if pid in games_map:
-                games_map[pid] += 1
-        if m.winner_id is not None:
-            winning_team = team1 if m.winner_id in team1 else team2
-            for pid in winning_team:
-                if pid in wins_map:
-                    wins_map[pid] += 1
-
-    # Build entries without ko_qualified yet (rank is positional by reg_points)
-    entries = []
-    for rank, (tp, player) in enumerate(rows, start=1):
-        wins = wins_map.get(player.id, 0)
-        games = games_map.get(player.id, 0)
-        losses = games - wins
-        entries.append(MobileStandingEntry(
-            rank=rank,
-            player_id=player.id,
-            name=player.name,
-            wins=wins,
-            losses=losses,
-            avg_score=tp.avg_score,
-            reg_points=tp.reg_points,
-            bonus_points=tp.bonus_points,
-            ko_qualified=False,  # set correctly below
-        ))
-
-    # KO qualification: top 6 by reg_points, then top 2 of remainder by bonus_points
-    for entry in entries[:6]:
-        entry.ko_qualified = True
-    remainder_sorted = sorted(entries[6:], key=lambda e: e.bonus_points, reverse=True)
-    for entry in remainder_sorted[:2]:
-        entry.ko_qualified = True
+        for entry in await get_standings(tournament.id, db)
+    ]
 
     return MobileStandingsResponse(
         tournament_id=tournament.id,
@@ -239,30 +200,36 @@ async def mobile_bracket(
     )
     ko_matches = ko_result.scalars().all()
 
-    # Group by position: first 4 = QF, next 2 = SF, next = 3rd place, last = Final
+    # Same mapping as GET /tournaments/{id}/ko/bracket:
+    # round 1 = QF, round 2 = SF, round 3 = final followed by the third-place match.
+    round3 = [m for m in ko_matches if m.round_number == 3]
     stages = [
-        ("Viertelfinale", ko_matches[:4]),
-        ("Halbfinale", ko_matches[4:6]),
-        ("Spiel um Platz 3", ko_matches[6:7]),
-        ("Finale", ko_matches[7:8]),
+        ("Viertelfinale", [m for m in ko_matches if m.round_number == 1], 4),
+        ("Halbfinale", [m for m in ko_matches if m.round_number == 2], 2),
+        ("Spiel um Platz 3", round3[1:2], 1),
+        ("Finale", round3[:1], 1),
     ]
     ko_rounds = []
-    for label, stage_matches in stages:
-        if not stage_matches:
-            continue
-        ko_rounds.append(MobileBracketRound(
-            label=label,
-            matches=[
-                MobileBracketMatch(
-                    match_id=m.id,
-                    player1_name=player_map.get(m.player1_id),
-                    player2_name=player_map.get(m.player2_id),
-                    winner_name=player_map.get(m.winner_id) if m.winner_id else None,
-                    is_completed=(m.status == MatchStatus.finished),
-                )
-                for m in stage_matches
-            ],
-        ))
+    for label, stage_matches, slots in stages if ko_matches else []:
+        matches = [
+            MobileBracketMatch(
+                match_id=m.id,
+                player1_name=player_map.get(m.player1_id),
+                player2_name=player_map.get(m.player2_id),
+                winner_name=player_map.get(m.winner_id) if m.winner_id else None,
+                is_completed=(m.status == MatchStatus.finished),
+            )
+            for m in stage_matches
+        ]
+        open_slot = MobileBracketMatch(
+            match_id=None,
+            player1_name=None,
+            player2_name=None,
+            winner_name=None,
+            is_completed=False,
+        )
+        matches += [open_slot] * (slots - len(matches))
+        ko_rounds.append(MobileBracketRound(label=label, matches=matches))
 
     lightning_result = await db.execute(
         select(Match)
