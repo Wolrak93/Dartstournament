@@ -2,15 +2,15 @@
 
 Rules:
 - Non-KO-qualifiers and players eliminated during the KO phase enter the pool.
-- After each KO round, all pending pool players are paired for Lightning matches.
-  If the pool count is odd, the last player receives a bye and stays in the pool
-  for the next Lightning round.
+- In each KO round, every eliminated player gets one Lightning match
+  (see pair_eliminated_players).  If the count is odd, one player sits out.
 - Format: 301 points, Single-Out (no Double-Out required).
 - Standings track wins and losses across all Lightning rounds.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from copy import deepcopy
 from dataclasses import dataclass, field
 
@@ -160,6 +160,59 @@ def generate_lightning_round(state: LightningState) -> LightningState:
         )
     )
     return new_state
+
+
+def pair_eliminated_players(
+    player_ids: list[int],
+    played_pairs: list[tuple[int, int]],
+    round_number: int,
+) -> list[LightningMatchup]:
+    """Pair all eliminated players for the Lightning matches of one KO round.
+
+    If the count is odd, the player with the most Lightning matches so far sits
+    out.  Among all possible pairings, one with the fewest rematches is chosen.
+
+    Args:
+        player_ids:   Players not taking part in the current KO round.
+        played_pairs: Pairings of all previous Lightning matches.
+        round_number: Round number to assign to the created matchups.
+
+    Returns:
+        List of LightningMatchup objects (empty for fewer than 2 players).
+    """
+    match_counts = Counter(pid for pair in played_pairs for pid in pair)
+    pair_counts = Counter(frozenset(pair) for pair in played_pairs)
+
+    pool = sorted(player_ids, key=lambda pid: match_counts[pid])
+    if len(pool) % 2 == 1:
+        pool.pop()  # most matches so far → sits out
+
+    def best_pairing(players: list[int]) -> tuple[int, list[tuple[int, int]]]:
+        """Return (number of rematches, pairs); at most 9 players → fast enough."""
+        if not players:
+            return 0, []
+        first, rest = players[0], players[1:]
+        best: tuple[int, list[tuple[int, int]]] | None = None
+        for i, opponent in enumerate(rest):
+            rematches, pairs = best_pairing(rest[:i] + rest[i + 1 :])
+            rematches += pair_counts[frozenset((first, opponent))]
+            if best is None or rematches < best[0]:
+                best = (rematches, [(first, opponent), *pairs])
+            if best[0] == 0:
+                break
+        assert best is not None  # an even count always leaves an opponent
+        return best
+
+    _, pairs = best_pairing(pool)
+    return [
+        LightningMatchup(
+            round_number=round_number,
+            match_index=index,
+            player1_id=player1_id,
+            player2_id=player2_id,
+        )
+        for index, (player1_id, player2_id) in enumerate(pairs)
+    ]
 
 
 def record_lightning_result(

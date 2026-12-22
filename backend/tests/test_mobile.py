@@ -358,14 +358,14 @@ def test_mobile_bracket_shows_open_slots_for_later_rounds(client: TestClient):
 
 
 def test_mobile_bracket_final_matches_main_screen(client: TestClient):
-    """Round 3 holds the final first, then the third-place match."""
+    """Round 3 holds the third-place match first, then the final."""
     _seed_tournament(
         client,
         [{}] * 4,
         [
             _match("ko", 1, 1, 2),
-            _match("ko", 3, 1, 2, winner=2),
             _match("ko", 3, 3, 4, winner=3),
+            _match("ko", 3, 1, 2, winner=2),
         ],
     )
     rounds = {

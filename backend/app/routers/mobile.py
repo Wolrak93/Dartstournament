@@ -201,13 +201,13 @@ async def mobile_bracket(
     ko_matches = ko_result.scalars().all()
 
     # Same mapping as GET /tournaments/{id}/ko/bracket:
-    # round 1 = QF, round 2 = SF, round 3 = final followed by the third-place match.
+    # round 1 = QF, round 2 = SF, round 3 = third-place match followed by the final.
     round3 = [m for m in ko_matches if m.round_number == 3]
     stages = [
         ("Viertelfinale", [m for m in ko_matches if m.round_number == 1], 4),
         ("Halbfinale", [m for m in ko_matches if m.round_number == 2], 2),
-        ("Spiel um Platz 3", round3[1:2], 1),
-        ("Finale", round3[:1], 1),
+        ("Spiel um Platz 3", round3[:1], 1),
+        ("Finale", round3[1:2], 1),
     ]
     ko_rounds = []
     for label, stage_matches, slots in stages if ko_matches else []:

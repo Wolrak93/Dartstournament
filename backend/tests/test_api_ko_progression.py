@@ -1,0 +1,297 @@
+"""API tests for the KO phase: quarter-finals → semi-finals → final + Lightning."""
+
+from __future__ import annotations
+
+import asyncio
+from collections import Counter
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+import app.models  # noqa: F401
+from app.database import Base, get_db
+from app.main import app
+from app.services.lightning import pair_eliminated_players
+
+TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
+
+
+@pytest.fixture
+def client():
+    """TestClient wired to an isolated in-memory DB."""
+    loop = asyncio.new_event_loop()
+    engine = create_async_engine(TEST_DB_URL, connect_args={"check_same_thread": False})
+    session_factory = async_sessionmaker(
+        engine, class_=AsyncSession, expire_on_commit=False
+    )
+
+    async def create_tables():
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+    async def override_get_db():
+        async with session_factory() as session:
+            yield session
+
+    loop.run_until_complete(create_tables())
+    app.dependency_overrides[get_db] = override_get_db
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+    loop.run_until_complete(engine.dispose())
+    loop.close()
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _start_tournament(client: TestClient, count: int, mode: str = "fixed") -> int:
+    ids = [
+        client.post("/players", json={"name": f"P{i}"}).json()["id"]
+        for i in range(count)
+    ]
+    r = client.post("/tournaments", json={"player_ids": ids, "mode": mode})
+    tournament_id = r.json()["id"]
+    assert client.post(f"/tournaments/{tournament_id}/start").status_code == 201
+    return tournament_id
+
+
+def _start_ko(client: TestClient, count: int = 9) -> int:
+    tournament_id = _start_tournament(client, count)
+    assert client.post(f"/tournaments/{tournament_id}/ko/start").status_code == 201
+    return tournament_id
+
+
+def _finish(client: TestClient, match: dict, winner_id: int | None = None) -> int:
+    """Play a match via referee override; player 1 wins unless stated otherwise."""
+    match_id = match.get("match_id") or match["id"]
+    winner = winner_id or match["player1_id"]
+    throw = {
+        "winner_id": match["player1_id"],
+        "best_player_id": match["player1_id"],
+        "best_opponent_id": match["player2_id"],
+    }
+    assert client.post(f"/matches/{match_id}/bull-throw", json=throw).status_code == 200
+    assert client.post(f"/matches/{match_id}/start").status_code == 200
+    r = client.post(f"/matches/{match_id}/finish", json={"winner_id": winner})
+    assert r.status_code == 200
+    return winner
+
+
+def _next_round(client: TestClient, tournament_id: int):
+    return client.post(f"/tournaments/{tournament_id}/ko/next-round")
+
+
+def _bracket(client: TestClient, tournament_id: int) -> dict:
+    return client.get(f"/tournaments/{tournament_id}/ko/bracket").json()
+
+
+def _lightning(client: TestClient, tournament_id: int) -> list[dict]:
+    return client.get(f"/tournaments/{tournament_id}/lightning").json()["matches"]
+
+
+def _players(match: dict) -> set[int]:
+    return {match["player1_id"], match["player2_id"]}
+
+
+# ---------------------------------------------------------------------------
+# KO progression
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("count", [9, 10, 11, 12, 13])
+def test_full_ko_phase(client: TestClient, count: int):
+    tournament_id = _start_ko(client, count)
+    quarter_finals = _bracket(client, tournament_id)["quarter_finals"]
+    qf_winners = [_finish(client, m) for m in quarter_finals]
+
+    r = _next_round(client, tournament_id)
+    assert r.status_code == 201
+    semi_finals = r.json()["semi_finals"]
+    assert [_players(m) for m in semi_finals] == [
+        {qf_winners[0], qf_winners[3]},
+        {qf_winners[1], qf_winners[2]},
+    ]
+
+    sf_winners = [_finish(client, m) for m in semi_finals]
+    r = _next_round(client, tournament_id)
+    assert r.status_code == 201
+    body = r.json()
+    assert _players(body["final"]) == set(sf_winners)
+    assert _players(body["third_place"]) == set(qf_winners) - set(sf_winners)
+    assert body["final"]["starting_score_p1"] == 501
+
+    # Every eliminated player has one Lightning match per KO round (odd: one sits out).
+    lightning = _lightning(client, tournament_id)
+    for round_number, playing in ((2, set(qf_winners)), (3, set(qf_winners))):
+        matches = [m for m in lightning if m["round_number"] == round_number]
+        participants = [pid for m in matches for pid in sorted(_players(m))]
+        assert len(participants) == len(set(participants)) == (count - 4) // 2 * 2
+        assert not playing & set(participants)
+    pairings = Counter(frozenset(_players(m)) for m in lightning)
+    assert max(pairings.values()) == 1  # no rematches
+
+
+def test_next_round_requires_finished_matches(client: TestClient):
+    tournament_id = _start_ko(client)
+    for match in _bracket(client, tournament_id)["quarter_finals"][:3]:
+        _finish(client, match)
+    r = _next_round(client, tournament_id)
+    assert r.status_code == 409
+    assert r.json()["code"] == "ko_round_not_finished"
+    assert _bracket(client, tournament_id)["semi_finals"] == []
+
+
+def test_next_round_before_ko_and_after_final_round(client: TestClient):
+    tournament_id = _start_tournament(client, 9)
+    assert _next_round(client, tournament_id).json()["code"] == "ko_not_started"
+
+    client.post(f"/tournaments/{tournament_id}/ko/start")
+    for stage in ("quarter_finals", "semi_finals"):
+        for match in _bracket(client, tournament_id)[stage]:
+            _finish(client, match)
+        assert _next_round(client, tournament_id).status_code == 201
+    r = _next_round(client, tournament_id)
+    assert r.status_code == 409
+    assert r.json()["code"] == "ko_complete"
+
+
+def test_handicap_applies_in_semi_final(client: TestClient):
+    """A four-time champion starts 140 points higher against a newcomer."""
+    ids = [
+        client.post(
+            "/players", json={"name": f"P{i}", "championship_count": 4 if i == 0 else 0}
+        ).json()["id"]
+        for i in range(9)
+    ]
+    r = client.post("/tournaments", json={"player_ids": ids, "mode": "fixed"})
+    tournament_id = r.json()["id"]
+    client.post(f"/tournaments/{tournament_id}/start")
+    client.post(f"/tournaments/{tournament_id}/ko/start")
+    champion = ids[0]
+    for match in _bracket(client, tournament_id)["quarter_finals"]:
+        _finish(client, match, champion if champion in _players(match) else None)
+    semi_finals = _next_round(client, tournament_id).json()["semi_finals"]
+    match = next(m for m in semi_finals if champion in _players(m))
+    side = "p1" if match["player1_id"] == champion else "p2"
+    assert match[f"starting_score_{side}"] == 641
+
+
+def test_next_round_notifies_subscribers(client: TestClient):
+    tournament_id = _start_ko(client)
+    for match in _bracket(client, tournament_id)["quarter_finals"]:
+        _finish(client, match)
+    with client.websocket_connect(f"/ws/tournament/{tournament_id}") as ws:
+        ws.receive_json()  # initial standings_update
+        _next_round(client, tournament_id)
+        ws.send_json({"type": "ping"})  # guarantees a further message
+        assert ws.receive_json()["type"] == "bracket_update"
+
+
+# ---------------------------------------------------------------------------
+# Queue, Swiss start and undo
+# ---------------------------------------------------------------------------
+
+
+def _play_swiss_until_ko(client: TestClient, count: int) -> int:
+    tournament_id = _start_tournament(client, count, mode="swiss")
+    for _ in range(10):  # safety limit
+        for match in client.get(f"/tournaments/{tournament_id}/matches/next").json():
+            _finish(client, match)
+        r = client.post(f"/tournaments/{tournament_id}/next-round")
+        assert r.status_code == 201
+        if r.json() == []:
+            return tournament_id
+    raise AssertionError("KO phase was not reached")
+
+
+def test_swiss_ko_start_creates_lightning_and_queue_shows_all_rounds(
+    client: TestClient,
+):
+    tournament_id = _play_swiss_until_ko(client, 11)
+    first_round = _lightning(client, tournament_id)
+    assert len(first_round) == 1  # 3 non-qualifiers: one match, one bye
+
+    for match in _bracket(client, tournament_id)["quarter_finals"]:
+        _finish(client, match)
+    semi_finals = _next_round(client, tournament_id).json()["semi_finals"]
+
+    # The unplayed Lightning match of round 1 must not hide the semi-finals.
+    queue = client.get(f"/tournaments/{tournament_id}/matches/next").json()
+    queued = {m["id"] for m in queue}
+    assert {m["match_id"] for m in semi_finals} <= queued
+    assert first_round[0]["match_id"] in queued
+
+
+def test_final_is_last_in_queue(client: TestClient):
+    # Play the Vorrunde first: its open matches would stay in the queue otherwise.
+    tournament_id = _start_tournament(client, 10)
+    for match in client.get(f"/tournaments/{tournament_id}/matches").json():
+        _finish(client, match)
+    assert client.post(f"/tournaments/{tournament_id}/ko/start").status_code == 201
+    for stage in ("quarter_finals", "semi_finals"):
+        for match in _bracket(client, tournament_id)[stage]:
+            _finish(client, match)
+        _next_round(client, tournament_id)
+    queue = client.get(f"/tournaments/{tournament_id}/matches/next").json()
+    final = _bracket(client, tournament_id)["final"]
+    assert queue[-1]["id"] == final["match_id"]
+
+
+def test_undo_blocked_once_next_ko_round_exists(client: TestClient):
+    tournament_id = _start_ko(client)
+    quarter_finals = _bracket(client, tournament_id)["quarter_finals"]
+    first = quarter_finals[0]
+    match_id, player_id = first["match_id"], first["player1_id"]
+    client.post(f"/matches/{match_id}/bull-throw", json={"winner_id": player_id})
+    client.post(f"/matches/{match_id}/start")
+    visit = {
+        "player_id": player_id,
+        "dart1": 20,
+        "dart2": 20,
+        "dart3": 20,
+        "bounce_flags": [False] * 3,
+        "robin_hood_flags": [False] * 3,
+    }
+    for _ in range(2):
+        assert client.post(f"/matches/{match_id}/visits", json=visit).status_code == 201
+    finish = {"winner_id": player_id}
+    client.post(f"/matches/{match_id}/finish", json=finish)
+
+    # Still allowed: the semi-finals do not exist yet.
+    assert client.delete(f"/matches/{match_id}/visits/last").status_code == 200
+    client.post(f"/matches/{match_id}/finish", json=finish)
+
+    for match in quarter_finals[1:]:
+        _finish(client, match)
+    assert _next_round(client, tournament_id).status_code == 201
+    r = client.delete(f"/matches/{match_id}/visits/last")
+    assert r.status_code == 409
+    assert r.json()["code"] == "next_ko_round_started"
+    assert client.get(f"/matches/{match_id}").json()["status"] == "finished"
+
+
+# ---------------------------------------------------------------------------
+# Lightning pairing (pure logic)
+# ---------------------------------------------------------------------------
+
+
+def test_pairing_avoids_rematches():
+    matches = pair_eliminated_players([1, 2, 3, 4], [(1, 2), (3, 4)], round_number=2)
+    pairs = {frozenset((m.player1_id, m.player2_id)) for m in matches}
+    assert len(pairs) == 2
+    assert not pairs & {frozenset((1, 2)), frozenset((3, 4))}
+    assert {m.round_number for m in matches} == {2}
+
+
+def test_pairing_lets_most_active_player_sit_out():
+    matches = pair_eliminated_players([1, 2, 3], [(1, 9), (1, 8), (2, 9)], 3)
+    assert [{m.player1_id, m.player2_id} for m in matches] == [{2, 3}]
+
+
+def test_pairing_allows_unavoidable_rematch_and_small_pools():
+    assert len(pair_eliminated_players([1, 2], [(1, 2)], 3)) == 1
+    assert pair_eliminated_players([1], [], 1) == []
+    assert pair_eliminated_players([], [], 1) == []

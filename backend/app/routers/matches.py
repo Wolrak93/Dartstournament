@@ -10,6 +10,7 @@ from app.exceptions import bad_request, conflict, not_found
 from app.models.match import MatchStatus, RoundType
 from app.repositories.match_repo import (
     get_match_by_id,
+    list_matches_by_tournament,
     reopen_match,
     set_starting_player,
     undo_standings_after_vorrunde_match,
@@ -703,6 +704,19 @@ async def undo_last_visit(
     visit_id = last_visit.id
     former_winner_id = match.winner_id
     was_finished = match.status == MatchStatus.finished
+
+    # The next KO round is built from this result, so it can no longer change.
+    if was_finished and match.round_type == RoundType.ko:
+        all_matches = await list_matches_by_tournament(db, match.tournament_id)
+        if any(
+            m.round_type == RoundType.ko and m.round_number > match.round_number
+            for m in all_matches
+        ):
+            raise conflict(
+                "Die nächste KO-Runde läuft bereits. "
+                "Das Ergebnis kann nicht mehr geändert werden.",
+                "next_ko_round_started",
+            )
 
     # Delete special events linked to this visit
     from sqlalchemy import delete as sql_delete

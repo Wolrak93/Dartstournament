@@ -10,7 +10,7 @@ import {
   getTournamentById,
   startKOPhase,
 } from '../api/client'
-import type { StandingEntry, Player, TournamentMode } from '../api/types'
+import type { StandingEntry, Player, TournamentMode, TournamentStatus } from '../api/types'
 import NavBar from '../components/NavBar'
 import './overview.css'
 import './StandingsScreen.css'
@@ -24,6 +24,7 @@ export default function StandingsScreen() {
   const [nextRoundLoading, setNextRoundLoading] = useState(false)
   const [hasPendingMatches, setHasPendingMatches] = useState(true)
   const [tournamentMode, setTournamentMode] = useState<TournamentMode | null>(null)
+  const [tournamentStatus, setTournamentStatus] = useState<TournamentStatus | null>(null)
 
   useEffect(() => {
     getPlayers()
@@ -40,7 +41,10 @@ export default function StandingsScreen() {
   useEffect(() => {
     if (tournamentId === null) return
     getTournamentById(tournamentId)
-      .then(t => setTournamentMode(t.mode))
+      .then(t => {
+        setTournamentMode(t.mode)
+        setTournamentStatus(t.status)
+      })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Fehler beim Laden'))
   }, [tournamentId])
 
@@ -104,6 +108,9 @@ export default function StandingsScreen() {
       .finally(() => setNextRoundLoading(false))
   }, [tournamentId, navigate])
 
+  // Once the KO phase runs, the next rounds are started on the bracket screen.
+  const vorrundeDone = tournamentStatus === 'vorrunde' && !hasPendingMatches
+
   if (tournamentId === null) {
     return (
       <div className="overview-screen">
@@ -163,7 +170,7 @@ export default function StandingsScreen() {
               <span className="legend-wildcard">■ Platz 7–8: Qualifikation durch Bonuspunkte</span>
             </div>
           )}
-          {!hasPendingMatches && tournamentMode === 'fixed' && (
+          {vorrundeDone && tournamentMode === 'fixed' && (
             <div className="standings-actions">
               <button
                 className="btn-next-round"
@@ -174,7 +181,7 @@ export default function StandingsScreen() {
               </button>
             </div>
           )}
-          {!hasPendingMatches && tournamentMode === 'swiss' && (
+          {vorrundeDone && tournamentMode === 'swiss' && (
             <div className="standings-actions">
               <button
                 className="btn-next-round"
