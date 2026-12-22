@@ -1,0 +1,61 @@
+/* Mobile HomeScreen — 2×3 navigation tiles */
+
+.mobile-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.mobile-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 128px;
+  padding: 16px 8px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: #1e3a5f;
+  color: #4fc3f7;
+  text-align: center;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-tile:active {
+  background: #274b7a;
+}
+
+.mobile-tile:focus-visible {
+  outline: 3px solid #4fc3f7;
+  outline-offset: 2px;
+}
+
+.mobile-tile--disabled,
+.mobile-tile--disabled:active {
+  background: #2a2a2a;
+  border: 1px dashed #555;
+  color: #8f8f8f;
+}
+
+.mobile-tile-icon {
+  font-size: 1.75rem;
+  line-height: 1.3;
+}
+
+.mobile-tile-label {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.mobile-tile-subtext {
+  font-size: 0.8rem;
+  line-height: 1.3;
+  color: #b8c0cc;
+}
+
+.mobile-tile--disabled .mobile-tile-subtext {
+  color: inherit;
+}

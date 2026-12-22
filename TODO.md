@@ -157,14 +157,15 @@ Phones must reach the app through a single address (LAN or Cloudflare Tunnel).
 **Branch:** `feature/mobile-home`
 
 ### Screen (`/mobile`)
-- [ ] 2×3 grid of tiles: Spiele, Vorrunde, KO-Bracket, Statistiken, Profil, Wetten
-- [ ] Spiele tile: fetches `/mobile/matches` on mount, shows live match count as subtext
-- [ ] Wetten tile: disabled (gray, dashed border, "Coming soon")
-- [ ] All active tiles navigate to their respective route on tap
+- [x] 2×3 grid of tiles: Spiele, Vorrunde, KO-Bracket, Statistiken, Profil, Wetten
+- [x] Spiele tile: fetches `/mobile/matches` on mount, shows live match count as subtext
+- [x] Wetten tile: disabled (gray, dashed border, "Coming soon")
+- [x] All active tiles navigate to their respective route on tap
+- [x] Shared look: dark theme for all `/mobile` screens, single title on login, "Home" link on subpages
 
 ### Tests
-- [ ] All 6 tiles rendered
-- [ ] Wetten tile is not a navigation element
+- [x] All 6 tiles rendered
+- [x] Wetten tile is not a navigation element
 
 ---
 
