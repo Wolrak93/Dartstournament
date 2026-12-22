@@ -141,6 +141,17 @@ Phones must reach the app through a single address (LAN or Cloudflare Tunnel).
 
 ---
 
+## Task 25b — Frontend: Fix TypeScript Errors
+
+**Branch:** `feature/fix-typescript-errors`
+
+- [ ] `BracketScreen.tsx`: correct `Array.from` typing (8 errors)
+- [ ] Test fixtures: match the current `Tournament` / `StandingEntry` types (3 errors)
+- [ ] `vite.config.ts`: accept the Vitest `test` section (1 error)
+- [ ] `npm run build` succeeds
+
+---
+
 ## Task 26 — Frontend: HomeScreen (6 Tiles)
 
 **Branch:** `feature/mobile-home`
