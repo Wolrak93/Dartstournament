@@ -66,14 +66,14 @@ Referee-operated touch interface.
 
 Phone-accessible view for players and spectators.
 
-- [ ] Responsive layout (mobile-first)
-- [ ] Live fixtures (upcoming matches)
-- [ ] Vorrunde standings table
-- [ ] KO bracket view
-- [ ] Lightning Round results
-- [ ] Statistics page (total + per player: all special event counts, averages)
-- [ ] Simple login (name selection + 4-digit PIN; no sensitive data)
-- [ ] Player profile page (photo, stats, current standing)
+- [x] Responsive layout (mobile-first)
+- [x] Live fixtures (upcoming matches)
+- [x] Vorrunde standings table
+- [x] KO bracket view
+- [x] Lightning Round results
+- [x] Statistics page (total + per player: all special event counts, averages)
+- [x] Simple login (name selection + 4-digit PIN; no sensitive data)
+- [x] Player profile page (photo, stats, current standing)
 
 ### Cycle 4 — Betting System (¥$)
 
