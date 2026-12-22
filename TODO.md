@@ -220,6 +220,10 @@ Phones must reach the app through a single address (LAN or Cloudflare Tunnel).
 - [ ] Aktueller Stand card (rank + points)
 - [ ] Spielstärke-Profil section: disabled, "Coming soon (Cycle 6)"
 - [ ] Stats grid: W/L, Avg, Bonus-Pkt
+- [ ] Logout button (`clearToken()` → `/mobile/login`)
+
+### HomeScreen footer (`/mobile`)
+- [ ] Show "Eingeloggt als <Name>" (part of the approved mockup)
 
 ### Tests
 - [ ] StatisticsPage: renders player names and event count tiles
