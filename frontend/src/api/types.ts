@@ -346,6 +346,8 @@ export interface MobileProfileResponse {
   rank: number | null
   total_points: number
   bonus_points: number
+  // How far the player has come, e.g. "Im Halbfinale"; null in the Vorrunde
+  ko_standing: string | null
   // Whole tournament
   wins: number
   losses: number

@@ -20,6 +20,7 @@ const makeProfile = (overrides: Partial<MobileProfileResponse> = {}): MobileProf
   name: 'Lars',
   photo_url: '/static/Lars.png',
   rank: 3,
+  ko_standing: null,
   total_points: 4.7244,
   bonus_points: 430,
   wins: 5,
@@ -68,6 +69,14 @@ describe('ProfilPage', () => {
     expect(statValue('Average')).toBe('72.4')
     expect(statValue('180er')).toBe('6')
     expect(statValue('Bonuspunkte')).toBe('430')
+  })
+
+  it('shows the KO standing instead of the Vorrunde rank once the KO phase runs', async () => {
+    vi.mocked(getMobileMe).mockResolvedValue(makeProfile({ ko_standing: 'Im Halbfinale' }))
+    renderProfile()
+    expect(await screen.findByText('Im Halbfinale')).toBeInTheDocument()
+    expect(screen.getByText('Vorrunde: Platz 3 mit 4.72 Punkten')).toBeInTheDocument()
+    expect(screen.queryByText('Platz 3')).not.toBeInTheDocument()
   })
 
   it('announces the throw profile for a later version', async () => {

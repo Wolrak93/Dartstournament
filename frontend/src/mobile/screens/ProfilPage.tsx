@@ -12,6 +12,7 @@ function TournamentStats({ me }: { me: MobileProfileResponse }) {
   if (me.rank === null) {
     return <p className="mobile-hint">Du spielst in diesem Turnier nicht mit.</p>
   }
+  const points = me.total_points.toFixed(2)
   const stats = [
     { label: 'Siege / Niederlagen', value: `${me.wins} / ${me.losses}` },
     { label: 'Average', value: me.avg_score.toFixed(1) },
@@ -23,8 +24,12 @@ function TournamentStats({ me }: { me: MobileProfileResponse }) {
       <section>
         <h2 className="mobile-heading">Aktueller Stand</h2>
         <div className="profil-standing">
-          <p className="profil-rank">{`Platz ${me.rank}`}</p>
-          <p>{`${me.total_points.toFixed(2)} Punkte in der Vorrunde`}</p>
+          <p className="profil-rank">{me.ko_standing ?? `Platz ${me.rank}`}</p>
+          <p>
+            {me.ko_standing === null
+              ? `${points} Punkte in der Vorrunde`
+              : `Vorrunde: Platz ${me.rank} mit ${points} Punkten`}
+          </p>
         </div>
       </section>
       <section>

@@ -180,6 +180,56 @@ async def mobile_standings(
     )
 
 
+async def _list_ko_matches(db: AsyncSession, tournament: Tournament) -> list[Match]:
+    result = await db.execute(
+        select(Match)
+        .where(Match.tournament_id == tournament.id, Match.round_type == RoundType.ko)
+        .order_by(Match.id)
+    )
+    return list(result.scalars().all())
+
+
+def _ko_stages(ko_matches: list[Match]) -> list[tuple[str, list[Match], int]]:
+    """Label, matches and number of slots of every KO stage, in playing order.
+
+    Same mapping as GET /tournaments/{id}/ko/bracket:
+    round 1 = QF, round 2 = SF, round 3 = third-place match followed by the final.
+    """
+    round3 = [m for m in ko_matches if m.round_number == 3]
+    return [
+        ("Viertelfinale", [m for m in ko_matches if m.round_number == 1], 4),
+        ("Halbfinale", [m for m in ko_matches if m.round_number == 2], 2),
+        ("Spiel um Platz 3", round3[:1], 1),
+        ("Finale", round3[1:2], 1),
+    ]
+
+
+# Standing after a finished KO match: (as the winner, as the loser)
+_KO_RESULTS = {
+    "Viertelfinale": ("Im Halbfinale", "Im Viertelfinale verloren"),
+    "Halbfinale": ("Im Finale", "Im Halbfinale verloren"),
+    "Spiel um Platz 3": ("Platz 3", "Platz 4"),
+    "Finale": ("Turniersieg", "Platz 2"),
+}
+
+
+def _ko_standing(ko_matches: list[Match], player_id: int) -> str | None:
+    """How far a participant has come; None until the KO phase has started."""
+    if not ko_matches:
+        return None
+    standing = "In der Nebenrunde"  # not qualified for the quarter-finals
+    for label, matches, _slots in _ko_stages(ko_matches):
+        for m in matches:
+            if player_id not in (m.player1_id, m.player2_id):
+                continue
+            if m.status == MatchStatus.finished:
+                won, lost = _KO_RESULTS[label]
+                standing = won if m.winner_id == player_id else lost
+            else:
+                standing = f"Im {label}"
+    return standing
+
+
 @router.get("/bracket", response_model=MobileBracketResponse)
 async def mobile_bracket(
     _player: Player = Depends(_get_current_player),
@@ -192,24 +242,9 @@ async def mobile_bracket(
     players_result = await db.execute(select(Player))
     player_map: dict[int, str] = {p.id: p.name for p in players_result.scalars().all()}
 
-    ko_result = await db.execute(
-        select(Match)
-        .where(Match.tournament_id == tournament.id, Match.round_type == RoundType.ko)
-        .order_by(Match.id)
-    )
-    ko_matches = ko_result.scalars().all()
-
-    # Same mapping as GET /tournaments/{id}/ko/bracket:
-    # round 1 = QF, round 2 = SF, round 3 = third-place match followed by the final.
-    round3 = [m for m in ko_matches if m.round_number == 3]
-    stages = [
-        ("Viertelfinale", [m for m in ko_matches if m.round_number == 1], 4),
-        ("Halbfinale", [m for m in ko_matches if m.round_number == 2], 2),
-        ("Spiel um Platz 3", round3[:1], 1),
-        ("Finale", round3[1:2], 1),
-    ]
+    ko_matches = await _list_ko_matches(db, tournament)
     ko_rounds = []
-    for label, stage_matches, slots in stages if ko_matches else []:
+    for label, stage_matches, slots in _ko_stages(ko_matches) if ko_matches else []:
         matches = []
         for m in stage_matches:
             legs_p1, legs_p2 = await get_leg_score(db, m)
@@ -366,6 +401,7 @@ async def mobile_me(
         name=current_player.name,
         photo_url=f"/static/{photo_path}" if photo_path else None,
         rank=None,
+        ko_standing=None,
         total_points=0.0,
         bonus_points=0,
         wins=0,
@@ -382,6 +418,9 @@ async def mobile_me(
     for entry in await get_standings(tournament.id, db):
         if entry.player_id == current_player.id:
             profile.rank = entry.rank
+            profile.ko_standing = _ko_standing(
+                await _list_ko_matches(db, tournament), current_player.id
+            )
             profile.total_points = entry.total_points
             profile.bonus_points = entry.bonus_points
 

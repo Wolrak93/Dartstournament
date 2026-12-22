@@ -258,7 +258,7 @@ Decision: the final is won with 2 legs; at 1:1 a third leg (501) decides.
 
 ### ProfilPage (`/mobile/profil`)
 - [x] Photo (served via `/static/`), name, nickname, fun fact (from `playerProfiles.json`)
-- [x] Aktueller Stand card (rank + points)
+- [x] Aktueller Stand card (rank + points; from the KO phase on: how far the player has come)
 - [x] Spielstärke-Profil section: disabled, "Coming soon (Cycle 6)"
 - [x] Stats grid: W/L, Avg, Bonus-Pkt
 - [x] Logout button (`clearToken()` → `/mobile/login`)

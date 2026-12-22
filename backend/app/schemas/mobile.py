@@ -140,6 +140,8 @@ class MobileProfileResponse(BaseModel):
     rank: int | None
     total_points: float
     bonus_points: int
+    # How far the player has come, e.g. "Im Halbfinale"; None in the Vorrunde
+    ko_standing: str | None
     # Whole tournament
     wins: int
     losses: int

@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 import app.models  # noqa: F401
+from app.auth import create_mobile_token
 from app.database import Base, get_db
 from app.main import app
 from app.services.lightning import pair_eliminated_players
@@ -314,3 +315,63 @@ def test_pairing_allows_unavoidable_rematch_and_small_pools():
     assert len(pair_eliminated_players([1, 2], [(1, 2)], 3)) == 1
     assert pair_eliminated_players([1], [], 1) == []
     assert pair_eliminated_players([], [], 1) == []
+
+
+# ---------------------------------------------------------------------------
+# Current standing on the mobile profile
+# ---------------------------------------------------------------------------
+
+
+def _standing(client: TestClient, player_id: int) -> str | None:
+    token = create_mobile_token(player_id=player_id, name="P")
+    r = client.get("/mobile/me", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 200
+    return r.json()["ko_standing"]
+
+
+def test_profile_standing_follows_the_ko_phase(client: TestClient):
+    tournament_id = _start_tournament(client, 9)
+    assert _standing(client, 1) is None  # Vorrunde: the page shows the rank
+
+    client.post(f"/tournaments/{tournament_id}/ko/start")
+    quarter_finals = _bracket(client, tournament_id)["quarter_finals"]
+    in_ko = set().union(*map(_players, quarter_finals))
+    assert {_standing(client, pid) for pid in in_ko} == {"Im Viertelfinale"}
+    (not_qualified,) = set(range(1, 10)) - in_ko
+    assert _standing(client, not_qualified) == "In der Nebenrunde"
+
+    for match in quarter_finals:
+        _finish(client, match)
+    winner, loser = quarter_finals[0]["player1_id"], quarter_finals[0]["player2_id"]
+    # A winner has reached the next round, even before its matches are created.
+    assert _standing(client, winner) == "Im Halbfinale"
+    assert _standing(client, loser) == "Im Viertelfinale verloren"
+
+    semi_finals = _next_round(client, tournament_id).json()["semi_finals"]
+    assert _standing(client, winner) == "Im Halbfinale"
+    assert _standing(client, loser) == "Im Viertelfinale verloren"
+
+    for match in semi_finals:
+        _finish(client, match)
+    assert _standing(client, semi_finals[0]["player1_id"]) == "Im Finale"
+    assert _standing(client, semi_finals[0]["player2_id"]) == "Im Halbfinale verloren"
+
+    last_round = _next_round(client, tournament_id).json()
+    third_place, final = last_round["third_place"], last_round["final"]
+    assert _standing(client, final["player1_id"]) == "Im Finale"
+    assert _standing(client, third_place["player1_id"]) == "Im Spiel um Platz 3"
+
+    _finish(client, third_place)
+    _finish(client, final)
+    assert _standing(client, final["player1_id"]) == "Turniersieg"
+    assert _standing(client, final["player2_id"]) == "Platz 2"
+    assert _standing(client, third_place["player1_id"]) == "Platz 3"
+    assert _standing(client, third_place["player2_id"]) == "Platz 4"
+    assert _standing(client, loser) == "Im Viertelfinale verloren"
+    assert _standing(client, not_qualified) == "In der Nebenrunde"
+
+
+def test_profile_standing_of_a_spectator(client: TestClient):
+    _start_ko(client)
+    guest = client.post("/players", json={"name": "Guest"}).json()["id"]
+    assert _standing(client, guest) is None
