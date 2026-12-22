@@ -225,6 +225,25 @@ def test_swiss_ko_start_creates_lightning_and_queue_shows_all_rounds(
     assert first_round[0]["match_id"] in queued
 
 
+@pytest.mark.parametrize("mode", ["fixed", "swiss"])
+def test_lightning_is_queued_before_ko_in_every_round(client: TestClient, mode: str):
+    tournament_id = _start_tournament(client, 10, mode)
+    while client.get(f"/tournaments/{tournament_id}").json()["status"] == "vorrunde":
+        for match in client.get(f"/tournaments/{tournament_id}/matches/next").json():
+            _finish(client, match)
+        step = "ko/start" if mode == "fixed" else "next-round"
+        assert client.post(f"/tournaments/{tournament_id}/{step}").status_code == 201
+
+    for _ in range(3):
+        queue = client.get(f"/tournaments/{tournament_id}/matches/next").json()
+        types = [m["round_type"] for m in queue]
+        assert set(types) == {"lightning", "ko"}
+        assert types == sorted(types, reverse=True)  # "lightning" before "ko"
+        for match in queue:
+            _finish(client, match)
+        _next_round(client, tournament_id)
+
+
 def test_final_is_last_in_queue(client: TestClient):
     # Play the Vorrunde first: its open matches would stay in the queue otherwise.
     tournament_id = _start_tournament(client, 10)

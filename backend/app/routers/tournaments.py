@@ -709,22 +709,8 @@ async def start_ko_phase(
 
     bracket = generate_ko_bracket(player_standings, champ_counts)
 
-    # Persist QF matches
-    ko_matches: list[MatchRead] = []
-    for mu in bracket.qf_matches:
-        match = await create_match(
-            db,
-            tournament_id=tournament_id,
-            round_type=RoundType.ko,
-            round_number=1,  # QF = round 1
-            player1_id=mu.player1_id,
-            player2_id=mu.player2_id,
-            starting_score_p1=mu.starting_score_p1,
-            starting_score_p2=mu.starting_score_p2,
-        )
-        ko_matches.append(match)
-
-    # Non-qualifiers → create first Lightning Round matches immediately
+    # Non-qualifiers → first Lightning Round.  Creation order = playing order:
+    # in every round the Lightning matches come before the KO matches.
     from app.services.lightning import (
         create_lightning_state,
         generate_lightning_round,
@@ -743,6 +729,21 @@ async def start_ko_phase(
             await persist_lightning_match_records(
                 db, tournament_id, lightning_state.rounds[0].matches
             )
+
+    # Persist QF matches
+    ko_matches: list[MatchRead] = []
+    for mu in bracket.qf_matches:
+        match = await create_match(
+            db,
+            tournament_id=tournament_id,
+            round_type=RoundType.ko,
+            round_number=1,  # QF = round 1
+            player1_id=mu.player1_id,
+            player2_id=mu.player2_id,
+            starting_score_p1=mu.starting_score_p1,
+            starting_score_p2=mu.starting_score_p2,
+        )
+        ko_matches.append(match)
 
     await update_tournament_status(db, tournament_id, TournamentStatus.ko)
     await db.commit()
