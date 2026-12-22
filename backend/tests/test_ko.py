@@ -227,7 +227,7 @@ def test_bracket_qf_default_legs() -> None:
     champ = _champs(_all_players(13))
     bracket = generate_ko_bracket(standings, champ)
     for m in bracket.qf_matches:
-        assert m.num_legs == 1
+        assert m.legs_to_win == 1
 
 
 # ---------------------------------------------------------------------------
@@ -411,7 +411,7 @@ def test_advance_sf_final_has_2_legs() -> None:
     sf_results = {m.match_index: m.player1_id for m in bracket.sf_matches}
     final_bracket = advance_after_sf(bracket, sf_results, champ)
     assert final_bracket.final_match is not None
-    assert final_bracket.final_match.num_legs == 2
+    assert final_bracket.final_match.legs_to_win == 2
 
 
 def test_advance_sf_third_place_has_1_leg() -> None:
@@ -419,7 +419,7 @@ def test_advance_sf_third_place_has_1_leg() -> None:
     sf_results = {m.match_index: m.player1_id for m in bracket.sf_matches}
     final_bracket = advance_after_sf(bracket, sf_results, champ)
     assert final_bracket.third_place_match is not None
-    assert final_bracket.third_place_match.num_legs == 1
+    assert final_bracket.third_place_match.legs_to_win == 1
 
 
 def test_advance_sf_final_stage_label() -> None:

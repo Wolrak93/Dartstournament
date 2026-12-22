@@ -10,14 +10,18 @@ from app.database import get_db
 from app.exceptions import bad_request, conflict, not_found
 from app.models.match import Match, MatchStatus, RoundType, Visit
 from app.models.special_event import SpecialEvent
-from app.models.tournament import Tournament, TournamentMode, TournamentPlayer, TournamentStatus
+from app.models.tournament import (
+    Tournament,
+    TournamentMode,
+    TournamentPlayer,
+    TournamentStatus,
+)
 from app.repositories.match_repo import (
     create_match,
     list_matches_by_tournament,
 )
-from app.repositories.special_event_repo import list_events_by_visit
-from app.repositories.visit_repo import list_visits_by_match
 from app.repositories.player_repo import get_player_by_id
+from app.repositories.special_event_repo import list_events_by_visit
 from app.repositories.tournament_player_repo import (
     add_player_to_tournament,
     list_tournament_players,
@@ -29,9 +33,11 @@ from app.repositories.tournament_repo import (
     list_all_tournaments,
     update_tournament_status,
 )
+from app.repositories.visit_repo import list_visits_by_match
 from app.schemas.match import MatchRead
 from app.schemas.tournament import TournamentPlayerRead, TournamentRead
 from app.services.handicap import compute_doubles_handicap, compute_singles_handicap
+from app.services.match import get_leg_score
 from app.services.vorrunde import (
     PlayerStanding,
     SwissState,
@@ -93,6 +99,9 @@ class KOMatchupRead(BaseModel):
     starting_score_p2: int
     status: MatchStatus
     winner_id: int | None
+    # Leg score, only for matches over several legs (the final)
+    legs_p1: int | None = None
+    legs_p2: int | None = None
 
 
 class KOBracketResponse(BaseModel):
@@ -128,7 +137,7 @@ def _ko_stage_from_round(round_number: int, total_rounds: int) -> str:
     Convention used when persisting KO matches:
       round 1 = qf (quarter-finals)
       round 2 = sf (semi-finals)
-      round 3 = final + third_place
+      round 3 = third_place first, then final (played in this order)
     """
     if round_number == 1:
         return "qf"
@@ -214,6 +223,7 @@ async def clone_tournament(
             player4_id=orig_match.player4_id,
             starting_score_p1=orig_match.starting_score_p1,
             starting_score_p2=orig_match.starting_score_p2,
+            legs_to_win=orig_match.legs_to_win,
             winner_id=orig_match.winner_id,
             starting_player_id=orig_match.starting_player_id,
             second_player_id=orig_match.second_player_id,
@@ -228,6 +238,7 @@ async def clone_tournament(
             new_visit = Visit(
                 match_id=new_match.id,
                 player_id=orig_visit.player_id,
+                leg_number=orig_visit.leg_number,
                 visit_number=orig_visit.visit_number,
                 dart1=orig_visit.dart1,
                 dart2=orig_visit.dart2,
@@ -497,41 +508,7 @@ async def start_next_swiss_round(
 
     # If all target Vorrunde rounds are done, start the KO phase instead
     if current_round >= target_matches_per_player(len(player_ids)):
-        from app.services.ko import generate_ko_bracket
-
-        player_standings_ko: list[PlayerStanding] = []
-        champ_counts_ko: dict[int, int] = {}
-        for tp in tp_rows:
-            p = await get_player_by_id(db, tp.player_id)
-            champ_counts_ko[tp.player_id] = p.championship_count if p else 0
-            player_standings_ko.append(
-                PlayerStanding(
-                    player_id=tp.player_id,
-                    reg_points=tp.reg_points,
-                    bonus_points=tp.bonus_points,
-                    total_score=round(tp.avg_score * 100),
-                    total_visits=100 if tp.avg_score > 0 else 0,
-                )
-            )
-
-        bracket = generate_ko_bracket(player_standings_ko, champ_counts_ko)
-        for mu in bracket.qf_matches:
-            await create_match(
-                db,
-                tournament_id=tournament_id,
-                round_type=RoundType.ko,
-                round_number=1,
-                player1_id=mu.player1_id,
-                player2_id=mu.player2_id,
-                starting_score_p1=mu.starting_score_p1,
-                starting_score_p2=mu.starting_score_p2,
-            )
-        await update_tournament_status(db, tournament_id, TournamentStatus.ko)
-        await db.commit()
-        await manager.broadcast_tournament(
-            tournament_id,
-            {"type": "bracket_update", "data": {"tournament_id": tournament_id}},
-        )
+        await start_ko_phase(tournament_id, db)
         return []
 
     pairings = generate_swiss_round(state)
@@ -687,8 +664,12 @@ async def get_next_matches(
     if not active:
         return []
 
-    if tournament.mode == TournamentMode.fixed:
-        # Fixed draw: all rounds pre-generated upfront — show the full remaining schedule.
+    if (
+        tournament.mode == TournamentMode.fixed
+        or tournament.status != TournamentStatus.vorrunde
+    ):
+        # Fixed draw: all rounds are generated upfront — show the full schedule.
+        # KO phase: KO and Lightning matches run in parallel — show all of them.
         return [MatchRead.model_validate(m) for m in active]
 
     # Swiss: only one round is generated at a time; show current round only.
@@ -734,22 +715,8 @@ async def start_ko_phase(
 
     bracket = generate_ko_bracket(player_standings, champ_counts)
 
-    # Persist QF matches
-    ko_matches: list[MatchRead] = []
-    for mu in bracket.qf_matches:
-        match = await create_match(
-            db,
-            tournament_id=tournament_id,
-            round_type=RoundType.ko,
-            round_number=1,  # QF = round 1
-            player1_id=mu.player1_id,
-            player2_id=mu.player2_id,
-            starting_score_p1=mu.starting_score_p1,
-            starting_score_p2=mu.starting_score_p2,
-        )
-        ko_matches.append(match)
-
-    # Non-qualifiers → create first Lightning Round matches immediately
+    # Non-qualifiers → first Lightning Round.  Creation order = playing order:
+    # in every round the Lightning matches come before the KO matches.
     from app.services.lightning import (
         create_lightning_state,
         generate_lightning_round,
@@ -768,6 +735,21 @@ async def start_ko_phase(
             await persist_lightning_match_records(
                 db, tournament_id, lightning_state.rounds[0].matches
             )
+
+    # Persist QF matches
+    ko_matches: list[MatchRead] = []
+    for mu in bracket.qf_matches:
+        match = await create_match(
+            db,
+            tournament_id=tournament_id,
+            round_type=RoundType.ko,
+            round_number=1,  # QF = round 1
+            player1_id=mu.player1_id,
+            player2_id=mu.player2_id,
+            starting_score_p1=mu.starting_score_p1,
+            starting_score_p2=mu.starting_score_p2,
+        )
+        ko_matches.append(match)
 
     await update_tournament_status(db, tournament_id, TournamentStatus.ko)
     await db.commit()
@@ -811,6 +793,100 @@ async def start_ko_phase(
     )
 
 
+@router.post(
+    "/{tournament_id}/ko/next-round", response_model=KOBracketResponse, status_code=201
+)
+async def start_next_ko_round(
+    tournament_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> KOBracketResponse:
+    """Create the semi-finals, or afterwards the third-place match and the final.
+
+    Requires all KO matches of the current round to be finished.  Open Lightning
+    matches do not block.  Every eliminated player gets a new Lightning match.
+    """
+    from app.services.ko import (
+        KOBracket,
+        KOMatchup,
+        advance_after_qf,
+        advance_after_sf,
+        persist_ko_match_records,
+    )
+    from app.services.lightning import (
+        pair_eliminated_players,
+        persist_lightning_match_records,
+    )
+
+    await _get_tournament_or_404(db, tournament_id)
+    all_matches = await list_matches_by_tournament(db, tournament_id)
+    ko_matches = [m for m in all_matches if m.round_type == RoundType.ko]
+    if not ko_matches:
+        raise conflict("The KO phase has not started yet.", "ko_not_started")
+
+    current_round = max(m.round_number for m in ko_matches)
+    if current_round >= 3:
+        raise conflict("The final has already been created.", "ko_complete")
+    current = [m for m in ko_matches if m.round_number == current_round]
+    if any(m.status != MatchStatus.finished for m in current):
+        raise conflict(
+            "All KO matches of the current round must be finished first.",
+            "ko_round_not_finished",
+        )
+
+    champ_counts: dict[int, int] = {}
+    tp_rows = await list_tournament_players(db, tournament_id)
+    for tp in tp_rows:
+        p = await get_player_by_id(db, tp.player_id)
+        champ_counts[tp.player_id] = p.championship_count if p else 0
+
+    matchups = [
+        KOMatchup(
+            stage="qf" if current_round == 1 else "sf",
+            match_index=index,
+            player1_id=m.player1_id,
+            player2_id=m.player2_id,
+            starting_score_p1=m.starting_score_p1,
+            starting_score_p2=m.starting_score_p2,
+        )
+        for index, m in enumerate(current)
+    ]
+    results = {index: m.winner_id for index, m in enumerate(current)}
+    if current_round == 1:
+        bracket = advance_after_qf(
+            KOBracket(seeding=[], qf_matches=matchups), results, champ_counts
+        )
+        new_matchups = bracket.sf_matches
+    else:
+        bracket = advance_after_sf(
+            KOBracket(seeding=[], qf_matches=[], sf_matches=matchups),
+            results,
+            champ_counts,
+        )
+        # Creation order = playing order: the final comes last.
+        new_matchups = [bracket.third_place_match, bracket.final_match]
+
+    next_round = current_round + 1
+    still_in_ko = {pid for mu in new_matchups for pid in (mu.player1_id, mu.player2_id)}
+    lightning_matchups = pair_eliminated_players(
+        [tp.player_id for tp in tp_rows if tp.player_id not in still_in_ko],
+        [
+            (m.player1_id, m.player2_id)
+            for m in all_matches
+            if m.round_type == RoundType.lightning
+        ],
+        round_number=next_round,
+    )
+    await persist_lightning_match_records(db, tournament_id, lightning_matchups)
+    await persist_ko_match_records(db, tournament_id, new_matchups, next_round)
+    await db.commit()
+
+    await manager.broadcast_tournament(
+        tournament_id,
+        {"type": "bracket_update", "data": {"tournament_id": tournament_id}},
+    )
+    return await get_ko_bracket(tournament_id, db)
+
+
 @router.get("/{tournament_id}/ko/bracket", response_model=KOBracketResponse)
 async def get_ko_bracket(
     tournament_id: int,
@@ -842,8 +918,11 @@ async def get_ko_bracket(
     qf = [_to_read(m, "qf") for m in ko_matches if m.round_number == 1]
     sf = [_to_read(m, "sf") for m in ko_matches if m.round_number == 2]
     r3 = [m for m in ko_matches if m.round_number == 3]
-    final = _to_read(r3[0], "final") if len(r3) >= 1 else None
-    third = _to_read(r3[1], "third_place") if len(r3) >= 2 else None
+    # The third-place match is created first, because it is played first.
+    third = _to_read(r3[0], "third_place") if len(r3) == 2 else None
+    final = _to_read(r3[1], "final") if len(r3) == 2 else None
+    if final is not None:
+        final.legs_p1, final.legs_p2 = await get_leg_score(db, r3[1])
 
     # Reconstruct qualified players from QF participants
     qualified: list[QualifiedPlayerRead] = []

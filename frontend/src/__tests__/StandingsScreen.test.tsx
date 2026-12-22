@@ -56,6 +56,8 @@ function makeStandings(): StandingEntry[] {
     bonus_points: (9 - i) * 10,
     avg_score: 80 - i * 5,
     total_points: (9 - i) * 2.5 + (9 - i) * 0.1,
+    wins: 9 - i,
+    games_played: 9,
   }))
 }
 
@@ -81,9 +83,8 @@ describe('StandingsScreen', () => {
     vi.mocked(getTournamentById).mockResolvedValue({
       id: 1,
       mode: 'fixed',
-      status: 'active',
+      status: 'vorrunde',
       player_count: 9,
-      created_at: '2026-01-01T00:00:00',
     })
   })
 
@@ -150,5 +151,22 @@ describe('StandingsScreen', () => {
     )
 
     await waitFor(() => expect(getStandings).toHaveBeenCalledTimes(2))
+  })
+
+  it('offers the KO start only during the Vorrunde', async () => {
+    const { unmount } = renderStandings()
+    expect(await screen.findByRole('button', { name: /KO-Runde/i })).toBeInTheDocument()
+    unmount()
+
+    vi.mocked(getTournamentById).mockResolvedValue({
+      id: 1,
+      mode: 'fixed',
+      status: 'ko',
+      player_count: 9,
+    })
+    renderStandings()
+    await waitFor(() => expect(screen.getByText('Player 1')).toBeInTheDocument())
+    await waitFor(() => expect(getTournamentById).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('button', { name: /KO-Runde/i })).not.toBeInTheDocument()
   })
 })

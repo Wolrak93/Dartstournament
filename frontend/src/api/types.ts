@@ -80,6 +80,7 @@ export interface MatchRead {
   player4_id: number | null
   starting_score_p1: number
   starting_score_p2: number
+  legs_to_win: number
   winner_id: number | null
   starting_player_id: number | null
   status: MatchStatus
@@ -104,6 +105,9 @@ export interface KOMatchupRead {
   starting_score_p2: number
   status: MatchStatus
   winner_id: number | null
+  // Leg score, only for matches over several legs (the final)
+  legs_p1: number | null
+  legs_p2: number | null
 }
 
 export interface KOBracketResponse {
@@ -160,6 +164,9 @@ export interface VisitResponse {
   total: number
   is_bust: boolean
   remaining_after: number
+  leg_finished: boolean
+  legs_p1: number
+  legs_p2: number
   match_finished: boolean
   winner_id: number | null
   special_events: SpecialEventItem[]
@@ -191,6 +198,11 @@ export interface MatchStateResponse {
   current_player_id: number | null
   remaining_p1: number
   remaining_p2: number
+  legs_to_win: number
+  current_leg: number
+  legs_p1: number
+  legs_p2: number
+  // Visit counts refer to the current leg, averages to the whole match
   visit_count_p1: number
   visit_count_p2: number
   visit_count_p3: number | null
@@ -202,4 +214,143 @@ export interface MatchStateResponse {
   last_visit_total: number | null
   single_out_mode: boolean
   checkout_suggestion: CheckoutSuggestion | null
+}
+
+// ---------------------------------------------------------------------------
+// Mobile interfaces
+// ---------------------------------------------------------------------------
+
+export interface MobileLoginRequest {
+  player_id: number
+  pin: string
+}
+
+export interface MobileLoginResponse {
+  token: string
+  player_id: number
+  name: string
+}
+
+export interface MobileLiveMatch {
+  match_id: number
+  round_type: RoundType
+  player1_id: number
+  player1_name: string
+  player2_id: number
+  player2_name: string
+  // Doubles partners: player1 + player3 play against player2 + player4
+  player3_id: number | null
+  player3_name: string | null
+  player4_id: number | null
+  player4_name: string | null
+}
+
+export interface MobileUpcomingMatch {
+  match_id: number
+  round_type: RoundType
+  player1_name: string
+  player2_name: string
+  player3_name: string | null
+  player4_name: string | null
+}
+
+export interface MobileCompletedMatch {
+  match_id: number
+  round_type: RoundType
+  player1_name: string
+  player2_name: string
+  player3_name: string | null
+  player4_name: string | null
+  winner_name: string
+}
+
+export interface MobileMatchesResponse {
+  tournament_id: number | null
+  live: MobileLiveMatch[]
+  upcoming: MobileUpcomingMatch[]
+  completed: MobileCompletedMatch[]
+}
+
+export interface MobileStandingEntry {
+  rank: number
+  player_id: number
+  name: string
+  wins: number
+  losses: number
+  avg_score: number
+  reg_points: number
+  total_points: number
+  bonus_points: number
+  ko_qualified: boolean
+}
+
+export interface MobileStandingsResponse {
+  tournament_id: number | null
+  phase: string
+  entries: MobileStandingEntry[]
+}
+
+export interface MobileBracketMatch {
+  match_id: number | null
+  player1_name: string | null
+  player2_name: string | null
+  winner_name: string | null
+  is_completed: boolean
+  // Leg score, only for matches over several legs (the final)
+  legs_p1: number | null
+  legs_p2: number | null
+}
+
+export interface MobileBracketRound {
+  label: string
+  matches: MobileBracketMatch[]
+}
+
+export interface MobileNebenrundeMatch {
+  match_id: number
+  round_number: number
+  player1_name: string
+  player2_name: string
+  winner_name: string | null
+  is_completed: boolean
+}
+
+export interface MobileBracketResponse {
+  tournament_id: number | null
+  ko_rounds: MobileBracketRound[]
+  nebenrunde: MobileNebenrundeMatch[]
+}
+
+export interface MobilePlayerStats {
+  player_id: number
+  name: string
+  avg_score: number
+  wins: number
+  losses: number
+  bonus_points: number
+  event_counts: Record<string, number>
+}
+
+export interface MobileStatsResponse {
+  tournament_id: number | null
+  players: MobilePlayerStats[]
+  totals: Record<string, number>
+}
+
+export interface MobileProfileResponse {
+  tournament_id: number | null
+  player_id: number
+  name: string
+  photo_url: string | null
+  // Vorrunde standings; rank is null for players who do not take part
+  rank: number | null
+  total_points: number
+  bonus_points: number
+  // How far the player has come, e.g. "Im Halbfinale"; null in the Vorrunde
+  ko_standing: string | null
+  // Whole tournament
+  wins: number
+  losses: number
+  avg_score: number
+  count_180: number
 }

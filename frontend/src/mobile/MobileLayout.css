@@ -1,0 +1,57 @@
+/* MobileLayout — dark shell shared by all /mobile screens */
+
+.mobile-layout {
+  /* Fixed dark theme, independent of the phone's light/dark setting. */
+  --text: #9ca3af;
+  --text-h: #f3f4f6;
+  color-scheme: dark;
+
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: #0f0f1a;
+  color: var(--text);
+}
+
+/* Avoids white edges when the page is over-scrolled on phones. */
+body:has(.mobile-layout) {
+  background: #0f0f1a;
+}
+
+.mobile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  min-height: 56px;
+  background: #1a1a2e;
+  border-bottom: 1px solid #2a2a4a;
+}
+
+.mobile-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+.mobile-home-link {
+  padding: 12px 0 12px 12px;
+  color: #4fc3f7;
+  font-size: 0.95rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.mobile-home-link:focus-visible {
+  outline: 2px solid #4fc3f7;
+}
+
+.mobile-content {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px;
+  box-sizing: border-box;
+}

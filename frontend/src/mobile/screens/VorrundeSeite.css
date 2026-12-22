@@ -1,0 +1,76 @@
+/* Mobile VorrundeSeite — standings table */
+
+.vorrunde-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.vorrunde-table th,
+.vorrunde-table td {
+  padding: 9px 5px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.vorrunde-table th {
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.vorrunde-table tbody tr {
+  border-top: 1px solid #2a2a4a;
+}
+
+.vorrunde-table th.vorrunde-name,
+.vorrunde-table td.vorrunde-name {
+  width: 100%;
+  text-align: left;
+}
+
+.vorrunde-table td.vorrunde-name {
+  color: #f3f4f6;
+  font-weight: 700;
+}
+
+.vorrunde-table td.vorrunde-points {
+  color: #4fc3f7;
+  font-weight: 700;
+}
+
+/* Colored bar plus tint: qualified via points (green) or bonus (amber). */
+.vorrunde-row--points {
+  background: #16291a;
+  box-shadow: inset 3px 0 #81c784;
+}
+
+.vorrunde-row--bonus {
+  background: #2d2413;
+  box-shadow: inset 3px 0 #ffb74d;
+}
+
+.vorrunde-legend {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+
+.vorrunde-legend li::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.vorrunde-legend--points {
+  color: #81c784;
+}
+
+.vorrunde-legend--bonus {
+  color: #ffb74d;
+}

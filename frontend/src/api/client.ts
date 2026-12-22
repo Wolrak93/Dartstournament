@@ -13,13 +13,26 @@ import type {
   VisitResponse,
   VisitHistoryItem,
   MatchStateResponse,
+  MobileLoginRequest,
+  MobileLoginResponse,
+  MobileMatchesResponse,
+  MobileStandingsResponse,
+  MobileBracketResponse,
+  MobileStatsResponse,
+  MobileProfileResponse,
 } from './types'
 
-export const API_BASE: string =
-  (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8000'
+import { getToken } from '../mobile/mobileAuth'
 
-// Derive WebSocket base URL from the HTTP base URL.
-export const WS_BASE: string = API_BASE.replace(/^http/, 'ws')
+// Defaults to the same-origin /api prefix, which Vite proxies to the backend
+// (see vite.config.ts), so phones only need the address of the frontend.
+export const API_BASE: string =
+  (import.meta.env.VITE_API_URL as string | undefined) ?? '/api'
+
+// WebSocket URLs are built absolute: a relative base is resolved against the page host.
+export const WS_BASE: string = API_BASE.startsWith('/')
+  ? `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}${API_BASE}`
+  : API_BASE.replace(/^http/, 'ws')
 
 // Returns the full URL for a player photo served as a static file by the backend.
 export const playerPhotoUrl = (photoPath: string): string =>
@@ -68,6 +81,17 @@ async function apiPost<T, B = unknown>(path: string, body?: B): Promise<T> {
   return response.json() as Promise<T>
 }
 
+async function apiGetAuth<T>(path: string): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: { Authorization: `Bearer ${getToken() ?? ''}` },
+  })
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ detail: response.statusText }))
+    throw new Error((err as { detail?: string }).detail ?? response.statusText)
+  }
+  return response.json() as Promise<T>
+}
+
 // ---------------------------------------------------------------------------
 // Player endpoints
 // ---------------------------------------------------------------------------
@@ -89,6 +113,10 @@ export const getTournamentById = (tournamentId: number): Promise<TournamentDetai
 
 export const startKOPhase = (tournamentId: number): Promise<KOBracketResponse> =>
   apiPost<KOBracketResponse>(`/tournaments/${tournamentId}/ko/start`)
+
+// Creates the semi-finals, or afterwards the third-place match and the final.
+export const startNextKORound = (tournamentId: number): Promise<KOBracketResponse> =>
+  apiPost<KOBracketResponse>(`/tournaments/${tournamentId}/ko/next-round`)
 
 export const createTournament = (body: TournamentCreateRequest): Promise<Tournament> =>
   apiPost<Tournament, TournamentCreateRequest>('/tournaments', body)
@@ -137,3 +165,31 @@ export const undoLastVisit = (matchId: number): Promise<{ undone_visit_id: numbe
 
 export const deleteTournament = (tournamentId: number): Promise<void> =>
   apiDeleteNoContent(`/tournaments/${tournamentId}`)
+
+// ---------------------------------------------------------------------------
+// Mobile endpoints
+// ---------------------------------------------------------------------------
+
+export const mobileLogin = (
+  playerId: number,
+  pin: string,
+): Promise<MobileLoginResponse> =>
+  apiPost<MobileLoginResponse, MobileLoginRequest>('/mobile/auth/login', {
+    player_id: playerId,
+    pin,
+  })
+
+export const getMobileMatches = (): Promise<MobileMatchesResponse> =>
+  apiGetAuth<MobileMatchesResponse>('/mobile/matches')
+
+export const getMobileStandings = (): Promise<MobileStandingsResponse> =>
+  apiGetAuth<MobileStandingsResponse>('/mobile/standings')
+
+export const getMobileBracket = (): Promise<MobileBracketResponse> =>
+  apiGetAuth<MobileBracketResponse>('/mobile/bracket')
+
+export const getMobileStats = (): Promise<MobileStatsResponse> =>
+  apiGetAuth<MobileStatsResponse>('/mobile/stats')
+
+export const getMobileMe = (): Promise<MobileProfileResponse> =>
+  apiGetAuth<MobileProfileResponse>('/mobile/me')

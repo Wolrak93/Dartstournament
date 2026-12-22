@@ -30,3 +30,17 @@ async def init_db() -> None:
         columns = [row[1] for row in result.fetchall()]
         if "name" not in columns:
             await conn.execute(text("ALTER TABLE tournaments ADD COLUMN name VARCHAR"))
+        result = await conn.execute(text("PRAGMA table_info(players)"))
+        columns = [row[1] for row in result.fetchall()]
+        if "pin" not in columns:
+            await conn.execute(text("ALTER TABLE players ADD COLUMN pin VARCHAR(4)"))
+        # Migration: legs (best of 3 in the final)
+        for table, column in (("matches", "legs_to_win"), ("visits", "leg_number")):
+            result = await conn.execute(text(f"PRAGMA table_info({table})"))
+            if column not in [row[1] for row in result.fetchall()]:
+                await conn.execute(
+                    text(
+                        f"ALTER TABLE {table} "
+                        f"ADD COLUMN {column} INTEGER NOT NULL DEFAULT 1"
+                    )
+                )

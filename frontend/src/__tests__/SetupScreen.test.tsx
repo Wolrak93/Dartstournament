@@ -82,6 +82,7 @@ describe('SetupScreen', () => {
     vi.mocked(getPlayers).mockResolvedValue(makePlayers(9))
     const mockTournament: Tournament = {
       id: 42,
+      name: null,
       created_at: '2026-01-01T00:00:00',
       player_count: 9,
       mode: 'swiss',

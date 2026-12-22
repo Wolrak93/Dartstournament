@@ -35,6 +35,7 @@ class MatchRead(BaseModel):
     player4_id: int | None
     starting_score_p1: int
     starting_score_p2: int
+    legs_to_win: int
     winner_id: int | None
     starting_player_id: int | None
     status: MatchStatus
@@ -122,6 +123,9 @@ class VisitResponse(BaseModel):
     total: int
     is_bust: bool
     remaining_after: int
+    leg_finished: bool
+    legs_p1: int  # legs won, including this visit
+    legs_p2: int
     match_finished: bool
     winner_id: int | None
     special_events: list[SpecialEventItem]
@@ -142,11 +146,15 @@ class MatchStateResponse(BaseModel):
     current_player_id: int | None
     remaining_p1: int
     remaining_p2: int
-    visit_count_p1: int
+    legs_to_win: int
+    current_leg: int
+    legs_p1: int
+    legs_p2: int
+    visit_count_p1: int         # visit counts refer to the current leg
     visit_count_p2: int
     visit_count_p3: int | None  # doubles only
     visit_count_p4: int | None  # doubles only
-    avg_p1: float               # 3-dart average player 1
+    avg_p1: float               # 3-dart average player 1 (whole match)
     avg_p2: float               # 3-dart average player 2
     avg_p3: float | None        # doubles only
     avg_p4: float | None        # doubles only

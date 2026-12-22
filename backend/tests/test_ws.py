@@ -1,7 +1,7 @@
 """WebSocket endpoint tests.
 
 Uses FastAPI's synchronous TestClient which supports websocket_connect().
-Each test gets a fresh in-memory SQLite database via a dependency override.
+Each test gets a fresh SQLite database file via a dependency override.
 """
 
 from __future__ import annotations
@@ -11,13 +11,11 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 import app.models  # noqa: F401 — register all ORM models before create_all()
 from app.database import Base, get_db
 from app.main import app
-
-TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -32,9 +30,15 @@ def event_loop():
 
 
 @pytest.fixture
-def client(event_loop):
-    """TestClient wired to an isolated in-memory DB."""
-    engine = create_async_engine(TEST_DB_URL, connect_args={"check_same_thread": False})
+def client(event_loop, tmp_path):
+    """TestClient wired to an isolated DB file.
+
+    Not an in-memory DB: closing a WebSocket can cancel a session while it is being
+    released.  SQLAlchemy then drops the connection, and an in-memory DB with it.
+    """
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}", poolclass=NullPool
+    )
     session_factory = async_sessionmaker(
         engine, class_=AsyncSession, expire_on_commit=False
     )
@@ -334,6 +338,54 @@ def test_ws_tournament_receives_standings_update_after_match_finish(client):
         )
         assert finish_r.status_code == 200
 
+        assert ws_t.receive_json()["type"] == "matches_update"  # match started
         broadcast = ws_t.receive_json()
         assert broadcast["type"] == "standings_update"
         assert broadcast["data"]["tournament_id"] == tournament_id
+
+
+def test_ws_tournament_receives_matches_update_after_start(client):
+    """Spectators must learn about a new live match without reloading."""
+    tournament_id, match_ids = _create_and_start_tournament(client)
+    match_id = match_ids[0]
+    player1_id = client.get(f"/matches/{match_id}").json()["player1_id"]
+
+    with client.websocket_connect(f"/ws/tournament/{tournament_id}") as ws:
+        ws.receive_json()  # consume initial standings_update
+        client.post(f"/matches/{match_id}/bull-throw", json={"winner_id": player1_id})
+        client.post(f"/matches/{match_id}/start")
+        client.post(f"/matches/{match_id}/finish", json={"winner_id": player1_id})
+
+        broadcast = ws.receive_json()
+        assert broadcast["type"] == "matches_update"
+        assert broadcast["data"]["tournament_id"] == tournament_id
+        assert ws.receive_json()["type"] == "standings_update"
+
+
+def test_ws_tournament_receives_matches_update_after_reopen(client):
+    """Undoing the last visit of a finished match makes it live again."""
+    tournament_id, match_ids = _create_and_start_tournament(client)
+    match_id = match_ids[0]
+    player1_id = client.get(f"/matches/{match_id}").json()["player1_id"]
+    client.post(f"/matches/{match_id}/bull-throw", json={"winner_id": player1_id})
+    client.post(f"/matches/{match_id}/start")
+    visit = {
+        "player_id": player1_id,
+        "dart1": 20,
+        "dart2": 20,
+        "dart3": 20,
+        "bounce_flags": [False, False, False],
+        "robin_hood_flags": [False, False, False],
+    }
+    assert client.post(f"/matches/{match_id}/visits", json=visit).status_code == 201
+    client.post(f"/matches/{match_id}/finish", json={"winner_id": player1_id})
+
+    with client.websocket_connect(f"/ws/tournament/{tournament_id}") as ws:
+        ws.receive_json()  # consume initial standings_update
+        assert client.delete(f"/matches/{match_id}/visits/last").status_code == 200
+        # Sentinel: guarantees a further message even if no update is sent.
+        ws.send_json({"type": "ping"})
+        types = []
+        while "pong" not in types:
+            types.append(ws.receive_json()["type"])
+        assert "matches_update" in types

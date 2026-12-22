@@ -23,6 +23,7 @@ function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
     player4_id: null,
     starting_score_p1: 301,
     starting_score_p2: 301,
+    legs_to_win: 1,
     winner_id: null,
     starting_player_id: null,
     status: 'pending',
@@ -38,6 +39,17 @@ function renderPanel(matches: MatchRead[]) {
     </MemoryRouter>,
   )
 }
+
+describe('NextMatchesPanel — labels', () => {
+  it('tells the final apart from the third-place match', async () => {
+    renderPanel([
+      makeMatch({ id: 7, round_type: 'ko', round_number: 3 }),
+      makeMatch({ id: 8, round_type: 'ko', round_number: 3, legs_to_win: 2 }),
+    ])
+    expect(await screen.findByText('Finale')).toBeInTheDocument()
+    expect(screen.getByText('Spiel um Platz 3')).toBeInTheDocument()
+  })
+})
 
 describe('NextMatchesPanel — matchLink routing', () => {
   beforeEach(() => {

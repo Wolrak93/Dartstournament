@@ -60,7 +60,7 @@ class KOMatchup:
     player2_id: int
     starting_score_p1: int  # handicap-adjusted
     starting_score_p2: int  # handicap-adjusted
-    num_legs: int = 1  # final uses 2 legs
+    legs_to_win: int = 1  # the final is won with 2 legs (best of 3)
 
 
 @dataclass
@@ -352,7 +352,7 @@ def advance_after_sf(
 ) -> KOBracket:
     """Advance the bracket after all SF results are known.
 
-    SF winners play the Final (2 legs).
+    SF winners play the Final (first to 2 legs).
     SF losers play the 3rd-place match.
 
     Args:
@@ -380,7 +380,7 @@ def advance_after_sf(
         finalists.append(winner_id)
         third_place_players.append(loser_id)
 
-    # Final — 2 legs
+    # Final — first to 2 legs
     f_s1, f_s2 = _compute_starting_scores(
         championship_counts.get(finalists[0], 0),
         championship_counts.get(finalists[1], 0),
@@ -392,7 +392,7 @@ def advance_after_sf(
         player2_id=finalists[1],
         starting_score_p1=f_s1,
         starting_score_p2=f_s2,
-        num_legs=2,
+        legs_to_win=2,
     )
 
     # 3rd-place match
@@ -475,6 +475,7 @@ async def persist_ko_match_records(
             player2_id=mu.player2_id,
             starting_score_p1=mu.starting_score_p1,
             starting_score_p2=mu.starting_score_p2,
+            legs_to_win=mu.legs_to_win,
         )
         matches.append(match)
     return matches
