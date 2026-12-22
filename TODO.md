@@ -215,6 +215,37 @@ Phones must reach the app through a single address (LAN or Cloudflare Tunnel).
 
 ---
 
+## Task 28a — KO & Lightning Round Progression
+
+**Branch:** `feature/ko-progression`
+
+Gap from Cycle 1/2: only the quarter-finals and the first Lightning Round are ever created.
+
+- [ ] Backend: `POST /tournaments/{id}/ko/next-round` creates semi-finals, then final + third-place match
+      (only when all KO matches of the current round are finished)
+- [ ] Backend: every eliminated player gets a Lightning match in each KO round
+      (avoid rematches; with an odd count, whoever played most sits out)
+- [ ] Backend: Swiss mode also creates the first Lightning Round at the KO start
+- [ ] Backend: block undo of a KO match once the next KO round exists
+- [ ] Main screen: button "Halbfinale starten" / "Finale & Spiel um Platz 3 starten" on the bracket screen
+- [ ] Tests: full KO run via API for 9-13 players; button visibility
+
+---
+
+## Task 28b — Final with Legs (Best of 3)
+
+**Branch:** `feature/final-legs`
+
+Decision: the final is won with 2 legs; at 1:1 a third leg (501) decides.
+
+- [ ] Backend: legs in match, visits, state and undo
+- [ ] Main screen: show leg score, start the next leg
+- [ ] Mobile: show the leg score in the live match and the bracket
+- [ ] Mark the tournament as finished after final and third-place match; phones keep showing it
+- [ ] Tests: 2:0, 2:1, undo across a leg boundary
+
+---
+
 ## Task 29 — Frontend: StatisticsPage & ProfilPage
 
 **Branch:** `feature/mobile-stats-profil`
