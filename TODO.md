@@ -85,28 +85,28 @@ Implementation plan: `docs/superpowers/plans/2026-06-07-cycle3-mobile-web-interf
 **Branch:** `feature/mobile-frontend-foundation`
 
 ### Auth Utilities (`frontend/src/mobile/mobileAuth.ts`)
-- [ ] `getToken()`, `setToken(token, playerId?)`, `clearToken()`, `isLoggedIn()`, `getStoredPlayerId()`
+- [x] `getToken()`, `setToken(token, playerId?)`, `clearToken()`, `isLoggedIn()`, `getStoredPlayerId()`
 
 ### API Client Additions
-- [ ] Add `apiGetAuth` and `apiPostAuth` private helpers to `frontend/src/api/client.ts`
-- [ ] Add mobile TypeScript types to `frontend/src/api/types.ts`
-- [ ] Add mobile API functions to `frontend/src/api/client.ts`:
+- [x] Add `apiGetAuth` private helper to `frontend/src/api/client.ts` (`apiPostAuth` dropped: unused)
+- [x] Add mobile TypeScript types to `frontend/src/api/types.ts`
+- [x] Add mobile API functions to `frontend/src/api/client.ts`:
       `mobileLogin`, `getMobileMatches`, `getMobileStandings`,
       `getMobileBracket`, `getMobileStats`, `getMobileMe`
 
 ### Layout & Guard
-- [ ] Create `frontend/src/mobile/MobileLayout.tsx` (header + `<Outlet />`)
-- [ ] Create `frontend/src/mobile/MobileGuard.tsx` (redirect to `/mobile/login` if not logged in)
+- [x] Create `frontend/src/mobile/MobileLayout.tsx` (header + `<Outlet />`)
+- [x] Create `frontend/src/mobile/MobileGuard.tsx` (redirect to `/mobile/login` if not logged in)
 
 ### Routing (`frontend/src/App.tsx`)
-- [ ] Add `/mobile/*` route tree:
+- [x] Add `/mobile/*` route tree:
       `/mobile/login`, `/mobile` (home), `/mobile/spiele`, `/mobile/vorrunde`,
       `/mobile/bracket`, `/mobile/statistiken`, `/mobile/profil`
-- [ ] Create stub components for all 7 screens (unblock TypeScript compilation)
+- [x] Create stub components for all 7 screens (unblock TypeScript compilation)
 
 ### Tests
-- [ ] `mobileAuth.ts`: token round-trip, `isLoggedIn`, `clearToken`
-- [ ] `MobileGuard`: redirects when no token; renders children when token present
+- [x] `mobileAuth.ts`: token round-trip, `isLoggedIn`, `clearToken`
+- [x] `MobileGuard`: redirects when no token; renders children when token present
 
 ---
 
@@ -115,14 +115,14 @@ Implementation plan: `docs/superpowers/plans/2026-06-07-cycle3-mobile-web-interf
 **Branch:** `feature/mobile-login`
 
 ### Screen (`/mobile/login`)
-- [ ] Name dropdown populated from `GET /players`
-- [ ] 4-digit PIN input (numeric, max 4 chars)
-- [ ] Submit → `mobileLogin(playerId, pin)` → store token → navigate to `/mobile`
-- [ ] Error message on wrong PIN
+- [x] Name dropdown populated from `GET /players`
+- [x] 4-digit PIN input (numeric, max 4 chars)
+- [x] Submit → `mobileLogin(playerId, pin)` → store token → navigate to `/mobile`
+- [x] Error message on wrong PIN
 
 ### Tests
-- [ ] Renders dropdown and submit button
-- [ ] Wrong PIN → error message shown
+- [x] Renders dropdown and submit button
+- [x] Wrong PIN → error message shown
 
 ---
 
