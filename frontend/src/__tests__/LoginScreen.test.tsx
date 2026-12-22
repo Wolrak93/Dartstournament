@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { getStoredPlayerId, getStoredPlayerName } from '../mobile/mobileAuth'
 import LoginScreen from '../mobile/screens/LoginScreen'
 
 vi.mock('../api/client', () => ({
@@ -33,5 +34,16 @@ describe('LoginScreen', () => {
     fireEvent.change(pinInput, { target: { value: '1234' } })
     fireEvent.click(screen.getByRole('button', { name: /anmelden/i }))
     await waitFor(() => screen.getByText(/ungültig/i))
+  })
+
+  it('remembers the player after the login', async () => {
+    const { mobileLogin } = await import('../api/client')
+    vi.mocked(mobileLogin).mockResolvedValue({ token: 'tok', player_id: 1, name: 'Lars' })
+    render(<MemoryRouter><LoginScreen /></MemoryRouter>)
+    await waitFor(() => screen.getByText('Lars'))
+    fireEvent.change(screen.getByPlaceholderText('••••'), { target: { value: '1234' } })
+    fireEvent.click(screen.getByRole('button', { name: /anmelden/i }))
+    await waitFor(() => expect(getStoredPlayerName()).toBe('Lars'))
+    expect(getStoredPlayerId()).toBe(1)
   })
 })

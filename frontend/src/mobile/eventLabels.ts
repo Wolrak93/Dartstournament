@@ -1,0 +1,22 @@
+// Display names of the special events (event_type of the backend).
+export const EVENT_LABELS: Record<string, string> = {
+  '180_geworfen': '180er',
+  bullseye: 'Bulls Eye',
+  tripel_20: 'Tripel 20',
+  bounce: 'Bounce',
+  '26_geworfen': '26 geworfen',
+  '170_rest': '170 Rest',
+  kack_rest: 'Kack-Rest',
+  bogey: 'Bogey',
+  tripel: 'Tripel',
+  bull: 'Bull',
+  robin_hood: 'Robin Hood',
+  be_finish: 'BE Finish',
+  odd_finish: 'Odd Finish',
+  double_double: 'Double Double',
+  mad_house: 'Mad House',
+  shanghai: 'Shanghai',
+  bust: 'Bust',
+  doppel_treffer: 'Doppel-Treffer',
+  gleiche_zahl: 'Gleiche Zahl',
+}

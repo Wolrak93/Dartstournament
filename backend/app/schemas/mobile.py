@@ -132,12 +132,18 @@ class MobileStatsResponse(BaseModel):
 # --- Profile ---
 
 class MobileProfileResponse(BaseModel):
+    tournament_id: int | None
     player_id: int
     name: str
     photo_url: str | None
+    # Vorrunde standings; rank is None for players who do not take part
     rank: int | None
-    reg_points: float
+    total_points: float
     bonus_points: int
+    # How far the player has come, e.g. "Im Halbfinale"; None in the Vorrunde
+    ko_standing: str | None
+    # Whole tournament
     wins: int
     losses: int
     avg_score: float
+    count_180: int

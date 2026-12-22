@@ -59,3 +59,9 @@
 .mobile-tile--disabled .mobile-tile-subtext {
   color: inherit;
 }
+
+.mobile-login-name {
+  margin: 20px 0 0;
+  font-size: 0.9rem;
+  text-align: center;
+}

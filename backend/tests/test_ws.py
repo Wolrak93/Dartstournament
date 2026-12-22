@@ -1,7 +1,7 @@
 """WebSocket endpoint tests.
 
 Uses FastAPI's synchronous TestClient which supports websocket_connect().
-Each test gets a fresh in-memory SQLite database via a dependency override.
+Each test gets a fresh SQLite database file via a dependency override.
 """
 
 from __future__ import annotations
@@ -11,13 +11,11 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 import app.models  # noqa: F401 — register all ORM models before create_all()
 from app.database import Base, get_db
 from app.main import app
-
-TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
-
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -32,9 +30,15 @@ def event_loop():
 
 
 @pytest.fixture
-def client(event_loop):
-    """TestClient wired to an isolated in-memory DB."""
-    engine = create_async_engine(TEST_DB_URL, connect_args={"check_same_thread": False})
+def client(event_loop, tmp_path):
+    """TestClient wired to an isolated DB file.
+
+    Not an in-memory DB: closing a WebSocket can cancel a session while it is being
+    released.  SQLAlchemy then drops the connection, and an in-memory DB with it.
+    """
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}", poolclass=NullPool
+    )
     session_factory = async_sessionmaker(
         engine, class_=AsyncSession, expire_on_commit=False
     )

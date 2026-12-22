@@ -440,3 +440,125 @@ def test_mobile_me_returns_player_data(client: TestClient):
     assert body["name"] == "Lars"
     assert body["player_id"] == 1
     assert body["rank"] is None  # no active tournament
+
+
+# --- Statistics and profile with a running tournament ---
+
+def _seed_statistics(client: TestClient) -> None:
+    """9 players; a doubles Vorrunde match, a KO match and one that still runs."""
+    from app.models.match import Match, MatchStatus, Visit
+    from app.models.special_event import EventType, SpecialEvent
+
+    # P1 has the best average, but P2 more points; P9 profits from bonus points.
+    players = [
+        {"reg_points": 1.0, "avg_score": 90.0, "bonus_points": 5},
+        {"reg_points": 2.0, "avg_score": 40.0, "bonus_points": 0},
+        {"reg_points": 1.0, "avg_score": 80.0, "bonus_points": 0},
+        *[{"reg_points": 1.0, "avg_score": 70.0 - i} for i in range(5)],
+        {"reg_points": 0.0, "avg_score": 10.0, "bonus_points": 99},
+    ]
+    doubles = _match("vorrunde", 1, 3, 2, winner=3) | {"player3_id": 1, "player4_id": 4}
+    _seed_tournament(client, players, [doubles, _match("ko", 1, 1, 2, winner=2)])
+
+    async def seed():
+        async with client._session_factory() as db:
+            running = Match(
+                tournament_id=1,
+                starting_score_p1=501,
+                starting_score_p2=501,
+                status=MatchStatus.in_progress,
+                **_match("ko", 1, 1, 3),
+            )
+            db.add(running)
+            await db.flush()
+            # (match, player, total, bust, events)
+            for number, (match_id, player_id, total, bust, events) in enumerate(
+                [
+                    (1, 1, 100, False, {EventType.TRIPEL_20: 2}),
+                    (1, 1, 60, False, {EventType.TRIPEL_20: 1}),
+                    (2, 1, 20, False, {EventType.GEWORFEN_180: 1}),
+                    (2, 1, 0, True, {EventType.BUST: 1}),
+                    (2, 2, 45, False, {EventType.TRIPEL_20: 1}),
+                    (running.id, 1, 180, False, {EventType.GEWORFEN_180: 1}),
+                ],
+                start=1,
+            ):
+                visit = Visit(
+                    match_id=match_id,
+                    player_id=player_id,
+                    visit_number=number,
+                    dart1=0,
+                    dart2=0,
+                    dart3=0,
+                    total=total,
+                    is_bust=bust,
+                )
+                db.add(visit)
+                await db.flush()
+                for event_type, count in events.items():
+                    db.add(
+                        SpecialEvent(
+                            visit_id=visit.id,
+                            player_id=player_id,
+                            event_type=event_type,
+                            count=count,
+                        )
+                    )
+            await db.commit()
+
+    client._event_loop.run_until_complete(seed())
+
+
+def test_mobile_stats_cover_the_whole_tournament(client: TestClient):
+    _seed_statistics(client)
+    body = _get_as_p1(client, "/mobile/stats")
+
+    assert body["tournament_id"] == 1
+    # The count column holds several hits of one visit.
+    assert body["totals"] == {"tripel_20": 4, "180_geworfen": 2, "bust": 1}
+    stats = {p["name"]: p for p in body["players"]}
+    assert len(stats) == 9
+    assert stats["P1"]["event_counts"] == {
+        "tripel_20": 3, "180_geworfen": 2, "bust": 1,
+    }
+    assert stats["P2"]["event_counts"] == {"tripel_20": 1}
+    # Average as in the standings (no busts), over all finished matches.
+    assert stats["P1"]["avg_score"] == pytest.approx(60)
+    assert stats["P2"]["avg_score"] == pytest.approx(45)
+    assert stats["P5"]["avg_score"] == 0
+    assert [p["name"] for p in body["players"]][:2] == ["P1", "P2"]
+
+
+def test_mobile_me_matches_standings_and_statistics(client: TestClient):
+    _seed_statistics(client)
+    me = _get_as_p1(client, "/mobile/me")
+    main = {e["player_id"]: e for e in client.get("/tournaments/1/standings").json()}
+    stats = {p["name"]: p for p in _get_as_p1(client, "/mobile/stats")["players"]}["P1"]
+
+    assert me["tournament_id"] == 1
+    assert me["rank"] == main[1]["rank"] == 2
+    assert me["total_points"] == pytest.approx(main[1]["total_points"])
+    assert me["bonus_points"] == 5
+    # One doubles win (winner_id is the partner), one lost KO match.
+    assert (me["wins"], me["losses"]) == (1, 1) == (stats["wins"], stats["losses"])
+    assert me["avg_score"] == pytest.approx(stats["avg_score"]) == pytest.approx(60)
+    assert me["count_180"] == 2
+
+
+def test_mobile_me_without_participation(client: TestClient):
+    from app.auth import create_mobile_token
+    from app.models.player import Player
+
+    _seed_statistics(client)
+
+    async def seed():
+        async with client._session_factory() as db:
+            db.add(Player(name="Guest"))
+            await db.commit()
+
+    client._event_loop.run_until_complete(seed())
+    token = create_mobile_token(player_id=10, name="Guest")
+    resp = client.get("/mobile/me", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert (body["tournament_id"], body["rank"], body["wins"]) == (1, None, 0)
