@@ -174,13 +174,18 @@ Phones must reach the app through a single address (LAN or Cloudflare Tunnel).
 **Branch:** `feature/mobile-spiele`
 
 ### Screen (`/mobile/spiele`)
-- [ ] Fetch `/mobile/matches` on mount
-- [ ] If live match: subscribe `useWebSocket('match', liveMatchId)` for real-time score
-- [ ] Display: live match (player names + remaining via WebSocket), upcoming queue, completed results
+- [x] Fetch `/mobile/matches` on mount
+- [x] If live match: subscribe `useWebSocket('match', liveMatchId)` for real-time score
+- [x] Display: live match (player names + remaining via WebSocket), upcoming queue, completed results
+
+### Backend (gaps found during implementation)
+- [x] `GET /mobile/*`: use the newest unfinished tournament (old ones never reach `finished`)
+- [x] `GET /mobile/matches`: include doubles partners
+- [x] WebSocket `matches_update` on the tournament channel when a match starts or is reopened
 
 ### Tests
-- [ ] Shows live match player names
-- [ ] Shows upcoming and completed matches
+- [x] Shows live match player names
+- [x] Shows upcoming and completed matches
 
 ---
 

@@ -221,25 +221,34 @@ export interface MobileLoginResponse {
 
 export interface MobileLiveMatch {
   match_id: number
-  round_type: string
+  round_type: RoundType
   player1_id: number
   player1_name: string
   player2_id: number
   player2_name: string
+  // Doubles partners: player1 + player3 play against player2 + player4
+  player3_id: number | null
+  player3_name: string | null
+  player4_id: number | null
+  player4_name: string | null
 }
 
 export interface MobileUpcomingMatch {
   match_id: number
-  round_type: string
+  round_type: RoundType
   player1_name: string
   player2_name: string
+  player3_name: string | null
+  player4_name: string | null
 }
 
 export interface MobileCompletedMatch {
   match_id: number
-  round_type: string
+  round_type: RoundType
   player1_name: string
   player2_name: string
+  player3_name: string | null
+  player4_name: string | null
   winner_name: string
 }
 

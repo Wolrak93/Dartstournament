@@ -36,10 +36,12 @@ _bearer = HTTPBearer()
 
 
 async def _get_active_tournament(db: AsyncSession) -> Tournament | None:
+    # Newest first: tournaments of earlier years may never be marked as finished.
     result = await db.execute(
-        select(Tournament).where(
-            Tournament.status != TournamentStatus.finished
-        )
+        select(Tournament)
+        .where(Tournament.status != TournamentStatus.finished)
+        .order_by(Tournament.id.desc())
+        .limit(1)
     )
     return result.scalars().first()
 
@@ -96,6 +98,8 @@ async def mobile_matches(
     for m in matches:
         p1 = player_map.get(m.player1_id, "?")
         p2 = player_map.get(m.player2_id, "?")
+        p3 = player_map.get(m.player3_id, "?") if m.player3_id is not None else None
+        p4 = player_map.get(m.player4_id, "?") if m.player4_id is not None else None
         if m.status == MatchStatus.in_progress:
             live.append(MobileLiveMatch(
                 match_id=m.id,
@@ -104,6 +108,10 @@ async def mobile_matches(
                 player1_name=p1,
                 player2_id=m.player2_id,
                 player2_name=p2,
+                player3_id=m.player3_id,
+                player3_name=p3,
+                player4_id=m.player4_id,
+                player4_name=p4,
             ))
         elif m.status in (MatchStatus.pending, MatchStatus.bull_throw):
             upcoming.append(MobileUpcomingMatch(
@@ -111,14 +119,20 @@ async def mobile_matches(
                 round_type=m.round_type,
                 player1_name=p1,
                 player2_name=p2,
+                player3_name=p3,
+                player4_name=p4,
             ))
         elif m.status == MatchStatus.finished and m.winner_id is not None:
+            team1_won = m.winner_id in (m.player1_id, m.player3_id)
+            winners = (p1, p3) if team1_won else (p2, p4)
             completed.append(MobileCompletedMatch(
                 match_id=m.id,
                 round_type=m.round_type,
                 player1_name=p1,
                 player2_name=p2,
-                winner_name=player_map.get(m.winner_id, "?"),
+                player3_name=p3,
+                player4_name=p4,
+                winner_name=" & ".join(name for name in winners if name is not None),
             ))
 
     return MobileMatchesResponse(

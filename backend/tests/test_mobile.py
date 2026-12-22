@@ -154,6 +154,78 @@ def test_mobile_matches_no_active_tournament(client: TestClient):
     assert body["completed"] == []
 
 
+def _seed_matches(client: TestClient, tournaments: int = 1, **match_fields) -> dict:
+    """Seed 4 players and one match per tournament; return GET /mobile/matches."""
+    from app.auth import create_mobile_token
+    from app.models.match import Match, RoundType
+    from app.models.player import Player
+    from app.models.tournament import Tournament, TournamentStatus
+
+    async def seed():
+        async with client._session_factory() as db:
+            db.add_all([Player(name=n) for n in ("Lars", "Mike", "Jens", "Lena")])
+            for tournament_id in range(1, tournaments + 1):
+                db.add(Tournament(player_count=10, status=TournamentStatus.vorrunde))
+                await db.flush()
+                db.add(
+                    Match(
+                        tournament_id=tournament_id,
+                        round_type=RoundType.vorrunde,
+                        round_number=1,
+                        player1_id=1,
+                        player2_id=2,
+                        starting_score_p1=301,
+                        starting_score_p2=301,
+                        **match_fields,
+                    )
+                )
+            await db.commit()
+
+    client._event_loop.run_until_complete(seed())
+    token = create_mobile_token(player_id=1, name="Lars")
+    resp = client.get("/mobile/matches", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    return resp.json()
+
+
+def test_mobile_matches_uses_newest_tournament(client: TestClient):
+    """Older tournaments never reach 'finished', so the newest one must win."""
+    body = _seed_matches(client, tournaments=2)
+    assert body["tournament_id"] == 2
+
+
+def test_mobile_matches_singles_has_no_partners(client: TestClient):
+    match = _seed_matches(client)["upcoming"][0]
+    assert match["player1_name"] == "Lars"
+    assert match["player3_name"] is None
+    assert match["player4_name"] is None
+
+
+@pytest.mark.parametrize(
+    ("status", "section"),
+    [("in_progress", "live"), ("pending", "upcoming"), ("finished", "completed")],
+)
+def test_mobile_matches_doubles_includes_partners(
+    client: TestClient, status: str, section: str
+):
+    """Doubles: player1 + player3 play against player2 + player4."""
+    from app.models.match import MatchStatus
+
+    match = _seed_matches(
+        client,
+        player3_id=3,
+        player4_id=4,
+        status=MatchStatus(status),
+        winner_id=2 if status == "finished" else None,
+    )[section][0]
+    assert match["player3_name"] == "Jens"
+    assert match["player4_name"] == "Lena"
+    if section == "live":
+        assert (match["player3_id"], match["player4_id"]) == (3, 4)
+    if section == "completed":
+        assert match["winner_name"] == "Mike & Lena"
+
+
 # --- GET /mobile/standings ---
 
 def test_mobile_standings_no_active_tournament(client: TestClient):

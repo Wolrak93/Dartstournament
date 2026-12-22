@@ -24,6 +24,11 @@ class MobileLiveMatch(BaseModel):
     player1_name: str
     player2_id: int
     player2_name: str
+    # Doubles partners: player1 + player3 play against player2 + player4
+    player3_id: int | None = None
+    player3_name: str | None = None
+    player4_id: int | None = None
+    player4_name: str | None = None
 
 
 class MobileUpcomingMatch(BaseModel):
@@ -31,6 +36,8 @@ class MobileUpcomingMatch(BaseModel):
     round_type: str
     player1_name: str
     player2_name: str
+    player3_name: str | None = None
+    player4_name: str | None = None
 
 
 class MobileCompletedMatch(BaseModel):
@@ -38,7 +45,9 @@ class MobileCompletedMatch(BaseModel):
     round_type: str
     player1_name: str
     player2_name: str
-    winner_name: str
+    player3_name: str | None = None
+    player4_name: str | None = None
+    winner_name: str  # "A & B" in doubles
 
 
 class MobileMatchesResponse(BaseModel):
