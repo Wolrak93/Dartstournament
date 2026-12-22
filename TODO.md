@@ -126,6 +126,21 @@ Implementation plan: `docs/superpowers/plans/2026-06-07-cycle3-mobile-web-interf
 
 ---
 
+## Task 25a — Frontend: API Proxy for Phone Access
+
+**Branch:** `feature/mobile-api-proxy`
+
+Phones must reach the app through a single address (LAN or Cloudflare Tunnel).
+
+- [ ] Vite proxy: forward `/api/*` (HTTP + WebSocket) to the backend, stripping the prefix
+      (prefix needed because `/mobile/bracket` is both a page and an API path)
+- [ ] `client.ts`: default to same-origin `/api`; `VITE_API_URL` still overrides
+- [ ] Allow the Cloudflare quick-tunnel hostname in the Vite dev server
+- [ ] Update `DEPLOYMENT.md` (LAN + tunnel instructions)
+- [ ] Tests: API and WebSocket base URLs
+
+---
+
 ## Task 26 — Frontend: HomeScreen (6 Tiles)
 
 **Branch:** `feature/mobile-home`
