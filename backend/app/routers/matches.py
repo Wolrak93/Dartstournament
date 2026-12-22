@@ -263,6 +263,14 @@ async def record_bull_throw(
     )
 
 
+async def _broadcast_matches_update(tournament_id: int) -> None:
+    """Tell tournament subscribers that a match became live (again)."""
+    await manager.broadcast_tournament(
+        tournament_id,
+        {"type": "matches_update", "data": {"tournament_id": tournament_id}},
+    )
+
+
 # ---------------------------------------------------------------------------
 # POST /matches/{id}/start
 # ---------------------------------------------------------------------------
@@ -291,6 +299,7 @@ async def start_match(
             "data": {"match_id": match_id, "status": "in_progress"},
         },
     )
+    await _broadcast_matches_update(match.tournament_id)
 
     return {"match_id": match_id, "status": MatchStatus.in_progress}
 
@@ -729,6 +738,7 @@ async def undo_last_visit(
                 match.tournament_id,
                 {"type": "standings_update", "data": {"tournament_id": match.tournament_id}},
             )
+        await _broadcast_matches_update(match.tournament_id)
 
     return UndoVisitResponse(undone_visit_id=visit_id, match_id=match_id)
 
