@@ -566,7 +566,7 @@ export default function ScoreEntryScreen() {
   // ---------------------------------------------------------------------------
 
   function handleNextMatch() {
-    navigate('/standings')
+    navigate(roundType === 'vorrunde' ? '/standings' : '/bracket')
   }
 
   // ---------------------------------------------------------------------------

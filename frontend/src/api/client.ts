@@ -114,6 +114,10 @@ export const getTournamentById = (tournamentId: number): Promise<TournamentDetai
 export const startKOPhase = (tournamentId: number): Promise<KOBracketResponse> =>
   apiPost<KOBracketResponse>(`/tournaments/${tournamentId}/ko/start`)
 
+// Creates the semi-finals, or afterwards the third-place match and the final.
+export const startNextKORound = (tournamentId: number): Promise<KOBracketResponse> =>
+  apiPost<KOBracketResponse>(`/tournaments/${tournamentId}/ko/next-round`)
+
 export const createTournament = (body: TournamentCreateRequest): Promise<Tournament> =>
   apiPost<Tournament, TournamentCreateRequest>('/tournaments', body)
 

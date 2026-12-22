@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import BracketScreen from '../screens/BracketScreen'
@@ -24,13 +25,14 @@ vi.mock('../api/client', () => ({
   getPlayers: vi.fn(),
   getKOBracket: vi.fn(),
   getNextMatches: vi.fn(),
+  startNextKORound: vi.fn(),
 }))
 
 vi.mock('../hooks/useWebSocket', () => ({
   useWebSocket: vi.fn(() => ({ lastEvent: null, isConnected: false })),
 }))
 
-import { getPlayers, getKOBracket, getNextMatches } from '../api/client'
+import { getPlayers, getKOBracket, getNextMatches, startNextKORound } from '../api/client'
 import { useWebSocket } from '../hooks/useWebSocket'
 
 // ---------------------------------------------------------------------------
@@ -187,6 +189,76 @@ describe('BracketScreen', () => {
       </MemoryRouter>,
     )
 
+    await waitFor(() => expect(getKOBracket).toHaveBeenCalledTimes(2))
+  })
+
+  // Bracket in which the lower ID wins every match up to the given stage.
+  function makeBracketAfter(stage: 'qf' | 'sf'): KOBracketResponse {
+    const finish = (m: KOMatchupRead) =>
+      makeMatchup(m.match_id, m.stage, m.player1_id, m.player2_id, m.player1_id)
+    const full = makeFullBracket()
+    return {
+      ...full,
+      quarter_finals: full.quarter_finals.map(finish),
+      semi_finals: stage === 'sf' ? full.semi_finals.map(finish) : [],
+      final: null,
+      third_place: null,
+    }
+  }
+
+  it('offers the semi-finals only when all quarter-finals are finished', async () => {
+    const bracket = makeBracketAfter('qf')
+    bracket.quarter_finals[3] = makeMatchup(4, 'qf', 7, 8)
+    vi.mocked(getKOBracket).mockResolvedValue(bracket)
+    renderBracket()
+    await waitFor(() => expect(screen.getByText('Hank')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: /starten/i })).not.toBeInTheDocument()
+  })
+
+  it('starts the semi-finals and shows them', async () => {
+    vi.mocked(getKOBracket).mockResolvedValue(makeBracketAfter('qf'))
+    const next = makeBracketAfter('qf')
+    next.semi_finals = makeFullBracket().semi_finals
+    vi.mocked(startNextKORound).mockResolvedValue(next)
+    renderBracket()
+    const startButton = await screen.findByRole('button', { name: 'Halbfinale starten' })
+    // Above the bracket: below it the button would be off-screen on the touch PC.
+    expect(
+      startButton.compareDocumentPosition(screen.getByText('Viertelfinale')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    await userEvent.click(startButton)
+    expect(startNextKORound).toHaveBeenCalledWith(1)
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /starten/i })).not.toBeInTheDocument(),
+    )
+    // Alice: quarter-final and semi-final
+    expect(screen.getAllByText('Alice')).toHaveLength(2)
+  })
+
+  it('offers final and third-place match after the semi-finals', async () => {
+    vi.mocked(getKOBracket).mockResolvedValue(makeBracketAfter('sf'))
+    renderBracket()
+    expect(
+      await screen.findByRole('button', { name: 'Finale & Spiel um Platz 3 starten' }),
+    ).toBeInTheDocument()
+  })
+
+  it('shows an error and keeps the button when starting fails', async () => {
+    vi.mocked(getKOBracket).mockResolvedValue(makeBracketAfter('qf'))
+    vi.mocked(startNextKORound).mockRejectedValue(new Error('Serverfehler'))
+    renderBracket()
+    await userEvent.click(await screen.findByRole('button', { name: 'Halbfinale starten' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Serverfehler')
+    expect(screen.getByRole('button', { name: 'Halbfinale starten' })).toBeEnabled()
+  })
+
+  it('re-fetches the bracket when a match finishes elsewhere', async () => {
+    vi.mocked(useWebSocket).mockReturnValue({
+      lastEvent: { type: 'standings_update', data: { tournament_id: 1 } },
+      isConnected: true,
+    })
+    renderBracket()
     await waitFor(() => expect(getKOBracket).toHaveBeenCalledTimes(2))
   })
 })

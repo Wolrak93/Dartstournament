@@ -107,6 +107,7 @@ function renderScoreEntry(matchId = '1') {
         <Routes>
           <Route path="/score/:matchId" element={<ScoreEntryScreen />} />
           <Route path="/standings" element={<div>Standings</div>} />
+          <Route path="/bracket" element={<div>Bracket</div>} />
         </Routes>
       </TournamentProvider>
     </MemoryRouter>,
@@ -540,6 +541,23 @@ describe('ScoreEntryScreen', () => {
       expect(screen.getByText('Standings')).toBeInTheDocument()
     })
   })
+
+  it.each(['ko', 'lightning'] as const)(
+    'navigates to the bracket after a %s match',
+    async (roundType) => {
+      vi.mocked(getMatch).mockResolvedValue(makeMatch({ round_type: roundType }))
+      vi.mocked(recordVisit).mockResolvedValue(
+        makeVisitResponse({ match_finished: true, winner_id: 10, remaining_after: 0 }),
+      )
+      const user = userEvent.setup()
+      renderScoreEntry()
+      await waitForLoaded()
+      await user.click(screen.getByRole('button', { name: 'T20' }))
+      await user.click(screen.getByRole('button', { name: '✓' }))
+      await user.click(await screen.findByRole('button', { name: /Nächstes Match/i }))
+      expect(await screen.findByText('Bracket')).toBeInTheDocument()
+    },
+  )
 
   // ---- doubles mode ---------------------------------------------------------------
 

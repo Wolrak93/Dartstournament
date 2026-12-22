@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useTournament } from '../contexts/TournamentContext'
 import { useWebSocket } from '../hooks/useWebSocket'
-import { getKOBracket, getPlayers, playerPhotoUrl } from '../api/client'
+import { getKOBracket, getPlayers, playerPhotoUrl, startNextKORound } from '../api/client'
 import type { KOBracketResponse, KOMatchupRead, Player } from '../api/types'
 import NavBar from '../components/NavBar'
 import './overview.css'
@@ -71,12 +71,27 @@ function TbdMatch({ label }: { label: string }) {
   )
 }
 
+/** Label of the start button, or null if no further KO round can start yet. */
+function nextRoundLabel(bracket: KOBracketResponse | null): string | null {
+  if (bracket === null) return null
+  const allFinished = (matches: KOMatchupRead[]) =>
+    matches.length > 0 && matches.every(m => m.status === 'finished')
+  if (bracket.semi_finals.length === 0) {
+    return allFinished(bracket.quarter_finals) ? 'Halbfinale starten' : null
+  }
+  if (bracket.final === null && allFinished(bracket.semi_finals)) {
+    return 'Finale & Spiel um Platz 3 starten'
+  }
+  return null
+}
+
 export default function BracketScreen() {
   const { tournamentId } = useTournament()
   const [bracket, setBracket] = useState<KOBracketResponse | null>(null)
   const [bracketNotStarted, setBracketNotStarted] = useState(false)
   const [playerMap, setPlayerMap] = useState<Record<number, Player>>({})
   const [error, setError] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
 
   useEffect(() => {
     getPlayers()
@@ -104,10 +119,25 @@ export default function BracketScreen() {
   const { lastEvent } = useWebSocket('tournament', tournamentId ?? 0)
 
   useEffect(() => {
-    if (lastEvent?.type === 'bracket_update') {
+    // standings_update is also sent when a KO match finishes
+    if (lastEvent?.type === 'bracket_update' || lastEvent?.type === 'standings_update') {
       loadBracket()
     }
   }, [lastEvent, loadBracket])
+
+  const handleStartNextRound = () => {
+    if (tournamentId === null) return
+    setStarting(true)
+    setError(null)
+    startNextKORound(tournamentId)
+      .then(setBracket)
+      .catch((err: unknown) =>
+        setError(err instanceof Error ? err.message : 'Fehler beim Starten der nächsten Runde'),
+      )
+      .finally(() => setStarting(false))
+  }
+
+  const startLabel = nextRoundLabel(bracket)
 
   // Always show 4 QF and 2 SF slots; fill missing ones with null (→ TBD)
   const qfSlots = Array.from(
@@ -133,7 +163,14 @@ export default function BracketScreen() {
       <NavBar />
       <div className="overview-content">
         <section className="bracket-section">
-          <h1 className="overview-heading">KO Bracket</h1>
+          <div className="overview-title-row">
+            <h1 className="overview-heading">KO Bracket</h1>
+            {startLabel !== null && (
+              <button className="btn-next-round" onClick={handleStartNextRound} disabled={starting}>
+                {starting ? 'Wird geladen…' : startLabel}
+              </button>
+            )}
+          </div>
           {error !== null && (
             <p className="overview-error" role="alert">
               {error}

@@ -221,14 +221,14 @@ Phones must reach the app through a single address (LAN or Cloudflare Tunnel).
 
 Gap from Cycle 1/2: only the quarter-finals and the first Lightning Round are ever created.
 
-- [ ] Backend: `POST /tournaments/{id}/ko/next-round` creates semi-finals, then final + third-place match
+- [x] Backend: `POST /tournaments/{id}/ko/next-round` creates semi-finals, then final + third-place match
       (only when all KO matches of the current round are finished)
-- [ ] Backend: every eliminated player gets a Lightning match in each KO round
+- [x] Backend: every eliminated player gets a Lightning match in each KO round
       (avoid rematches; with an odd count, whoever played most sits out)
-- [ ] Backend: Swiss mode also creates the first Lightning Round at the KO start
-- [ ] Backend: block undo of a KO match once the next KO round exists
-- [ ] Main screen: button "Halbfinale starten" / "Finale & Spiel um Platz 3 starten" on the bracket screen
-- [ ] Tests: full KO run via API for 9-13 players; button visibility
+- [x] Backend: Swiss mode also creates the first Lightning Round at the KO start
+- [x] Backend: block undo of a KO match once the next KO round exists
+- [x] Main screen: button "Halbfinale starten" / "Finale & Spiel um Platz 3 starten" on the bracket screen
+- [x] Tests: full KO run via API for 9-13 players; button visibility
 
 ---
 
