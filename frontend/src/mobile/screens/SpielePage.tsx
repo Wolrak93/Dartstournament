@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getMatchState, getMobileMatches } from '../../api/client'
 import type {
   MatchStateResponse,
   MobileLiveMatch,
-  MobileMatchesResponse,
   RoundType,
 } from '../../api/types'
 import { useWebSocket } from '../../hooks/useWebSocket'
+import TournamentData from '../TournamentData'
 import './SpielePage.css'
 
 const ROUND_LABEL: Record<RoundType, string> = {
@@ -88,78 +88,26 @@ function LiveMatchCard({ match }: { match: MobileLiveMatch }) {
   )
 }
 
-// Separate component, so that a connection is only opened for an existing tournament.
-function TournamentUpdates({
-  tournamentId,
-  onUpdate,
-}: {
-  tournamentId: number
-  onUpdate: () => void
-}) {
-  const { lastEvent } = useWebSocket('tournament', tournamentId)
-
-  useEffect(() => {
-    if (lastEvent !== null) onUpdate()
-  }, [lastEvent, onUpdate])
-
-  return null
-}
-
 export default function SpielePage() {
-  const [data, setData] = useState<MobileMatchesResponse | null>(null)
-  const [failed, setFailed] = useState(false)
-  const latestRequest = useRef(0)
-
-  const load = useCallback(() => {
-    latestRequest.current += 1
-    const request = latestRequest.current
-    getMobileMatches()
-      .then((response) => {
-        if (request !== latestRequest.current) return
-        setData(response)
-        setFailed(false)
-      })
-      .catch(() => {
-        if (request === latestRequest.current) setFailed(true)
-      })
-  }, [])
-
-  useEffect(() => {
-    load()
-  }, [load])
-
   return (
-    <div className="spiele">
-      {failed && (
-        <div className="spiele-error" role="alert">
-          <p>Spiele konnten nicht geladen werden.</p>
-          <button type="button" onClick={load}>
-            Erneut versuchen
-          </button>
-        </div>
-      )}
-      {data === null && !failed && <p className="spiele-hint">Lädt…</p>}
-      {data !== null && data.tournament_id === null && (
-        <p className="spiele-hint">Zurzeit gibt es kein aktives Turnier.</p>
-      )}
-      {data !== null && data.tournament_id !== null && (
+    <TournamentData load={getMobileMatches} errorText="Spiele konnten nicht geladen werden.">
+      {(data) => (
         <>
-          <TournamentUpdates tournamentId={data.tournament_id} onUpdate={load} />
           <section aria-label="Live">
-            <h2 className="spiele-heading spiele-heading--live">Live</h2>
-            {data.live.length === 0 && <p className="spiele-hint">Gerade läuft kein Match.</p>}
+            <h2 className="mobile-heading mobile-heading--live">Live</h2>
+            {data.live.length === 0 && <p className="mobile-hint">Gerade läuft kein Match.</p>}
             {data.live.map((match) => (
               <LiveMatchCard key={match.match_id} match={match} />
             ))}
           </section>
           {data.upcoming.length > 0 && (
             <section aria-label="Nächste Matches">
-              <h2 className="spiele-heading">Nächste Matches</h2>
-              <ul className="spiele-list">
+              <h2 className="mobile-heading">Nächste Matches</h2>
+              <ul className="mobile-list">
                 {data.upcoming.map((match) => (
-                  <li key={match.match_id} className="spiele-row">
+                  <li key={match.match_id} className="mobile-row">
                     <span>{teamNames(match).join(' vs ')}</span>
-                    <span className="spiele-row-round">{ROUND_LABEL[match.round_type]}</span>
+                    <span className="mobile-row-note">{ROUND_LABEL[match.round_type]}</span>
                   </li>
                 ))}
               </ul>
@@ -167,12 +115,12 @@ export default function SpielePage() {
           )}
           {data.completed.length > 0 && (
             <section aria-label="Abgeschlossen">
-              <h2 className="spiele-heading">Abgeschlossen</h2>
-              <ul className="spiele-list">
+              <h2 className="mobile-heading">Abgeschlossen</h2>
+              <ul className="mobile-list">
                 {[...data.completed].reverse().map((match) => (
-                  <li key={match.match_id} className="spiele-row">
+                  <li key={match.match_id} className="mobile-row">
                     <span>{teamNames(match).join(' vs ')}</span>
-                    <span className="spiele-row-winner">
+                    <span className="mobile-row-winner">
                       <span aria-hidden="true">🏆 </span>
                       <span>{match.winner_name}</span>
                     </span>
@@ -183,6 +131,6 @@ export default function SpielePage() {
           )}
         </>
       )}
-    </div>
+    </TournamentData>
   )
 }

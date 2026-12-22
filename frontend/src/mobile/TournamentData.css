@@ -1,0 +1,82 @@
+/* Shared building blocks of the mobile data pages */
+
+.mobile-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.mobile-heading {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+.mobile-heading--live {
+  color: #ff7043;
+}
+
+.mobile-hint {
+  margin: 0;
+}
+
+/* ----- Match lists ----- */
+
+.mobile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mobile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #1a1a2e;
+  border-radius: 8px;
+  color: #d1d5db;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+.mobile-row-note {
+  color: #9ca3af;
+  font-size: 0.8rem;
+}
+
+.mobile-row-winner {
+  color: #81c784;
+  font-weight: 700;
+  text-align: right;
+}
+
+/* ----- Error ----- */
+
+.mobile-error {
+  padding: 12px 14px;
+  background: #3b1d22;
+  border: 1px solid #7f2d38;
+  border-radius: 8px;
+  color: #fecaca;
+}
+
+.mobile-error p {
+  margin: 0 0 10px;
+}
+
+.mobile-error button {
+  padding: 10px 16px;
+  background: #1e3a5f;
+  border: none;
+  border-radius: 8px;
+  color: #4fc3f7;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

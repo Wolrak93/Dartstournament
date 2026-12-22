@@ -67,6 +67,7 @@ class MobileStandingEntry(BaseModel):
     losses: int
     avg_score: float
     reg_points: float
+    total_points: float  # reg_points + average / 100; decides the ranking
     bonus_points: int
     ko_qualified: bool
 

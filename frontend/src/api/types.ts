@@ -267,6 +267,7 @@ export interface MobileStandingEntry {
   losses: number
   avg_score: number
   reg_points: number
+  total_points: number
   bonus_points: number
   ko_qualified: boolean
 }
