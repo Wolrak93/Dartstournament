@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +23,7 @@ from app.repositories.match_repo import (
     update_standings_after_vorrunde_match,
 )
 from app.repositories.special_event_repo import count_event_by_type_in_tournament
+from app.repositories.throw_profile_repo import get_throw_profile
 from app.repositories.tournament_repo import update_tournament_status
 from app.repositories.visit_repo import (
     get_last_visit_by_match,
@@ -40,6 +43,11 @@ from app.schemas.match import (
     VisitRequest,
     VisitResponse,
 )
+from app.services.checkout_plans import (
+    ThrowValues,
+    VisitSuggestions,
+    suggest_visit,
+)
 from app.services.events import detect_events
 from app.services.match import (
     Dart,
@@ -54,6 +62,8 @@ from app.services.match import (
     should_switch_to_single_out,
 )
 from app.websocket import broadcast_betting_update, manager
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/matches", tags=["matches"])
 
@@ -564,6 +574,24 @@ async def record_visit(
 # ---------------------------------------------------------------------------
 
 
+async def _personal_suggestions(
+    db: AsyncSession, player_id: int, remaining: int, single_out: bool
+) -> VisitSuggestions | None:
+    """Suggestions from the throw profile, or None for the standard tables."""
+    profile = await get_throw_profile(db, player_id)
+    if profile is None:
+        return None
+    values = ThrowValues(
+        profile.sigma, profile.strong_sigma, frozenset(profile.strong_fields)
+    )
+    try:
+        return await suggest_visit(values, remaining, single_out)
+    except Exception:
+        # The referee must be able to go on in any case.
+        logger.exception("No personal checkouts for player %d", player_id)
+        return None
+
+
 @router.get("/{match_id}/state", response_model=MatchStateResponse)
 async def get_match_state(
     match_id: int,
@@ -641,24 +669,38 @@ async def get_match_state(
 
     # Checkout suggestion for current player
     checkout = None
+    checkout_plan = None
     if current_player_id is not None and match.status == MatchStatus.in_progress:
         if current_player_id in team1_ids:
             remaining_for_current = remaining_p1
         else:
             remaining_for_current = remaining_p2
 
-        suggestion = get_checkout_suggestion(
-            remaining=remaining_for_current,
-            darts_remaining=3,
-            single_out=single_out_mode,
+        personal = await _personal_suggestions(
+            db, current_player_id, remaining_for_current, single_out_mode
         )
-        if suggestion is not None:
-            checkout = CheckoutSuggestionResponse(
-                darts=suggestion.darts,
-                is_finish=suggestion.is_finish,
-                leave=suggestion.leave,
-                text=suggestion.text,
+        if personal is not None:
+            checkout_plan = personal.later
+            if personal.first is not None:
+                checkout = CheckoutSuggestionResponse(
+                    darts=personal.first.darts,
+                    is_finish=personal.first.leave == 0,
+                    leave=personal.first.leave,
+                    text=personal.first.text,
+                )
+        else:
+            suggestion = get_checkout_suggestion(
+                remaining=remaining_for_current,
+                darts_remaining=3,
+                single_out=single_out_mode,
             )
+            if suggestion is not None:
+                checkout = CheckoutSuggestionResponse(
+                    darts=suggestion.darts,
+                    is_finish=suggestion.is_finish,
+                    leave=suggestion.leave,
+                    text=suggestion.text,
+                )
 
     return MatchStateResponse(
         match_id=match_id,
@@ -683,6 +725,7 @@ async def get_match_state(
         last_visit_total=last_visit_total,
         single_out_mode=single_out_mode,
         checkout_suggestion=checkout,
+        checkout_plan=checkout_plan,
     )
 
 

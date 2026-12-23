@@ -418,6 +418,7 @@ async def mobile_me(
         tournament_id=None,
         player_id=current_player.id,
         name=current_player.name,
+        is_spectator=current_player.is_spectator,
         photo_url=f"/static/{photo_path}" if photo_path else None,
         rank=None,
         ko_standing=None,
