@@ -18,6 +18,9 @@ dist/
 .vite/
 *.local
 
+# Photos, sounds and music (copied by hand, see DEPLOYMENT.md)
+user_input/
+
 # SQLite database
 *.db
 *.sqlite
