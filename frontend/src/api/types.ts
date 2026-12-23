@@ -338,10 +338,19 @@ export interface MobileStatsResponse {
   totals: Record<string, number>
 }
 
+/** Accuracy of a player: spread of the throws in mm. */
+export interface ThrowProfile {
+  sigma: number
+  strong_sigma: number
+  /** Fields with the smaller spread, e.g. "20", "D16", "T20" or "Bull" */
+  strong_fields: string[]
+}
+
 export interface MobileProfileResponse {
   tournament_id: number | null
   player_id: number
   name: string
+  is_spectator: boolean
   photo_url: string | null
   // Vorrunde standings; rank is null for players who do not take part
   rank: number | null

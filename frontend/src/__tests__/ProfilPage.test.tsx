@@ -10,6 +10,9 @@ import ProfilPage from '../mobile/screens/ProfilPage'
 
 vi.mock('../api/client', () => ({ API_BASE: '/api', getMobileMe: vi.fn() }))
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: vi.fn() }))
+vi.mock('../mobile/throwProfile/ThrowProfileSection', () => ({
+  default: () => <h2>Spielstärke-Profil</h2>,
+}))
 vi.mock('../data/playerProfiles.json', () => ({
   default: { Lars: { nickname: 'Nordhornet', funFact: 'schreibt Protokoll', bestPerformance: '?' } },
 }))
@@ -18,6 +21,7 @@ const makeProfile = (overrides: Partial<MobileProfileResponse> = {}): MobileProf
   tournament_id: 1,
   player_id: 4,
   name: 'Lars',
+  is_spectator: false,
   photo_url: '/static/Lars.png',
   rank: 3,
   ko_standing: null,
@@ -79,10 +83,17 @@ describe('ProfilPage', () => {
     expect(screen.queryByText('Platz 3')).not.toBeInTheDocument()
   })
 
-  it('announces the throw profile for a later version', async () => {
+  it('offers the throw profile to players, also without a tournament', async () => {
+    vi.mocked(getMobileMe).mockResolvedValue(makeProfile({ tournament_id: null, rank: null }))
     renderProfile()
     expect(await screen.findByRole('heading', { name: 'Spielstärke-Profil' })).toBeInTheDocument()
-    expect(screen.getByText('Coming soon (Cycle 6)')).toBeInTheDocument()
+  })
+
+  it('hides the throw profile from spectators', async () => {
+    vi.mocked(getMobileMe).mockResolvedValue(makeProfile({ is_spectator: true, rank: null }))
+    renderProfile()
+    expect(await screen.findByRole('heading', { name: 'Lars' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Spielstärke-Profil' })).not.toBeInTheDocument()
   })
 
   it('shows the player without a photo, profile entry or tournament', async () => {
