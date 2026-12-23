@@ -13,7 +13,7 @@ Each player describes their own accuracy on the phone. The main screen then sugg
 | Topic | Decision |
 |---|---|
 | Entering the accuracy | Slider with a cloud of simulated throws on a dartboard |
-| Strong fields | Single fields: any double, any triple, or the bull. They share one second, smaller spread |
+| Strong fields | Individual fields: any single, double or triple, or the bull. They share one second, smaller spread |
 | What is optimised | The fewest visits on average to finish the leg, not the highest chance to finish in this visit |
 | Main screen | The whole plan for the visit, e.g. `T20 D20` or `T19 T19 16 → Rest 40`; recalculated after every dart |
 | Where it is calculated | In the backend, with NumPy as a new dependency |
@@ -33,6 +33,7 @@ A throw lands around the centre of the target field. The deviation is normally d
 - **Board:** official dimensions, radii in mm: bullseye 6.35, bull 15.9, triple 99–107, double 162–170. Outside 170 counts as 0.
 - **Targets:** the 20 singles (centre of the large outer area), 20 doubles, 20 triples and the bull. That makes 61 targets.
 - **Bull and bullseye** share one target point. The plan calls it `BE` when exactly 50 is left, otherwise `B`.
+- A strong single such as `20` does not make D20 or T20 strong. It applies when the player aims at the single.
 - **Spread:** σ of strong fields for strong fields, normal σ for everything else.
 
 For each target, the probability of every score is calculated from a fixed, evenly distributed set of 27,000 points. There is no random number involved, so the same profile always leads to the same suggestions.
@@ -81,7 +82,7 @@ New table `throw_profiles`:
 | `player_id` | Primary key, references `players.id` |
 | `sigma` | Normal spread in whole mm, 10–60 |
 | `strong_sigma` | Spread on strong fields in whole mm, 10–60, at most `sigma` |
-| `strong_fields` | JSON list, e.g. `["D16", "T20", "Bull"]`; may be empty |
+| `strong_fields` | JSON list, e.g. `["20", "D16", "T20", "Bull"]`; may be empty |
 
 No row means no profile. `create_all()` creates the table, so existing databases need no migration step.
 
@@ -147,8 +148,8 @@ The section "Spielstärke-Profil" on `/mobile/profil` replaces the "Coming soon"
 - **Two tabs**, "Normale Felder" and "Starke Felder", each with its own slider from 10 mm ("genau") to 60 mm ("ungenau").
 - **Dartboard** with 100 simulated throws. The points move with the slider; the random pattern stays the same, so only the spread changes.
 - **Tapping the board** changes the target. In the tab "Starke Felder" it also marks the field. Tapping a marked field that is the current target removes the mark. The marked fields are listed below the board as buttons that remove them.
-- **Larger tap areas:** the double ring is only about 7 px wide on a phone. Tapping the inner part of a segment selects the triple, the outer part the double, and the centre the bull.
-- **Plain-language result:** "Etwa 5 von 100 Würfen treffen T20". The tab "Normale Felder" also shows the expected average when always aiming at T20, because most players know their average.
+- **Larger tap areas:** the double ring is only about 7 px wide on a phone. Tap zones by distance from the centre: up to 30 mm bull, up to 85 mm single, up to 121 mm triple, up to 150 mm single, beyond that double. Both single areas select the same field.
+- **Plain-language result:** "Etwa 5 von 100 Würfen treffen T20", or "die einfache 20" for a single. The tab "Normale Felder" also shows the expected average when always aiming at T20, because most players know their average.
 - The strong spread can never be larger than the normal one. If the normal slider moves below it, the strong one follows.
 - A new profile starts with 30 mm and 20 mm and no strong fields. Nothing applies until "Speichern" is tapped.
 - "Zurück zu Standard-Vorschlägen" deletes the profile after a confirmation. It is only visible if a profile exists.
