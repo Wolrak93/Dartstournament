@@ -14,10 +14,10 @@ Implementation plan: `docs/superpowers/plans/2026-12-23-cycle5-checkout-profiles
 
 **Branch:** `feature/checkout-solver`
 
-- [ ] NumPy as a new backend dependency
-- [ ] Dartboard geometry and probability of every score per target
-- [ ] Solver for the fewest visits per leg, double-out and single-out
-- [ ] Tests: geometry, reference routes, comparison with a simple solver
+- [x] NumPy as a new backend dependency
+- [x] Dartboard geometry and probability of every score per target
+- [x] Solver for the fewest visits per leg, double-out and single-out
+- [x] Tests: geometry, reference routes, comparison with a simple solver
 
 ---
 
