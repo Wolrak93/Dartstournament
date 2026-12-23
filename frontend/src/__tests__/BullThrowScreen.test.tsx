@@ -18,9 +18,11 @@ vi.mock('../api/client', () => ({
   getPlayers: vi.fn(),
   recordBullThrow: vi.fn(),
   startMatch: vi.fn(),
+  getBetting: vi.fn(),
 }))
 
-import { getMatch, getPlayers, recordBullThrow, startMatch } from '../api/client'
+import { getBetting, getMatch, getPlayers, recordBullThrow, startMatch } from '../api/client'
+import { makeBettingMatch, makeClosedMatch, makeOverview } from './bettingFixtures'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -75,6 +77,7 @@ function renderBullThrow(matchId = '1') {
 describe('BullThrowScreen', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(getBetting).mockResolvedValue(makeOverview({ matches: [makeBettingMatch()] }))
     vi.mocked(startMatch).mockResolvedValue({})
   })
 
@@ -146,5 +149,21 @@ describe('BullThrowScreen', () => {
       expect(startMatch).toHaveBeenCalledWith(1)
       expect(screen.getByText('Score Screen')).toBeInTheDocument()
     })
+  })
+
+  it('reveals the odds with the bull throw result', async () => {
+    vi.mocked(getMatch).mockResolvedValue(makeMatch())
+    vi.mocked(getPlayers).mockResolvedValue([makePlayer(10, 'Lars'), makePlayer(20, 'Mike')])
+    vi.mocked(recordBullThrow).mockResolvedValue(makeBullResult(10, [10, 20]))
+    const user = userEvent.setup()
+    renderBullThrow()
+
+    await user.click(await screen.findByRole('button', { name: /lars/i }))
+    expect(screen.queryByText('Wetten geschlossen')).not.toBeInTheDocument()
+
+    vi.mocked(getBetting).mockResolvedValue(makeOverview({ matches: [makeClosedMatch()] }))
+    await user.click(screen.getByRole('button', { name: /auswerten/i }))
+    expect(await screen.findByText('Wetten geschlossen')).toBeInTheDocument()
+    expect(screen.getByText('2,83')).toBeInTheDocument()
   })
 })

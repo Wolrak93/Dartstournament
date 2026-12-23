@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { API_BASE, getMatch, getPlayers, getStandings, playerPhotoUrl } from '../api/client'
+import {
+  API_BASE,
+  closeBetting,
+  getMatch,
+  getPlayers,
+  getStandings,
+  playerPhotoUrl,
+} from '../api/client'
 import type { MatchRead, Player, StandingEntry } from '../api/types'
+import OddsBar from '../components/OddsBar'
 import { useTournament } from '../contexts/TournamentContext'
 import profiles from '../data/playerProfiles.json'
+import { useBetting } from '../hooks/useBetting'
 import './WalkOnScreen.css'
 
 type WalkOnPhase = 'p1-idle' | 'p1-playing' | 'p2-idle' | 'p2-playing'
@@ -27,6 +36,8 @@ export default function WalkOnScreen() {
   const [phase, setPhase] = useState<WalkOnPhase>('p1-idle')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [closedCount, setClosedCount] = useState(0)
+  const betting = useBetting(match?.tournament_id ?? null, closedCount)
 
   const audioRef = useRef<HTMLAudioElement | null>(null)
 
@@ -71,12 +82,22 @@ export default function WalkOnScreen() {
     })
   }
 
+  // The walk-on never waits for this: the bull throw closes betting in any case.
+  function endBetting(id: number): void {
+    closeBetting(id)
+      .then(() => setClosedCount((count) => count + 1))
+      .catch((err: unknown) => {
+        console.warn('[WalkOnScreen] Closing the bets failed:', err)
+      })
+  }
+
   function handleButton(): void {
     if (!match) return
     const p1 = playerMap.get(match.player1_id)
     const p2 = playerMap.get(match.player2_id)
     switch (phase) {
       case 'p1-idle':
+        endBetting(match.id)
         if (p1) startMusic(p1)
         setPhase('p1-playing')
         break
@@ -114,66 +135,69 @@ export default function WalkOnScreen() {
   const buttonLabel = phase.endsWith('idle') ? '▶ Musik starten' : 'Ready — Weiter'
 
   return (
-    <div className="walkon-screen">
-      <div className="walkon-photo-col">
-        {activePlayer?.photo_path != null ? (
-          <img
-            src={playerPhotoUrl(activePlayer.photo_path)}
-            alt={activePlayer.name}
-            className="walkon-photo"
-          />
-        ) : (
-          <div className="walkon-photo-placeholder">📷</div>
-        )}
-        <div className="walkon-photo-fade" />
-      </div>
-
-      <div className="walkon-info-col">
-        <div>
-          <div className="walkon-name">{activePlayer?.name ?? '—'}</div>
-          {profile?.nickname && (
-            <div className="walkon-nickname">"{profile.nickname}"</div>
+    <div className="walkon-page">
+      <div className="walkon-screen">
+        <div className="walkon-photo-col">
+          {activePlayer?.photo_path != null ? (
+            <img
+              src={playerPhotoUrl(activePlayer.photo_path)}
+              alt={activePlayer.name}
+              className="walkon-photo"
+            />
+          ) : (
+            <div className="walkon-photo-placeholder">📷</div>
           )}
+          <div className="walkon-photo-fade" />
         </div>
 
-        <div className="walkon-divider" />
-
-        {profile?.funFact && (
+        <div className="walkon-info-col">
           <div>
-            <div className="walkon-label">Fun Fact</div>
-            <div className="walkon-text">{profile.funFact}</div>
+            <div className="walkon-name">{activePlayer?.name ?? '—'}</div>
+            {profile?.nickname && (
+              <div className="walkon-nickname">"{profile.nickname}"</div>
+            )}
           </div>
-        )}
 
-        {profile?.bestPerformance && (
-          <div>
-            <div className="walkon-label">Best Performance</div>
-            <div className="walkon-best">{profile.bestPerformance}</div>
-          </div>
-        )}
+          <div className="walkon-divider" />
 
-        <div className="walkon-stats">
-          <div className="walkon-stat">
-            <div className="walkon-label">Average</div>
-            <div className="walkon-stat-value walkon-stat-value--avg">{avg}</div>
-            <div className="walkon-stat-sub">dieses Turnier</div>
-          </div>
-          <div className="walkon-stat">
-            <div className="walkon-label">Siege</div>
-            <div className="walkon-stat-value walkon-stat-value--wins">{wins}</div>
-            <div className="walkon-stat-sub">dieses Turnier</div>
-          </div>
-          <div className="walkon-stat">
-            <div className="walkon-label">Niederlagen</div>
-            <div className="walkon-stat-value walkon-stat-value--losses">{losses}</div>
-            <div className="walkon-stat-sub">dieses Turnier</div>
+          {profile?.funFact && (
+            <div>
+              <div className="walkon-label">Fun Fact</div>
+              <div className="walkon-text">{profile.funFact}</div>
+            </div>
+          )}
+
+          {profile?.bestPerformance && (
+            <div>
+              <div className="walkon-label">Best Performance</div>
+              <div className="walkon-best">{profile.bestPerformance}</div>
+            </div>
+          )}
+
+          <div className="walkon-stats">
+            <div className="walkon-stat">
+              <div className="walkon-label">Average</div>
+              <div className="walkon-stat-value walkon-stat-value--avg">{avg}</div>
+              <div className="walkon-stat-sub">dieses Turnier</div>
+            </div>
+            <div className="walkon-stat">
+              <div className="walkon-label">Siege</div>
+              <div className="walkon-stat-value walkon-stat-value--wins">{wins}</div>
+              <div className="walkon-stat-sub">dieses Turnier</div>
+            </div>
+            <div className="walkon-stat">
+              <div className="walkon-label">Niederlagen</div>
+              <div className="walkon-stat-value walkon-stat-value--losses">{losses}</div>
+              <div className="walkon-stat-sub">dieses Turnier</div>
+            </div>
           </div>
         </div>
+
+        <button className="walkon-btn" onClick={handleButton}>
+          {buttonLabel}
+        </button>
       </div>
-
-      <button className="walkon-btn" onClick={handleButton}>
-        {buttonLabel}
-      </button>
+      <OddsBar overview={betting} matchId={match.id} />
     </div>
   )
 }

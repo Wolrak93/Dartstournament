@@ -1,7 +1,14 @@
 /* WalkOnScreen */
 
-.walkon-screen {
+.walkon-page {
   height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.walkon-screen {
+  flex: 1;
+  min-height: 0;
   background: #0f0f1a;
   display: flex;
   position: relative;

@@ -14,6 +14,8 @@ vi.mock('../api/client', () => ({
   getMatch: vi.fn(),
   getPlayers: vi.fn(),
   getStandings: vi.fn(),
+  getBetting: vi.fn(),
+  closeBetting: vi.fn(),
 }))
 
 vi.mock('../contexts/TournamentContext', () => ({
@@ -32,8 +34,9 @@ vi.mock('../data/playerProfiles.json', () => ({
   },
 }))
 
-import { getMatch, getPlayers, getStandings } from '../api/client'
+import { closeBetting, getBetting, getMatch, getPlayers, getStandings } from '../api/client'
 import type { MatchRead, Player, StandingEntry } from '../api/types'
+import { makeBettingMatch, makeClosedMatch, makeOverview } from './bettingFixtures'
 
 // ---------------------------------------------------------------------------
 // Audio mock — stubbedGlobal per test in beforeEach
@@ -110,6 +113,10 @@ function renderWalkOn(matchId = '42') {
 describe('WalkOnScreen', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(getBetting).mockResolvedValue(
+      makeOverview({ matches: [makeBettingMatch({ match_id: 42 })] }),
+    )
+    vi.mocked(closeBetting).mockResolvedValue({})
     mockPlay.mockResolvedValue(undefined)
     vi.stubGlobal(
       'Audio',
@@ -231,5 +238,42 @@ describe('WalkOnScreen', () => {
     })
     // No nickname rendered
     expect(screen.queryByText(/"/)).not.toBeInTheDocument()
+  })
+
+  const renderReady = async () => {
+    vi.mocked(getMatch).mockResolvedValue(makeMatch())
+    vi.mocked(getPlayers).mockResolvedValue([makePlayer(10, 'Lars'), makePlayer(20, 'Mike')])
+    vi.mocked(getStandings).mockResolvedValue([])
+    renderWalkOn()
+    return screen.findByRole('button', { name: /musik starten/i })
+  }
+
+  it('closes betting with the music of player 1 and reveals the odds', async () => {
+    const user = userEvent.setup()
+    const startButton = await renderReady()
+    expect(closeBetting).not.toHaveBeenCalled()
+    expect(screen.queryByText('Wetten geschlossen')).not.toBeInTheDocument()
+
+    vi.mocked(getBetting).mockResolvedValue(
+      makeOverview({ matches: [makeClosedMatch({ match_id: 42 })] }),
+    )
+    await user.click(startButton)
+    expect(closeBetting).toHaveBeenCalledWith(42)
+    expect(await screen.findByText('Wetten geschlossen')).toBeInTheDocument()
+    expect(screen.getByText('1,55')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /ready/i }))
+    await user.click(screen.getByRole('button', { name: /musik starten/i }))
+    expect(closeBetting).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes on without the odds bar when betting fails', async () => {
+    vi.mocked(getBetting).mockRejectedValue(new Error('offline'))
+    vi.mocked(closeBetting).mockRejectedValue(new Error('offline'))
+    const user = userEvent.setup()
+    await user.click(await renderReady())
+    expect(await screen.findByRole('button', { name: /ready/i })).toBeInTheDocument()
+    expect(mockPlay).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Wetten geschlossen')).not.toBeInTheDocument()
   })
 })
