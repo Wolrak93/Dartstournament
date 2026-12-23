@@ -56,11 +56,23 @@ Implementation plan: `docs/superpowers/plans/2026-12-23-cycle5-checkout-profiles
 
 ---
 
+## Fix — Accuracy of the Hit Rates
+
+**Branch:** `feature/checkout-accuracy`
+
+Found by the simulation at the end of the cycle.
+
+- [x] Spread the sample points evenly, also around the bullseye
+- [x] Points exactly on the border between 5 and 20 no longer stop the calculation
+- [x] Tests: stricter tolerance, border case
+
+---
+
 ## End of Cycle 5
 
-- [ ] Full test pass on `development`
-- [ ] Complete tournament with different profiles on isolated test servers
-- [ ] Tick off Cycle 5 in `ROADMAP.md`, write `lessons_learned/cycle_5.md`
+- [x] Full test pass on `development`
+- [x] Complete tournament with different profiles on isolated test servers
+- [x] Tick off Cycle 5 in `ROADMAP.md`, write `lessons_learned/cycle_5.md`
 - [ ] Merge into `master`, tag `v5.0`, push
 
 ---
