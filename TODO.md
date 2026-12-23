@@ -38,11 +38,11 @@ Implementation plan: `docs/superpowers/plans/2026-12-23-cycle5-checkout-profiles
 
 **Branch:** `feature/throw-profile-page`
 
-- [ ] Dartboard with 100 simulated throws and enlarged tap zones
-- [ ] Tabs for normal and strong fields, each with its own slider
-- [ ] Mark singles, doubles, triples and the bull as strong fields
-- [ ] Save, and go back to the standard suggestions
-- [ ] Tests: sliders, marking, saving, failure case, hidden for spectators
+- [x] Dartboard with 100 simulated throws and enlarged tap zones
+- [x] Tabs for normal and strong fields, each with its own slider
+- [x] Mark singles, doubles, triples and the bull as strong fields
+- [x] Save, and go back to the standard suggestions
+- [x] Tests: sliders, marking, saving, failure case, hidden for spectators
 
 ---
 
