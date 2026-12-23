@@ -38,5 +38,9 @@
   "Lena":     { 
     "nickname": "Bibi Backsberg", 
     "funFact": "nur für uns versetzte sie Gunda in der Sauna :(", 
-    "bestPerformance": "Vorrunde (2023, 2025)" }
+    "bestPerformance": "Vorrunde (2023, 2025)" },
+  "Jens T":   {
+    "nickname": "Pfeilnix",
+    "funFact": "erfolgreichster Einwechselspieler (Jens <=> Jens)",
+    "bestPerformance": "Viertelfinalist (2026)" }
 }
