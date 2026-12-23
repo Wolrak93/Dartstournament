@@ -191,6 +191,7 @@ async def set_starting_player(
         raise ValueError(f"Match {match_id} not found")
     match.starting_player_id = starting_player_id
     match.second_player_id = second_player_id
+    match.betting_closed = True
     match.status = MatchStatus.bull_throw
     await db.flush()
     return match

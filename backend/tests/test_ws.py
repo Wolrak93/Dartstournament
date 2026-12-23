@@ -338,6 +338,7 @@ def test_ws_tournament_receives_standings_update_after_match_finish(client):
         )
         assert finish_r.status_code == 200
 
+        assert ws_t.receive_json()["type"] == "betting_update"  # bull throw
         assert ws_t.receive_json()["type"] == "matches_update"  # match started
         broadcast = ws_t.receive_json()
         assert broadcast["type"] == "standings_update"
@@ -356,6 +357,7 @@ def test_ws_tournament_receives_matches_update_after_start(client):
         client.post(f"/matches/{match_id}/start")
         client.post(f"/matches/{match_id}/finish", json={"winner_id": player1_id})
 
+        assert ws.receive_json()["type"] == "betting_update"  # bull throw
         broadcast = ws.receive_json()
         assert broadcast["type"] == "matches_update"
         assert broadcast["data"]["tournament_id"] == tournament_id

@@ -21,7 +21,7 @@ export default function SetupScreen() {
 
   useEffect(() => {
     getPlayers()
-      .then(setPlayers)
+      .then((all) => setPlayers(all.filter((player) => !player.is_spectator)))
       .catch((err: Error) => setFetchError(err.message))
   }, [])
 

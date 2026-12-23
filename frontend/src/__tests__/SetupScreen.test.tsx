@@ -31,7 +31,7 @@ function makePlayers(count: number): Player[] {
     name: `Player ${i + 1}`,
     photo_path: null,
     music_path: null,
-    championship_count: 0,
+    championship_count: 0, is_spectator: false,
   }))
 }
 
@@ -63,6 +63,16 @@ describe('SetupScreen', () => {
       expect(screen.getByText('Player 1')).toBeInTheDocument()
     })
     expect(screen.getByText('Player 10')).toBeInTheDocument()
+  })
+
+  it('does not offer spectators as players', async () => {
+    const [first, second] = makePlayers(2)
+    vi.mocked(getPlayers).mockResolvedValue([first, { ...second, is_spectator: true }])
+
+    renderSetup()
+
+    expect(await screen.findByText('Player 1')).toBeInTheDocument()
+    expect(screen.queryByText('Player 2')).not.toBeInTheDocument()
   })
 
   it('start button is disabled and shows validation error when fewer than 9 players are selected', async () => {

@@ -9,6 +9,8 @@ import BracketScreen from './screens/BracketScreen'
 import LightningScreen from './screens/LightningScreen'
 import NextMatchesScreen from './screens/NextMatchesScreen'
 import WalkOnScreen from './screens/WalkOnScreen'
+import BettingScreen from './screens/BettingScreen'
+import CertificatesScreen from './screens/CertificatesScreen'
 import MobileLayout from './mobile/MobileLayout'
 import MobileGuard from './mobile/MobileGuard'
 import LoginScreen from './mobile/screens/LoginScreen'
@@ -18,6 +20,7 @@ import VorrundeSeite from './mobile/screens/VorrundeSeite'
 import BracketPage from './mobile/screens/BracketPage'
 import StatisticsPage from './mobile/screens/StatisticsPage'
 import ProfilPage from './mobile/screens/ProfilPage'
+import WettenPage from './mobile/screens/WettenPage'
 
 const router = createBrowserRouter([
   { path: '/', element: <HomeScreen /> },
@@ -29,6 +32,8 @@ const router = createBrowserRouter([
   { path: '/next-matches', element: <NextMatchesScreen /> },
   { path: '/bracket', element: <BracketScreen /> },
   { path: '/lightning', element: <LightningScreen /> },
+  { path: '/betting', element: <BettingScreen /> },
+  { path: '/certificates', element: <CertificatesScreen /> },
   {
     path: '/mobile',
     element: <MobileLayout />,
@@ -43,6 +48,7 @@ const router = createBrowserRouter([
           { path: 'bracket', element: <BracketPage /> },
           { path: 'statistiken', element: <StatisticsPage /> },
           { path: 'profil', element: <ProfilPage /> },
+          { path: 'wetten', element: <WettenPage /> },
         ],
       },
     ],

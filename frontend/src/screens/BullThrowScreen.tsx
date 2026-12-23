@@ -8,6 +8,8 @@ import {
   startMatch,
 } from '../api/client'
 import type { BullThrowResponse, MatchRead, Player, RoundType } from '../api/types'
+import OddsBar from '../components/OddsBar'
+import { useBetting } from '../hooks/useBetting'
 import './BullThrowScreen.css'
 
 type Phase = 'select' | 'tie' | 'result'
@@ -36,6 +38,9 @@ export default function BullThrowScreen() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+
+  // The bull throw closes betting, so its result is the moment to reload.
+  const betting = useBetting(match?.tournament_id ?? null, result)
 
   useEffect(() => {
     if (!matchId) return
@@ -337,6 +342,10 @@ export default function BullThrowScreen() {
           </button>
         </div>
       )}
+
+      <div className="bull-odds">
+        <OddsBar overview={betting} matchId={match.id} />
+      </div>
     </div>
   )
 }

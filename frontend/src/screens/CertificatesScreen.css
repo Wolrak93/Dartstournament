@@ -1,0 +1,123 @@
+/* CertificatesScreen — preview on screen, one A4 landscape page each in print */
+
+@page {
+  size: A4 landscape;
+  margin: 0;
+}
+
+.certificates {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  min-height: 100vh;
+  padding: 24px;
+  box-sizing: border-box;
+  background: #0f0f1a;
+}
+
+.certificates-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.certificates-actions a {
+  color: #a78bfa;
+}
+
+.certificates-actions button {
+  padding: 0.75rem 1.75rem;
+  background: #6d28d9;
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.certificates-hint {
+  color: #9ca3af;
+}
+
+.certificate {
+  width: 297mm;
+  height: 209mm; /* 1 mm less than A4: rounding must not create empty pages */
+  padding: 12mm;
+  box-sizing: border-box;
+  background: #fffdf5;
+  color: #2b2410;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 6mm;
+  line-height: 1.5;
+  text-align: center;
+  print-color-adjust: exact;
+}
+
+.certificate-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  height: 100%;
+  padding: 14mm 18mm;
+  box-sizing: border-box;
+  border: 2mm double #b8860b;
+}
+
+.certificate-tournament {
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.certificate-title {
+  margin: 0;
+  color: #8a6508;
+  font-family: inherit;
+  font-size: 20mm;
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: 1.2;
+}
+
+.certificate-name {
+  font-size: 16mm;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.certificate-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 4.5mm;
+}
+
+.certificate-signature {
+  min-width: 70mm;
+  padding-top: 1mm;
+  border-top: 0.3mm solid currentcolor;
+}
+
+@media print {
+  .certificates {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+
+  .certificates-actions {
+    display: none;
+  }
+
+  .certificate {
+    break-after: page;
+  }
+
+  .certificate:last-child {
+    break-after: auto;
+  }
+}

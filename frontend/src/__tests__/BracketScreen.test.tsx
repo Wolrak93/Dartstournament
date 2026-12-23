@@ -44,7 +44,7 @@ const MOCK_PLAYERS: Player[] = Array.from({ length: 8 }, (_, i) => ({
   name: ['Alice', 'Bob', 'Carol', 'Dave', 'Eve', 'Frank', 'Grace', 'Hank'][i],
   photo_path: null,
   music_path: null,
-  championship_count: 0,
+  championship_count: 0, is_spectator: false,
 }))
 
 function makeMatchup(

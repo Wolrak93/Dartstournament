@@ -71,7 +71,7 @@ def test_verify_invalid_token_returns_none():
 
 def test_verify_token_with_non_int_sub_is_valid_jwt_but_rejected_by_dependency():
     """A JWT with sub='not-a-number' passes verify_mobile_token (valid signature)
-    but _get_current_player must catch the ValueError and raise 401.
+    but get_current_player must catch the ValueError and raise 401.
     Full dependency path is tested in test_mobile_endpoints.py (TODO 22).
     """
     # Manually craft a token with non-int sub using same secret/algorithm
@@ -88,13 +88,13 @@ def test_verify_token_with_non_int_sub_is_valid_jwt_but_rejected_by_dependency()
     # Token is cryptographically valid, so verify_mobile_token returns the dict
     assert payload is not None
     assert payload["sub"] == "not-a-number"
-    # Attempting int() on it raises ValueError — _get_current_player catches this as 401
+    # Attempting int() on it raises ValueError — get_current_player catches this as 401
     with pytest.raises(ValueError):
         int(payload["sub"])
 
 
 # TODO (task 22, feature/mobile-backend-endpoints): add tests for
-# _get_current_player failure paths (missing 'sub', non-int 'sub', player not found)
+# get_current_player failure paths (missing 'sub', non-int 'sub', player not found)
 # via a real protected endpoint in test_mobile_endpoints.py.
 
 
@@ -562,3 +562,45 @@ def test_mobile_me_without_participation(client: TestClient):
     assert resp.status_code == 200
     body = resp.json()
     assert (body["tournament_id"], body["rank"], body["wins"]) == (1, None, 0)
+
+
+# --- POST /mobile/auth/register ---
+
+
+def _register(client: TestClient, name: str, pin: str = "4711"):
+    return client.post("/mobile/auth/register", json={"name": name, "pin": pin})
+
+
+def test_register_creates_spectator_who_can_log_in(client: TestClient):
+    resp = _register(client, "  Anna ")
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["name"] == "Anna"
+
+    me = client.get("/mobile/me", headers={"Authorization": f"Bearer {body['token']}"})
+    assert me.json()["name"] == "Anna"
+
+    login = {"player_id": body["player_id"], "pin": "4711"}
+    assert client.post("/mobile/auth/login", json=login).status_code == 200
+
+    players = client.get("/players").json()
+    assert [(p["name"], p["is_spectator"]) for p in players] == [("Anna", True)]
+
+
+def test_register_rejects_taken_name(client: TestClient):
+    client.post("/players", json={"name": "Jörg"})
+    resp = _register(client, " JÖRG ")
+    assert resp.status_code == 409
+    assert resp.json()["code"] == "name_taken"
+
+
+@pytest.mark.parametrize(
+    ("name", "pin"), [("Anna", "123"), ("Anna", "12a4"), ("   ", "1234")]
+)
+def test_register_validates_input(client: TestClient, name: str, pin: str):
+    assert _register(client, name, pin).status_code == 422
+
+
+def test_regular_players_are_no_spectators(client: TestClient):
+    created = client.post("/players", json={"name": "Lars"}).json()
+    assert created["is_spectator"] is False

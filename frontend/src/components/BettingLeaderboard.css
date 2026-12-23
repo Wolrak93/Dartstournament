@@ -1,0 +1,47 @@
+/* ¥$ leaderboard, shared by the phone and the main screen */
+
+.betting-ranking {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.betting-ranking-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px;
+  background: #1a1a2e;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #f3f4f6;
+}
+
+.betting-ranking-row--own {
+  border-color: #4fc3f7;
+}
+
+.betting-ranking-rank {
+  min-width: 1.8em;
+  text-align: center;
+}
+
+.betting-ranking-name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.betting-ranking-guest {
+  color: #9ca3af;
+  font-size: 0.8em;
+}
+
+.betting-ranking-total {
+  margin-left: auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

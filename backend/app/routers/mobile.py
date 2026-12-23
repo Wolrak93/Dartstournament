@@ -9,10 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import create_mobile_token, verify_mobile_token
 from app.database import get_db
+from app.exceptions import conflict
 from app.models.match import Match, MatchStatus, RoundType, Visit
 from app.models.player import Player
 from app.models.special_event import EventType, SpecialEvent
 from app.models.tournament import Tournament, TournamentPlayer
+from app.repositories.player_repo import list_all_players
 from app.routers.tournaments import get_standings
 from app.schemas.mobile import (
     MobileBracketMatch,
@@ -26,6 +28,7 @@ from app.schemas.mobile import (
     MobileNebenrundeMatch,
     MobilePlayerStats,
     MobileProfileResponse,
+    MobileRegisterRequest,
     MobileStandingEntry,
     MobileStandingsResponse,
     MobileStatsResponse,
@@ -38,7 +41,7 @@ router = APIRouter(prefix="/mobile", tags=["mobile"])
 _bearer = HTTPBearer()
 
 
-async def _get_active_tournament(db: AsyncSession) -> Tournament | None:
+async def get_active_tournament(db: AsyncSession) -> Tournament | None:
     # Always the newest one: phones keep showing a tournament after its final, and
     # older tournaments that were never finished must not take its place.
     result = await db.execute(
@@ -47,7 +50,7 @@ async def _get_active_tournament(db: AsyncSession) -> Tournament | None:
     return result.scalars().first()
 
 
-async def _get_current_player(
+async def get_current_player(
     credentials: HTTPAuthorizationCredentials = Depends(_bearer),
     db: AsyncSession = Depends(get_db),
 ) -> Player:
@@ -74,12 +77,28 @@ async def mobile_login(body: MobileLoginRequest, db: AsyncSession = Depends(get_
     return MobileLoginResponse(token=token, player_id=player.id, name=player.name)
 
 
+@router.post("/auth/register", response_model=MobileLoginResponse, status_code=201)
+async def mobile_register(
+    body: MobileRegisterRequest, db: AsyncSession = Depends(get_db)
+):
+    """Create a spectator account and log in directly."""
+    # Compared in Python: SQLite ignores the case of ASCII letters only.
+    taken = {p.name.strip().casefold() for p in await list_all_players(db)}
+    if body.name.casefold() in taken:
+        raise conflict("Dieser Name ist schon vergeben.", "name_taken")
+    player = Player(name=body.name, pin=body.pin, is_spectator=True)
+    db.add(player)
+    await db.commit()
+    token = create_mobile_token(player_id=player.id, name=player.name)
+    return MobileLoginResponse(token=token, player_id=player.id, name=player.name)
+
+
 @router.get("/matches", response_model=MobileMatchesResponse)
 async def mobile_matches(
-    _player: Player = Depends(_get_current_player),
+    _player: Player = Depends(get_current_player),
     db: AsyncSession = Depends(get_db),
 ):
-    tournament = await _get_active_tournament(db)
+    tournament = await get_active_tournament(db)
     if tournament is None:
         return MobileMatchesResponse(
             tournament_id=None, live=[], upcoming=[], completed=[]
@@ -146,10 +165,10 @@ async def mobile_matches(
 
 @router.get("/standings", response_model=MobileStandingsResponse)
 async def mobile_standings(
-    _player: Player = Depends(_get_current_player),
+    _player: Player = Depends(get_current_player),
     db: AsyncSession = Depends(get_db),
 ):
-    tournament = await _get_active_tournament(db)
+    tournament = await get_active_tournament(db)
     if tournament is None:
         return MobileStandingsResponse(tournament_id=None, phase="none", entries=[])
 
@@ -232,10 +251,10 @@ def _ko_standing(ko_matches: list[Match], player_id: int) -> str | None:
 
 @router.get("/bracket", response_model=MobileBracketResponse)
 async def mobile_bracket(
-    _player: Player = Depends(_get_current_player),
+    _player: Player = Depends(get_current_player),
     db: AsyncSession = Depends(get_db),
 ):
-    tournament = await _get_active_tournament(db)
+    tournament = await get_active_tournament(db)
     if tournament is None:
         return MobileBracketResponse(tournament_id=None, ko_rounds=[], nebenrunde=[])
 
@@ -373,10 +392,10 @@ async def _player_stats(
 
 @router.get("/stats", response_model=MobileStatsResponse)
 async def mobile_stats(
-    _player: Player = Depends(_get_current_player),
+    _player: Player = Depends(get_current_player),
     db: AsyncSession = Depends(get_db),
 ):
-    tournament = await _get_active_tournament(db)
+    tournament = await get_active_tournament(db)
     if tournament is None:
         return MobileStatsResponse(tournament_id=None, players=[], totals={})
 
@@ -391,7 +410,7 @@ async def mobile_stats(
 
 @router.get("/me", response_model=MobileProfileResponse)
 async def mobile_me(
-    current_player: Player = Depends(_get_current_player),
+    current_player: Player = Depends(get_current_player),
     db: AsyncSession = Depends(get_db),
 ):
     photo_path = current_player.photo_path
@@ -409,7 +428,7 @@ async def mobile_me(
         avg_score=0.0,
         count_180=0,
     )
-    tournament = await _get_active_tournament(db)
+    tournament = await get_active_tournament(db)
     if tournament is None:
         return profile
     profile.tournament_id = tournament.id

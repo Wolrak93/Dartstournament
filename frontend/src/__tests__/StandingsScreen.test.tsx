@@ -45,7 +45,7 @@ const MOCK_PLAYERS: Player[] = Array.from({ length: 9 }, (_, i) => ({
   name: `Player ${i + 1}`,
   photo_path: null,
   music_path: null,
-  championship_count: 0,
+  championship_count: 0, is_spectator: false,
 }))
 
 function makeStandings(): StandingEntry[] {

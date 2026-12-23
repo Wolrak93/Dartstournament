@@ -77,30 +77,23 @@ Phone-accessible view for players and spectators.
 
 ### Cycle 4 — Betting System (¥$)
 
-- [ ] ¥$ accounts (players + spectators, 1000 ¥$ starting budget)
-- [ ] Bet placement UI (mobile + main screen sidebar)
-  - One bet per match; changeable until match starts
-  - Cannot bet on yourself
+- [x] ¥$ accounts (players + spectators, 1000 ¥$ starting budget)
+- [x] Spectator self-registration (name + PIN on the login page)
+- [x] Bet placement UI (mobile only; the main screen shows pots, odds and leaderboard)
+  - One bet per match; changeable until betting closes
+    (KO/Lightning: start of the walk-on music; Vorrunde: bull throw)
+  - Cannot bet on own matches
   - Shows total pot size only (split hidden until close)
-- [ ] System auto-bet injection per match
+- [x] System auto-bet per match (free bet of the match players on themselves)
   - Vorrunde/Lightning: 10 ¥$ per player involved
   - KO: 50 ¥$ per player involved
   - Doubles: 10 ¥$ × 4 players = 40 ¥$ per match
-- [ ] Blind pari-mutuel payout calculation
-- [ ] Bet history per user
-- [ ] ¥$ leaderboard
-- [ ] Certificate generation for Top 3 ¥$ earners (PDF or printable HTML)
+- [x] Blind pari-mutuel payout calculation
+- [x] Bet history per user
+- [x] ¥$ leaderboard
+- [x] Certificate generation for Top 3 ¥$ earners (PDF or printable HTML)
 
-### Cycle 5 — Polish, Testing & Hardening
-
-- [ ] Full test suite (pytest for backend, Vitest for frontend)
-- [ ] End-to-end tournament simulation for each player count (9–13)
-- [ ] Edge cases: all-bets-on-one-side, handicap extremes, bust on last visit
-- [ ] WebSocket reconnect handling (phone goes to sleep, refreshes page)
-- [ ] Performance check (latency, touch responsiveness)
-- [ ] Lessons-learned session
-
-### Cycle 6 — Personalised Checkout Profiles
+### Cycle 5 — Personalised Checkout Profiles
 
 Generate player-specific optimal checkout suggestion tables via Monte Carlo simulation, driven by each player's manually configured throw profile. Players can update their profile at any time before or during the tournament; any change triggers an immediate recalculation.
 
@@ -117,6 +110,15 @@ Tasks:
 - [ ] Backend: serve the correct personalised checkout table for the currently active player
 - [ ] Frontend: display personalised checkout suggestions on the score entry screen
 - [ ] Fallback: use the default single-out table if no profile exists for a player
+
+### Cycle 6 — Polish, Testing & Hardening
+
+- [ ] Full test suite (pytest for backend, Vitest for frontend)
+- [ ] End-to-end tournament simulation for each player count (9–13)
+- [ ] Edge cases: all-bets-on-one-side, handicap extremes, bust on last visit
+- [ ] WebSocket reconnect handling (phone goes to sleep, refreshes page)
+- [ ] Performance check (latency, touch responsiveness)
+- [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
 
@@ -138,7 +140,8 @@ Tasks:
 | Betting currency | ¥$ (Backsberger Taler), 1000 ¥$ start |
 | KO qualification | 6 via regular points, 2 via bonus points (no double-qualifying) |
 | Handicap doubles | Sum of 4 pairwise comparisons, divided by 4 |
-| System auto-bet | 10 ¥$ (Vorrunde), 50 ¥$ (KO) per player per match; not from player budget |
+| System auto-bet | 10 ¥$ (Vorrunde, Lightning), 50 ¥$ (KO) per player per match; not from player budget; the winning players receive its share of the pot |
+| Betting accounts | Fresh 1000 ¥$ per tournament; no loans when broke |
 
 ## Open Questions
 

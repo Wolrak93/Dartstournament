@@ -28,6 +28,12 @@ export default function NavBar() {
       >
         Lightning
       </NavLink>
+      <NavLink
+        to="/betting"
+        className={({ isActive }) => `nav-link${isActive ? ' nav-link--active' : ''}`}
+      >
+        ¥$
+      </NavLink>
     </nav>
   )
 }

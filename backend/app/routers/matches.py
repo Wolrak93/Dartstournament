@@ -9,6 +9,7 @@ from app.database import get_db
 from app.exceptions import bad_request, conflict, not_found
 from app.models.match import Match, MatchStatus, RoundType
 from app.models.tournament import TournamentStatus
+from app.repositories.bet_repo import betting_lock
 from app.repositories.match_repo import (
     get_match_by_id,
     list_matches_by_tournament,
@@ -52,7 +53,7 @@ from app.services.match import (
     record_singles_bull_throw,
     should_switch_to_single_out,
 )
-from app.websocket import manager
+from app.websocket import broadcast_betting_update, manager
 
 router = APIRouter(prefix="/matches", tags=["matches"])
 
@@ -264,13 +265,15 @@ async def record_bull_throw(
 
     starting_player_id = result.play_order[0]
     second_player_id = result.play_order[1] if is_doubles else None
-    await set_starting_player(
-        db,
-        match_id=match_id,
-        starting_player_id=starting_player_id,
-        second_player_id=second_player_id,
-    )
-    await db.commit()
+    async with betting_lock:
+        await set_starting_player(
+            db,
+            match_id=match_id,
+            starting_player_id=starting_player_id,
+            second_player_id=second_player_id,
+        )
+        await db.commit()
+    await broadcast_betting_update(match.tournament_id)
 
     await manager.broadcast_match(
         match_id,

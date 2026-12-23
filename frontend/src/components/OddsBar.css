@@ -1,0 +1,45 @@
+/* OddsBar — bottom bar of the walk-on and bull throw screens */
+
+.odds-bar {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.75rem 2rem;
+  box-sizing: border-box;
+  background: #1a1a2e;
+  border-top: 3px solid #fbbf24;
+  color: #f3f4f6;
+}
+
+.odds-bar-side {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.odds-bar-side--right {
+  justify-content: flex-end;
+}
+
+.odds-bar-side strong {
+  color: #fbbf24;
+  font-size: 2.2rem;
+  line-height: 1.2;
+}
+
+.odds-bar-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #9ca3af;
+}
+
+.odds-bar-pot {
+  color: #fbbf24;
+  font-weight: 700;
+}
