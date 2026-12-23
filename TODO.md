@@ -79,9 +79,9 @@ Implementation plan: `docs/superpowers/plans/2026-12-23-cycle4-betting-system.md
 
 **Branch:** `feature/betting-certificates`
 
-- [ ] Print view (A4 landscape) for ranks 1–3, also when ranks are shared
-- [ ] Button "Zertifikate drucken" after the tournament
-- [ ] Tests: top 3, shared rank, running tournament
+- [x] Print view (A4 landscape) for ranks 1–3, also when ranks are shared
+- [x] Button "Zertifikate drucken" after the tournament
+- [x] Tests: top 3, shared rank, running tournament
 
 ---
 

@@ -91,7 +91,7 @@ Phone-accessible view for players and spectators.
 - [x] Blind pari-mutuel payout calculation
 - [x] Bet history per user
 - [x] ¥$ leaderboard
-- [ ] Certificate generation for Top 3 ¥$ earners (PDF or printable HTML)
+- [x] Certificate generation for Top 3 ¥$ earners (PDF or printable HTML)
 
 ### Cycle 5 — Polish, Testing & Hardening
 
