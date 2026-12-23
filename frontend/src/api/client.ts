@@ -20,6 +20,7 @@ import type {
   MobileBracketResponse,
   MobileStatsResponse,
   MobileProfileResponse,
+  ThrowProfile,
   BettingOverview,
   MobileBettingResponse,
   BetSide,
@@ -218,6 +219,16 @@ export const getMobileStats = (): Promise<MobileStatsResponse> =>
 
 export const getMobileMe = (): Promise<MobileProfileResponse> =>
   apiGetAuth<MobileProfileResponse>('/mobile/me')
+
+// null: the player has no profile and gets the standard checkouts.
+export const getThrowProfile = (): Promise<ThrowProfile | null> =>
+  apiGetAuth<ThrowProfile | null>('/mobile/throw-profile')
+
+export const saveThrowProfile = (profile: ThrowProfile): Promise<void> =>
+  apiSendAuth('PUT', '/mobile/throw-profile', profile)
+
+export const deleteThrowProfile = (): Promise<void> =>
+  apiSendAuth('DELETE', '/mobile/throw-profile')
 
 export const getBetting = (tournamentId: number): Promise<BettingOverview> =>
   apiGet<BettingOverview>(`/tournaments/${tournamentId}/betting`)

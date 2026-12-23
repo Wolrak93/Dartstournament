@@ -1,0 +1,211 @@
+/* Throw profile — spread sliders and dartboard on the mobile profile page */
+
+.throw-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.throw-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: #1a1a2e;
+  border-radius: 12px;
+}
+
+.throw-tabs button {
+  padding: 12px 4px;
+  background: none;
+  border: none;
+  border-radius: 9px;
+  color: #9ca3af;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.throw-tabs button[aria-selected='true'] {
+  background: #1e3a5f;
+  color: #f3f4f6;
+}
+
+/* ----- Dartboard ----- */
+
+.board {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.board-surround {
+  fill: #050508;
+}
+
+.board-dark {
+  fill: #17171c;
+}
+
+.board-light {
+  fill: #d9cfb4;
+}
+
+.board-red {
+  fill: #b3262e;
+}
+
+.board-green {
+  fill: #1f7a45;
+}
+
+.board-number {
+  fill: #f3f4f6;
+  font-size: 17px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.board-mark {
+  fill: none;
+  stroke: #4fc3f7;
+  stroke-width: 4;
+}
+
+.board-throw {
+  fill: #ffd54f;
+  stroke: #0f0f1a;
+}
+
+.board-aim {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.5;
+}
+
+/* ----- Result and slider ----- */
+
+.throw-result {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+  background: #1e3a5f;
+  border-radius: 12px;
+  color: #d1d5db;
+}
+
+.throw-result strong {
+  color: #f3f4f6;
+  font-size: 1.2rem;
+  line-height: 1.35;
+}
+
+.throw-slider {
+  display: flex;
+  flex-direction: column;
+}
+
+.throw-slider-label,
+.throw-slider-ends {
+  display: flex;
+  justify-content: space-between;
+}
+
+.throw-slider-label {
+  color: #f3f4f6;
+  font-weight: 700;
+}
+
+.throw-slider-ends {
+  font-size: 0.9rem;
+}
+
+.throw-slider input {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: #4fc3f7;
+}
+
+/* ----- Strong fields ----- */
+
+.throw-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.throw-fields button {
+  min-height: 44px;
+  padding: 0 14px;
+  background: #12283f;
+  border: 1px solid #4fc3f7;
+  border-radius: 22px;
+  color: #f3f4f6;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ----- Saving ----- */
+
+.throw-save {
+  padding: 14px;
+  background: #4fc3f7;
+  border: none;
+  border-radius: 8px;
+  color: #0f0f1a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.throw-save:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.throw-reset,
+.throw-confirm button {
+  padding: 13px 16px;
+  background: none;
+  border: 1px solid #4a4a6a;
+  border-radius: 8px;
+  color: #f3f4f6;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.throw-confirm {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.throw-confirm p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #f3f4f6;
+}
+
+.throw-message {
+  margin: 0;
+  color: #81c784;
+}
+
+.throw-error {
+  margin: 0;
+  color: #fecaca;
+}
+
+.throw-profile button:focus-visible,
+.throw-slider input:focus-visible {
+  outline: 2px solid #4fc3f7;
+  outline-offset: 2px;
+}
