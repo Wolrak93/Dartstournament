@@ -113,11 +113,11 @@ Tasks:
 
 - [x] Development setup: frontend tests on Node.js 25+, ignore `user_input/`, document the dev dependencies
 - [x] Distinguish both players named Jens: rename "Jens" to "Jens W", add "Jens T"
-- [ ] Phone access: correct the firewall instructions, add hints for the tournament day
+- [x] Phone access: correct the firewall instructions, add hints for the tournament day
 - [ ] Full test suite (pytest for backend, Vitest for frontend)
 - [ ] End-to-end tournament simulation for each player count (9–13)
 - [ ] Edge cases: all-bets-on-one-side, handicap extremes, bust on last visit
-- [ ] WebSocket reconnect handling (phone goes to sleep, refreshes page)
+- [x] WebSocket reconnect handling (phone goes to sleep, refreshes page)
 - [ ] Performance check (latency, touch responsiveness)
 - [ ] Lessons-learned session
 
