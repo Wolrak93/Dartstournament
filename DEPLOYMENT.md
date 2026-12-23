@@ -139,12 +139,35 @@ Main screen: `http://localhost:5173`
 2. Open the "Network" address printed by Vite on the phone and append
    `/mobile/login`, e.g. `http://192.168.1.20:5173/mobile/login`.
 
-The Windows firewall must allow inbound connections on port 5173. Set the Wi-Fi network
-to "Private" in the Windows settings and allow access for private networks if Windows
-asks. On company-managed PCs this may be blocked by policy; use a private PC instead.
+### Windows Firewall
 
-Phones and PC must be in the same network. Guest networks often separate the devices
-from each other. Test the access with a phone before the tournament.
+Windows asks for permission when Node.js accepts connections for the first time. Allow
+it for the network type that the Wi-Fi currently has ("Public" or "Private"). The
+permission applies only to the selected types: if the Wi-Fi is switched to another type
+later, the phones can no longer connect. So leave the type as it is once a phone works.
+
+If phones cannot connect, allow the port for all network types. Run this once in
+PowerShell as administrator:
+
+```powershell
+New-NetFirewallRule -DisplayName "Backsberger Open" -Direction Inbound -Protocol TCP -LocalPort 5173 -Action Allow
+```
+
+If it still does not work, look for blocking "Node.js" entries in the inbound rules of
+the Windows firewall. They take precedence over the rule above and are created when the
+permission request is declined.
+
+Company-managed PCs may ignore local firewall rules. Use a private PC as the server
+instead.
+
+### Before the Tournament
+
+- Phones and PC must be in the same network. Guest networks often separate the devices
+  from each other. Test the access with a phone at the venue.
+- Turn off standby on the PC, otherwise all phones lose the connection.
+- The address of the PC can change, especially in another Wi-Fi. Use the address that
+  Vite prints on the day, or reserve a fixed one in the router.
+- Everyone in the network can open the whole app, including the main screen.
 
 ## Remote Access (Cloudflare Tunnel)
 
