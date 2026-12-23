@@ -1,0 +1,9 @@
+/* BettingScreen — ¥$ leaderboard on the main screen */
+
+.betting-screen {
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+  align-items: stretch;
+  font-size: 1.15rem;
+}

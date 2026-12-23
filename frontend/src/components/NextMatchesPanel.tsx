@@ -1,8 +1,10 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { getNextMatches, playerPhotoUrl } from '../api/client'
-import type { MatchRead, Player } from '../api/types'
+import type { BettingMatch, MatchRead, Player } from '../api/types'
+import { useBetting } from '../hooks/useBetting'
 import type { WsEvent } from '../hooks/useWebSocket'
+import { formatStake } from '../utils/money'
 import './NextMatchesPanel.css'
 
 interface NextMatchesPanelProps {
@@ -63,9 +65,10 @@ function PlayerSlot({ id, playerMap }: PlayerSlotProps) {
 interface MatchCardProps {
   match: MatchRead
   playerMap: Record<number, Player>
+  betting?: BettingMatch
 }
 
-function MatchCard({ match, playerMap }: MatchCardProps) {
+function MatchCard({ match, playerMap, betting }: MatchCardProps) {
   const isDoubles = match.player3_id !== null && match.player4_id !== null
   const isActive = match.status === 'in_progress'
 
@@ -73,6 +76,11 @@ function MatchCard({ match, playerMap }: MatchCardProps) {
     <div className={`nm-card${isActive ? ' nm-card--active' : ''}`}>
       <div className="nm-card-header">
         <span className="nm-round-label">{roundLabel(match)}</span>
+        {betting?.is_open && (
+          <span className="nm-pot">
+            {`Topf ${formatStake(betting.pot)} · ${betting.bet_count} ${betting.bet_count === 1 ? 'Wette' : 'Wetten'}`}
+          </span>
+        )}
       </div>
 
       <div className="nm-matchup">
@@ -111,6 +119,7 @@ export default function NextMatchesPanel({
   lastWsEvent,
 }: NextMatchesPanelProps) {
   const [matches, setMatches] = useState<MatchRead[]>([])
+  const overview = useBetting(tournamentId, lastWsEvent)
 
   const loadMatches = useCallback(() => {
     getNextMatches(tournamentId)
@@ -147,7 +156,11 @@ export default function NextMatchesPanel({
       <ul className="nm-list">
         {matches.map(match => (
           <li key={match.id}>
-            <MatchCard match={match} playerMap={playerMap} />
+            <MatchCard
+              match={match}
+              playerMap={playerMap}
+              betting={overview?.matches.find((entry) => entry.match_id === match.id)}
+            />
           </li>
         ))}
       </ul>

@@ -49,6 +49,8 @@
 .nm-card-header {
   display: flex;
   justify-content: center;
+  align-items: baseline;
+  gap: 1.5rem;
   margin-bottom: 1.25rem;
 }
 
@@ -64,6 +66,12 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #9ca3af;
+}
+
+.nm-pot {
+  color: #fbbf24;
+  font-size: 0.9rem;
+  font-weight: 700;
 }
 
 .nm-start-btn {

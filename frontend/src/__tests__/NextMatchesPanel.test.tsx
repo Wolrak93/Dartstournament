@@ -5,11 +5,13 @@ import NextMatchesPanel from '../components/NextMatchesPanel'
 import type { MatchRead } from '../api/types'
 
 vi.mock('../api/client', () => ({
+  getBetting: vi.fn(),
   getNextMatches: vi.fn(),
   playerPhotoUrl: (path: string) => `http://localhost:8000/static/${path}`,
 }))
 
-import { getNextMatches } from '../api/client'
+import { getBetting, getNextMatches } from '../api/client'
+import { makeBettingMatch, makeClosedMatch, makeOverview } from './bettingFixtures'
 
 function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
   return {
@@ -31,7 +33,8 @@ function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
   }
 }
 
-function renderPanel(matches: MatchRead[]) {
+function renderPanel(matches: MatchRead[], overview = makeOverview()) {
+  vi.mocked(getBetting).mockResolvedValue(overview)
   vi.mocked(getNextMatches).mockResolvedValue(matches)
   return render(
     <MemoryRouter>
@@ -89,5 +92,23 @@ describe('NextMatchesPanel — matchLink routing', () => {
 
     const link = await screen.findByRole('link', { name: /fortsetzen/i })
     expect(link).toHaveAttribute('href', '/score/3')
+  })
+})
+
+describe('NextMatchesPanel — betting', () => {
+  it('shows the pot of open matches only', async () => {
+    renderPanel(
+      [makeMatch({ id: 1 }), makeMatch({ id: 2 }), makeMatch({ id: 3 })],
+      makeOverview({
+        matches: [
+          makeBettingMatch({ match_id: 1, pot: 95, bet_count: 1 }),
+          makeBettingMatch({ match_id: 2, pot: 130, bet_count: 3 }),
+          makeClosedMatch({ match_id: 3 }),
+        ],
+      }),
+    )
+    expect(await screen.findByText('Topf 95 ¥$ · 1 Wette')).toBeInTheDocument()
+    expect(screen.getByText('Topf 130 ¥$ · 3 Wetten')).toBeInTheDocument()
+    expect(screen.queryByText(/Topf 170/)).not.toBeInTheDocument()
   })
 })

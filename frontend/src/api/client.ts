@@ -20,6 +20,7 @@ import type {
   MobileBracketResponse,
   MobileStatsResponse,
   MobileProfileResponse,
+  BettingOverview,
   MobileBettingResponse,
   BetSide,
 } from './types'
@@ -217,6 +218,12 @@ export const getMobileStats = (): Promise<MobileStatsResponse> =>
 
 export const getMobileMe = (): Promise<MobileProfileResponse> =>
   apiGetAuth<MobileProfileResponse>('/mobile/me')
+
+export const getBetting = (tournamentId: number): Promise<BettingOverview> =>
+  apiGet<BettingOverview>(`/tournaments/${tournamentId}/betting`)
+
+export const closeBetting = (matchId: number): Promise<unknown> =>
+  apiPost<unknown>(`/matches/${matchId}/close-betting`)
 
 export const getMobileBetting = (): Promise<MobileBettingResponse> =>
   apiGetAuth<MobileBettingResponse>('/mobile/betting')
