@@ -50,9 +50,9 @@ Implementation plan: `docs/superpowers/plans/2026-12-23-cycle5-checkout-profiles
 
 **Branch:** `feature/personal-checkouts`
 
-- [ ] Personal plan after every entered dart
-- [ ] Live update keeps darts that are already entered
-- [ ] Tests: plan after each dart, missing entry, live update
+- [x] Personal plan after every entered dart
+- [x] Live update keeps darts that are already entered
+- [x] Tests: plan after each dart, missing entry, live update
 
 ---
 

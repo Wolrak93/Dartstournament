@@ -106,8 +106,8 @@ Tasks:
 - [x] Checkout solver: hit probabilities per target and the best target for every score, for double-out and single-out
 - [x] Throw profile API: store the profile, personal suggestions in the match state, live update
 - [x] Profile UI: slider with simulated throws on a dartboard on the mobile profile page
-- [ ] Main screen: personal checkout plan, recalculated after every dart
-- [ ] Fallback: the standard tables if a player has no profile
+- [x] Main screen: personal checkout plan, recalculated after every dart
+- [x] Fallback: the standard tables if a player has no profile
 
 ### Cycle 6 — Polish, Testing & Hardening
 
