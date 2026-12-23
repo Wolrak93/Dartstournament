@@ -111,6 +111,7 @@ Tasks:
 
 ### Cycle 6 — Polish, Testing & Hardening
 
+- [ ] Development setup: frontend tests on Node.js 25+, ignore `user_input/`, document the dev dependencies
 - [ ] Full test suite (pytest for backend, Vitest for frontend)
 - [ ] End-to-end tournament simulation for each player count (9–13)
 - [ ] Edge cases: all-bets-on-one-side, handicap extremes, bust on last visit
