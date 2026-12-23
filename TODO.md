@@ -87,10 +87,10 @@ Implementation plan: `docs/superpowers/plans/2026-12-23-cycle4-betting-system.md
 
 ## End of Cycle 4
 
-- [ ] Full test pass on `development`
-- [ ] Complete tournament with bets on isolated test servers
-- [ ] Tick off Cycle 4 in `ROADMAP.md`, write `lessons_learned/cycle_4.md`
-- [ ] Merge into `master`, tag `v4.0`, push
+- [x] Full test pass on `development`
+- [x] Complete tournament with bets on isolated test servers
+- [x] Tick off Cycle 4 in `ROADMAP.md`, write `lessons_learned/cycle_4.md`
+- [x] Merge into `master`, tag `v4.0`, push
 
 ---
 
