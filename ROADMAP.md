@@ -93,16 +93,7 @@ Phone-accessible view for players and spectators.
 - [x] ¥$ leaderboard
 - [x] Certificate generation for Top 3 ¥$ earners (PDF or printable HTML)
 
-### Cycle 5 — Polish, Testing & Hardening
-
-- [ ] Full test suite (pytest for backend, Vitest for frontend)
-- [ ] End-to-end tournament simulation for each player count (9–13)
-- [ ] Edge cases: all-bets-on-one-side, handicap extremes, bust on last visit
-- [ ] WebSocket reconnect handling (phone goes to sleep, refreshes page)
-- [ ] Performance check (latency, touch responsiveness)
-- [ ] Lessons-learned session
-
-### Cycle 6 — Personalised Checkout Profiles
+### Cycle 5 — Personalised Checkout Profiles
 
 Generate player-specific optimal checkout suggestion tables via Monte Carlo simulation, driven by each player's manually configured throw profile. Players can update their profile at any time before or during the tournament; any change triggers an immediate recalculation.
 
@@ -119,6 +110,15 @@ Tasks:
 - [ ] Backend: serve the correct personalised checkout table for the currently active player
 - [ ] Frontend: display personalised checkout suggestions on the score entry screen
 - [ ] Fallback: use the default single-out table if no profile exists for a player
+
+### Cycle 6 — Polish, Testing & Hardening
+
+- [ ] Full test suite (pytest for backend, Vitest for frontend)
+- [ ] End-to-end tournament simulation for each player count (9–13)
+- [ ] Edge cases: all-bets-on-one-side, handicap extremes, bust on last visit
+- [ ] WebSocket reconnect handling (phone goes to sleep, refreshes page)
+- [ ] Performance check (latency, touch responsiveness)
+- [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
 
