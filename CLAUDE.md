@@ -99,13 +99,18 @@ Bonus points only apply in Vorrunde.
   - Pot distributed proportionally to winners
   - No house edge (100% redistributed)
 - Rules:
-  - Cannot bet on yourself
+  - Cannot bet on own matches (neither side)
   - One bet per match; can change amount or pick until window closes
-  - No live betting; window closes when match starts
+  - No live betting; window closes at the start of the walk-on music (KO/Lightning)
+    or with the bull throw (Vorrunde)
+  - Bets are placed on phones only; after closing, odds and all bets are public
+  - Accounts start fresh with every tournament; no loans when broke
 - System auto-bets (from system budget, not player budget):
   - Vorrunde / Lightning Round: 10 ¥$ per player per match
   - KO-Runde: 50 ¥$ per player per match
   - In doubles (2v2): 10 ¥$ per player = 40 ¥$ total per match
+  - Counts as a free bet of the match players on themselves; the winning players
+    receive its share of the pot
   - Purpose: prevents division by zero; winners always get something;
     grows the money supply over the tournament
 - End of tournament: Top 3 ¥$ earners receive a "Darts Expert" certificate
