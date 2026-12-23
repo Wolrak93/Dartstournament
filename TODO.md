@@ -28,24 +28,24 @@ Implementation plan: `docs/superpowers/plans/2026-12-23-cycle4-betting-system.md
 **Branch:** `feature/betting-backend`
 
 ### Data model
-- [ ] New `bets` table (person, side, whole ¥$); `betting_accounts` removed
-- [ ] `matches.betting_closed`
-- [ ] Migration replaces the old betting tables only if they are empty
+- [x] New `bets` table (person, side, whole ¥$); `betting_accounts` removed
+- [x] `matches.betting_closed`
+- [x] Migration replaces the old betting tables only if they are empty
 
 ### Money rules (`services/betting.py`)
-- [ ] System stakes, pot, odds, payouts (sum is always exactly the pot)
-- [ ] Balances and leaderboard derived from bets and results, nothing stored
+- [x] System stakes, pot, odds, payouts (sum is always exactly the pot)
+- [x] Balances and leaderboard derived from bets and results, nothing stored
 
 ### Endpoints
-- [ ] `GET /mobile/betting`, `PUT` / `DELETE /mobile/bets/{match_id}`
-- [ ] `GET /tournaments/{id}/betting`, `POST /matches/{id}/close-betting`
-- [ ] Bull throw closes betting
-- [ ] Split of the pot stays hidden until closing
-- [ ] WebSocket event `betting_update`
-- [ ] Deleting a tournament deletes its bets; cloning copies none
+- [x] `GET /mobile/betting`, `PUT` / `DELETE /mobile/bets/{match_id}`
+- [x] `GET /tournaments/{id}/betting`, `POST /matches/{id}/close-betting`
+- [x] Bull throw closes betting
+- [x] Split of the pot stays hidden until closing
+- [x] WebSocket event `betting_update`
+- [x] Deleting a tournament deletes its bets; cloning copies none
 
 ### Tests
-- [ ] Payout examples, doubles, KO, rounding, undo, all error cases, migration
+- [x] Payout examples, doubles, KO, rounding, undo, all error cases, migration
 
 ---
 

@@ -77,18 +77,18 @@ Phone-accessible view for players and spectators.
 
 ### Cycle 4 — Betting System (¥$)
 
-- [ ] ¥$ accounts (players + spectators, 1000 ¥$ starting budget)
+- [x] ¥$ accounts (players + spectators, 1000 ¥$ starting budget)
 - [x] Spectator self-registration (name + PIN on the login page)
 - [ ] Bet placement UI (mobile only; the main screen shows pots, odds and leaderboard)
   - One bet per match; changeable until betting closes
     (KO/Lightning: start of the walk-on music; Vorrunde: bull throw)
   - Cannot bet on own matches
   - Shows total pot size only (split hidden until close)
-- [ ] System auto-bet per match (free bet of the match players on themselves)
+- [x] System auto-bet per match (free bet of the match players on themselves)
   - Vorrunde/Lightning: 10 ¥$ per player involved
   - KO: 50 ¥$ per player involved
   - Doubles: 10 ¥$ × 4 players = 40 ¥$ per match
-- [ ] Blind pari-mutuel payout calculation
+- [x] Blind pari-mutuel payout calculation
 - [ ] Bet history per user
 - [ ] ¥$ leaderboard
 - [ ] Certificate generation for Top 3 ¥$ earners (PDF or printable HTML)
