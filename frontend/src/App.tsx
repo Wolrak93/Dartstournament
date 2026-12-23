@@ -10,6 +10,7 @@ import LightningScreen from './screens/LightningScreen'
 import NextMatchesScreen from './screens/NextMatchesScreen'
 import WalkOnScreen from './screens/WalkOnScreen'
 import BettingScreen from './screens/BettingScreen'
+import CertificatesScreen from './screens/CertificatesScreen'
 import MobileLayout from './mobile/MobileLayout'
 import MobileGuard from './mobile/MobileGuard'
 import LoginScreen from './mobile/screens/LoginScreen'
@@ -32,6 +33,7 @@ const router = createBrowserRouter([
   { path: '/bracket', element: <BracketScreen /> },
   { path: '/lightning', element: <LightningScreen /> },
   { path: '/betting', element: <BettingScreen /> },
+  { path: '/certificates', element: <CertificatesScreen /> },
   {
     path: '/mobile',
     element: <MobileLayout />,

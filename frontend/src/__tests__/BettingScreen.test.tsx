@@ -38,4 +38,16 @@ describe('BettingScreen', () => {
     renderScreen()
     expect(screen.getByText(/kein aktives turnier/i)).toBeInTheDocument()
   })
+
+  it('offers the certificates only after the tournament', async () => {
+    const { unmount } = renderScreen()
+    await screen.findByText('Lena')
+    expect(screen.queryByRole('link', { name: /zertifikate/i })).not.toBeInTheDocument()
+    unmount()
+
+    vi.mocked(getBetting).mockResolvedValue(makeOverview({ is_finished: true }))
+    renderScreen()
+    const link = await screen.findByRole('link', { name: 'Zertifikate drucken' })
+    expect(link).toHaveAttribute('href', '/certificates')
+  })
 })

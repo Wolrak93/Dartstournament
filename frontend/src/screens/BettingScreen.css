@@ -7,3 +7,14 @@
   align-items: stretch;
   font-size: 1.15rem;
 }
+
+.betting-certificates-link {
+  margin-left: auto;
+  padding: 0.6rem 1.25rem;
+  background: #6d28d9;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+}
