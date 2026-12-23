@@ -60,6 +60,7 @@ describe('Mobile HomeScreen', () => {
     [/ko-bracket/i, '/mobile/bracket'],
     [/statistiken/i, '/mobile/statistiken'],
     [/profil/i, '/mobile/profil'],
+    [/wetten/i, '/mobile/wetten'],
   ])('tile %s links to %s', async (name, path) => {
     renderHome()
     await screen.findByText('Kein Match aktiv')
@@ -92,11 +93,5 @@ describe('Mobile HomeScreen', () => {
     renderHome()
     expect(await screen.findByText('Live-Stand nicht verfügbar')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^spiele/i })).toBeInTheDocument()
-  })
-
-  it('shows Wetten as disabled and not as a link', async () => {
-    renderHome()
-    expect(await screen.findByText('Coming soon')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /wetten/i })).not.toBeInTheDocument()
   })
 })

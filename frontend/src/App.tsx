@@ -18,6 +18,7 @@ import VorrundeSeite from './mobile/screens/VorrundeSeite'
 import BracketPage from './mobile/screens/BracketPage'
 import StatisticsPage from './mobile/screens/StatisticsPage'
 import ProfilPage from './mobile/screens/ProfilPage'
+import WettenPage from './mobile/screens/WettenPage'
 
 const router = createBrowserRouter([
   { path: '/', element: <HomeScreen /> },
@@ -43,6 +44,7 @@ const router = createBrowserRouter([
           { path: 'bracket', element: <BracketPage /> },
           { path: 'statistiken', element: <StatisticsPage /> },
           { path: 'profil', element: <ProfilPage /> },
+          { path: 'wetten', element: <WettenPage /> },
         ],
       },
     ],
