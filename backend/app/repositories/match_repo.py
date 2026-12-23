@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.match import Match, MatchStatus, RoundType
@@ -53,6 +53,22 @@ async def list_matches_by_tournament(
         select(Match)
         .where(Match.tournament_id == tournament_id)
         .order_by(Match.round_number, Match.id)
+    )
+    return list(result.scalars().all())
+
+
+async def list_running_match_ids(db: AsyncSession, player_id: int) -> list[int]:
+    """Matches in progress in which this player takes part."""
+    result = await db.execute(
+        select(Match.id).where(
+            Match.status == MatchStatus.in_progress,
+            or_(
+                Match.player1_id == player_id,
+                Match.player2_id == player_id,
+                Match.player3_id == player_id,
+                Match.player4_id == player_id,
+            ),
+        )
     )
     return list(result.scalars().all())
 

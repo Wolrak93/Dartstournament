@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 import app.models  # noqa: F401 — register all ORM models before create_all()
+from app.auth import create_mobile_token
 from app.database import Base, get_db
 from app.main import app
 
@@ -248,6 +249,31 @@ def test_ws_receives_score_update_after_visit(client):
         assert d["total"] == 60
         assert not d["is_bust"]
         assert d["remaining_after"] == init_msg["data"]["starting_score_p1"] - 60
+
+
+def test_ws_receives_checkout_update_after_profile_change(client):
+    """Only running matches of the player are told to reload the suggestions."""
+    _, match_ids = _create_and_start_tournament(client)
+    match_id = match_ids[0]
+
+    with client.websocket_connect(f"/ws/match/{match_id}") as ws:
+        player1_id = ws.receive_json()["data"]["player1_id"]
+        token = create_mobile_token(player_id=player1_id, name="P")
+        headers = {"Authorization": f"Bearer {token}"}
+        profile = {"sigma": 30, "strong_sigma": 20, "strong_fields": []}
+
+        # Not started yet: the next message is the bull throw, not checkout_update.
+        client.put("/mobile/throw-profile", json=profile, headers=headers)
+        client.post(f"/matches/{match_id}/bull-throw", json={"winner_id": player1_id})
+        assert ws.receive_json()["type"] == "match_state"
+        client.post(f"/matches/{match_id}/start")
+        ws.receive_json()  # in_progress broadcast
+
+        expected = {"type": "checkout_update", "data": {"match_id": match_id}}
+        client.put("/mobile/throw-profile", json=profile, headers=headers)
+        assert ws.receive_json() == expected
+        client.delete("/mobile/throw-profile", headers=headers)
+        assert ws.receive_json() == expected
 
 
 def test_ws_receives_match_finished_on_checkout(client):

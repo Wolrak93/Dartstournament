@@ -11,7 +11,15 @@ from fastapi.staticfiles import StaticFiles
 import app.models  # noqa: F401
 from app.database import init_db
 from app.exceptions import AppError
-from app.routers import betting, matches, mobile, players, tournaments, ws
+from app.routers import (
+    betting,
+    matches,
+    mobile,
+    players,
+    throw_profiles,
+    tournaments,
+    ws,
+)
 
 # Resolve user_input/pics relative to this file (backend/app/main.py → ../../user_input/pics)
 _PICS_DIR = Path(__file__).resolve().parent.parent.parent / "user_input" / "pics"
@@ -67,6 +75,7 @@ app.include_router(matches.router)
 app.include_router(ws.router)
 app.include_router(mobile.router)
 app.include_router(betting.router)
+app.include_router(throw_profiles.router)
 
 
 # ---------------------------------------------------------------------------
