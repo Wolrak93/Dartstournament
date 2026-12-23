@@ -78,7 +78,7 @@ Phone-accessible view for players and spectators.
 ### Cycle 4 — Betting System (¥$)
 
 - [ ] ¥$ accounts (players + spectators, 1000 ¥$ starting budget)
-- [ ] Spectator self-registration (name + PIN on the login page)
+- [x] Spectator self-registration (name + PIN on the login page)
 - [ ] Bet placement UI (mobile only; the main screen shows pots, odds and leaderboard)
   - One bet per match; changeable until betting closes
     (KO/Lightning: start of the walk-on music; Vorrunde: bull throw)

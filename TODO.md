@@ -14,12 +14,12 @@ Implementation plan: `docs/superpowers/plans/2026-12-23-cycle4-betting-system.md
 
 **Branch:** `feature/spectator-registration`
 
-- [ ] Backend: `players.is_spectator` with migration
-- [ ] Backend: `POST /mobile/auth/register` (name + PIN, taken names are rejected)
-- [ ] Mobile: "Als Zuschauer mitmachen" on the login page
-- [ ] Main screen: spectators do not appear in the player selection
-- [ ] Document the registration in `DEPLOYMENT.md`
-- [ ] Tests: registration, taken name, invalid input, setup screen filter
+- [x] Backend: `players.is_spectator` with migration
+- [x] Backend: `POST /mobile/auth/register` (name + PIN, taken names are rejected)
+- [x] Mobile: "Als Zuschauer mitmachen" on the login page
+- [x] Main screen: spectators do not appear in the player selection
+- [x] Document the registration in `DEPLOYMENT.md`
+- [x] Tests: registration, taken name, invalid input, setup screen filter
 
 ---
 
