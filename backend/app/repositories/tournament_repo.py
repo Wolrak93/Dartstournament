@@ -6,6 +6,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.models.bet import Bet
 from app.models.match import Match, Visit
 from app.models.special_event import SpecialEvent
 from app.models.tournament import (
@@ -83,6 +84,7 @@ async def delete_tournament(db: AsyncSession, tournament_id: int) -> None:
             await db.execute(
                 delete(SpecialEvent).where(SpecialEvent.visit_id.in_(visit_ids))
             )
+        await db.execute(delete(Bet).where(Bet.match_id.in_(match_ids)))
         await db.execute(delete(Visit).where(Visit.match_id.in_(match_ids)))
         await db.execute(delete(Match).where(Match.tournament_id == tournament_id))
 

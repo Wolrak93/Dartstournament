@@ -228,6 +228,7 @@ async def clone_tournament(
             starting_player_id=orig_match.starting_player_id,
             second_player_id=orig_match.second_player_id,
             status=orig_match.status,
+            betting_closed=orig_match.betting_closed,
         )
         db.add(new_match)
         await db.flush()

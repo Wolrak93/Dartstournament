@@ -27,3 +27,7 @@ def conflict(detail: str, code: str) -> AppError:
 
 def bad_request(detail: str, code: str) -> AppError:
     return AppError(status_code=400, detail=detail, code=code)
+
+
+def forbidden(detail: str, code: str) -> AppError:
+    return AppError(status_code=403, detail=detail, code=code)

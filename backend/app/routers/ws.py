@@ -118,8 +118,8 @@ async def ws_tournament(
     notification so the client knows to fetch fresh standings via REST.
 
     Subsequent push events (``standings_update``, ``bracket_update``,
-    ``matches_update``) are triggered by the REST layer after state-changing
-    operations.
+    ``matches_update``, ``betting_update``) are triggered by the REST layer after
+    state-changing operations.
     """
     tournament = await get_tournament_by_id(db, tournament_id)
     if tournament is None:
