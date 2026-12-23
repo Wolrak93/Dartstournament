@@ -6,7 +6,7 @@ import LoginScreen from '../mobile/screens/LoginScreen'
 
 vi.mock('../api/client', () => ({
   getPlayers: vi.fn().mockResolvedValue([
-    { id: 1, name: 'Lars', photo_path: null, music_path: null, championship_count: 3 },
+    { id: 1, name: 'Lars', photo_path: null, music_path: null, championship_count: 3, is_spectator: false },
   ]),
   mobileLogin: vi.fn(),
 }))

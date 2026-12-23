@@ -6,10 +6,11 @@ import LoginScreen from '../mobile/screens/LoginScreen'
 
 vi.mock('../api/client', () => ({
   getPlayers: vi.fn().mockResolvedValue([
-    { id: 1, name: 'Lars', photo_path: null, music_path: null, championship_count: 3 },
-    { id: 2, name: 'Mike', photo_path: null, music_path: null, championship_count: 1 },
+    { id: 1, name: 'Lars', photo_path: null, music_path: null, championship_count: 3, is_spectator: false },
+    { id: 2, name: 'Mike', photo_path: null, music_path: null, championship_count: 1, is_spectator: false },
   ]),
   mobileLogin: vi.fn(),
+  mobileRegister: vi.fn(),
 }))
 
 describe('LoginScreen', () => {
@@ -45,5 +46,30 @@ describe('LoginScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: /anmelden/i }))
     await waitFor(() => expect(getStoredPlayerName()).toBe('Lars'))
     expect(getStoredPlayerId()).toBe(1)
+  })
+
+  const openForm = async () => {
+    render(<MemoryRouter><LoginScreen /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: /als zuschauer mitmachen/i }))
+    fireEvent.change(screen.getByLabelText('Dein Name'), { target: { value: ' Anna ' } })
+    fireEvent.change(screen.getByLabelText(/wähle eine pin/i), { target: { value: '4711' } })
+  }
+
+  it('registers a new spectator and logs in', async () => {
+    const { mobileRegister } = await import('../api/client')
+    vi.mocked(mobileRegister).mockResolvedValue({ token: 'tok', player_id: 11, name: 'Anna' })
+    await openForm()
+    fireEvent.click(screen.getByRole('button', { name: /mit 1000 ¥\$ starten/i }))
+    await waitFor(() => expect(getStoredPlayerName()).toBe('Anna'))
+    expect(mobileRegister).toHaveBeenCalledWith('Anna', '4711')
+    expect(getStoredPlayerId()).toBe(11)
+  })
+
+  it('shows why a registration failed', async () => {
+    const { mobileRegister } = await import('../api/client')
+    vi.mocked(mobileRegister).mockRejectedValue(new Error('Dieser Name ist schon vergeben.'))
+    await openForm()
+    fireEvent.click(screen.getByRole('button', { name: /mit 1000 ¥\$ starten/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Dieser Name ist schon vergeben.')
   })
 })

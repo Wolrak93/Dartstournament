@@ -1,0 +1,67 @@
+/* RegisterForm — spectator registration on the login page */
+
+.register-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 320px;
+  margin: 60px auto;
+}
+
+.register-title {
+  margin: 0;
+  font-size: 1.35rem;
+  letter-spacing: normal;
+  text-align: center;
+}
+
+.register-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+
+.register-field input {
+  padding: 11px;
+  background: #1a1a2e;
+  border: 1px solid #374151;
+  border-radius: 8px;
+  color: #f3f4f6;
+  font: inherit;
+  font-size: 1.1rem;
+}
+
+.register-submit {
+  padding: 13px;
+  background: #fbbf24;
+  border: none;
+  border-radius: 9px;
+  color: #1a1a2e;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.register-submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.register-hint {
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.register-error {
+  color: #fecaca;
+}
+
+.register-cancel {
+  padding: 10px;
+  background: none;
+  border: none;
+  color: #4fc3f7;
+  font: inherit;
+  cursor: pointer;
+}

@@ -179,6 +179,9 @@ export const mobileLogin = (
     pin,
   })
 
+export const mobileRegister = (name: string, pin: string): Promise<MobileLoginResponse> =>
+  apiPost<MobileLoginResponse>('/mobile/auth/register', { name, pin })
+
 export const getMobileMatches = (): Promise<MobileMatchesResponse> =>
   apiGetAuth<MobileMatchesResponse>('/mobile/matches')
 

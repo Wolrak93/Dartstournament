@@ -11,6 +11,7 @@ export interface Player {
   photo_path: string | null
   music_path: string | null
   championship_count: number
+  is_spectator: boolean
 }
 
 export interface Tournament {

@@ -47,7 +47,7 @@ function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
 }
 
 function makePlayer(id: number, name: string): Player {
-  return { id, name, photo_path: null, music_path: null, championship_count: 0 }
+  return { id, name, photo_path: null, music_path: null, championship_count: 0, is_spectator: false }
 }
 
 function makeBullResult(starterId: number, order: number[]): BullThrowResponse {
