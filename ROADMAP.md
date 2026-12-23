@@ -95,7 +95,7 @@ Phone-accessible view for players and spectators.
 
 ### Cycle 5 — Personalised Checkout Profiles
 
-Generate player-specific optimal checkout suggestion tables via Monte Carlo simulation, driven by each player's manually configured throw profile. Players can update their profile at any time before or during the tournament; any change triggers an immediate recalculation.
+Each player describes the own accuracy on the phone. The main screen then suggests the checkout route that finishes the leg in the fewest visits on average for exactly this player. Profiles can be changed at any time, also during a match.
 
 Player profile parameters:
 - Normal standard deviation (general aiming accuracy)
@@ -103,13 +103,11 @@ Player profile parameters:
 - List of strong fields (the fields where the reduced deviation applies)
 
 Tasks:
-- [ ] Player profile model: store the three parameters per player (normal σ, strong-field σ, strong-field list)
-- [ ] Profile UI: settings screen where each player can view and edit their own profile
-- [ ] Monte Carlo evaluator: for each score (1–230) and dart count (1–3), simulate N throws per candidate checkout path using the player's σ values and select the highest-probability finish
-- [ ] Profile generator: produce `checkouts_<player>.json` in the existing table format on every profile save
-- [ ] Backend: serve the correct personalised checkout table for the currently active player
-- [ ] Frontend: display personalised checkout suggestions on the score entry screen
-- [ ] Fallback: use the default single-out table if no profile exists for a player
+- [ ] Checkout solver: hit probabilities per target and the best target for every score, for double-out and single-out
+- [ ] Throw profile API: store the profile, personal suggestions in the match state, live update
+- [ ] Profile UI: slider with simulated throws on a dartboard on the mobile profile page
+- [ ] Main screen: personal checkout plan, recalculated after every dart
+- [ ] Fallback: the standard tables if a player has no profile
 
 ### Cycle 6 — Polish, Testing & Hardening
 
@@ -142,6 +140,7 @@ Tasks:
 | Handicap doubles | Sum of 4 pairwise comparisons, divided by 4 |
 | System auto-bet | 10 ¥$ (Vorrunde, Lightning), 50 ¥$ (KO) per player per match; not from player budget; the winning players receive its share of the pot |
 | Betting accounts | Fresh 1000 ¥$ per tournament; no loans when broke |
+| Checkout profiles | Optimised for the fewest visits per leg; calculated in the backend, only the profile values are stored |
 
 ## Open Questions
 
