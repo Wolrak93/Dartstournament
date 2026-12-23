@@ -23,3 +23,4 @@ class PlayerRead(BaseModel):
     photo_path: str | None
     music_path: str | None
     championship_count: int
+    is_spectator: bool

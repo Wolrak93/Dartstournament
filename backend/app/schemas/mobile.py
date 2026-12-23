@@ -1,12 +1,21 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
 
 # --- Auth ---
 
 class MobileLoginRequest(BaseModel):
     player_id: int
     pin: str = Field(..., min_length=4, max_length=4, pattern=r"^\d{4}$")
+
+
+class MobileRegisterRequest(BaseModel):
+    name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)
+    ]
+    pin: str = Field(..., pattern=r"^[0-9]{4}$")
 
 
 class MobileLoginResponse(BaseModel):
