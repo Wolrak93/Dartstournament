@@ -33,13 +33,6 @@
   outline-offset: 2px;
 }
 
-.mobile-tile--disabled,
-.mobile-tile--disabled:active {
-  background: #2a2a2a;
-  border: 1px dashed #555;
-  color: #8f8f8f;
-}
-
 .mobile-tile-icon {
   font-size: 1.75rem;
   line-height: 1.3;
@@ -54,10 +47,6 @@
   font-size: 0.8rem;
   line-height: 1.3;
   color: #b8c0cc;
-}
-
-.mobile-tile--disabled .mobile-tile-subtext {
-  color: inherit;
 }
 
 .mobile-login-name {

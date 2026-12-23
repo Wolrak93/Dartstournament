@@ -355,3 +355,74 @@ export interface MobileProfileResponse {
   avg_score: number
   count_180: number
 }
+
+// ---------------------------------------------------------------------------
+// Betting — stakes are whole ¥$, payouts and balances have cents
+// ---------------------------------------------------------------------------
+
+export type BetSide = 1 | 2
+
+export interface BettingStake {
+  player_id: number
+  name: string
+  side: BetSide
+  amount: number
+  // Free stake of a match player on themselves
+  is_system: boolean
+}
+
+export interface BettingMatch {
+  match_id: number
+  round_type: RoundType
+  round_number: number
+  legs_to_win: number
+  team1_ids: number[]
+  team2_ids: number[]
+  team1_name: string
+  team2_name: string
+  is_open: boolean
+  pot: number
+  bet_count: number
+  // Null / empty while betting is open
+  odds1: number | null
+  odds2: number | null
+  stakes: BettingStake[]
+  winner_side: BetSide | null
+}
+
+export interface BettingLeaderboardEntry {
+  rank: number
+  player_id: number
+  name: string
+  is_guest: boolean
+  total: number
+}
+
+export interface BettingOverview {
+  tournament_id: number | null
+  tournament_name: string | null
+  is_finished: boolean
+  matches: BettingMatch[]
+  leaderboard: BettingLeaderboardEntry[]
+}
+
+export interface MobileBet {
+  match_id: number
+  side: BetSide
+  amount: number
+  // Null while the match is undecided, 0 for a lost bet
+  payout: number | null
+}
+
+export interface MobileWinning {
+  match_id: number
+  payout: number
+}
+
+export interface MobileBettingResponse extends BettingOverview {
+  player_id: number
+  available: number
+  open_stakes: number
+  my_bets: MobileBet[]
+  my_winnings: MobileWinning[]
+}

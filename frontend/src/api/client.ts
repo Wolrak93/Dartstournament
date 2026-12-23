@@ -20,6 +20,8 @@ import type {
   MobileBracketResponse,
   MobileStatsResponse,
   MobileProfileResponse,
+  MobileBettingResponse,
+  BetSide,
 } from './types'
 
 import { getToken } from '../mobile/mobileAuth'
@@ -90,6 +92,25 @@ async function apiGetAuth<T>(path: string): Promise<T> {
     throw new Error((err as { detail?: string }).detail ?? response.statusText)
   }
   return response.json() as Promise<T>
+}
+
+async function apiSendAuth(
+  method: 'PUT' | 'DELETE',
+  path: string,
+  body?: unknown,
+): Promise<void> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${getToken() ?? ''}`,
+      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ detail: response.statusText }))
+    throw new Error((err as { detail?: string }).detail ?? response.statusText)
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -196,3 +217,12 @@ export const getMobileStats = (): Promise<MobileStatsResponse> =>
 
 export const getMobileMe = (): Promise<MobileProfileResponse> =>
   apiGetAuth<MobileProfileResponse>('/mobile/me')
+
+export const getMobileBetting = (): Promise<MobileBettingResponse> =>
+  apiGetAuth<MobileBettingResponse>('/mobile/betting')
+
+export const placeBet = (matchId: number, side: BetSide, amount: number): Promise<void> =>
+  apiSendAuth('PUT', `/mobile/bets/${matchId}`, { side, amount })
+
+export const withdrawBet = (matchId: number): Promise<void> =>
+  apiSendAuth('DELETE', `/mobile/bets/${matchId}`)

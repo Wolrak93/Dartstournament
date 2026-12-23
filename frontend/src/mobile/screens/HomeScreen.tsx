@@ -25,33 +25,21 @@ export default function HomeScreen() {
     { icon: '🏆', label: 'KO-Bracket', subtext: 'KO + Nebenrunde', path: '/mobile/bracket' },
     { icon: '📈', label: 'Statistiken', subtext: 'Gesamt + Spieler', path: '/mobile/statistiken' },
     { icon: '👤', label: 'Profil', subtext: 'Foto + Stats', path: '/mobile/profil' },
-    // No path: disabled until the betting system exists (Cycle 4).
-    { icon: '¥$', label: 'Wetten', subtext: 'Coming soon', path: null },
+    { icon: '¥$', label: 'Wetten', subtext: 'Tippen + Rangliste', path: '/mobile/wetten' },
   ]
 
   return (
     <>
       <div className="mobile-tiles">
-        {tiles.map(({ icon, label, subtext, path }) => {
-          const content = (
-            <>
-              <span className="mobile-tile-icon" aria-hidden="true">
-                {icon}
-              </span>
-              <span className="mobile-tile-label">{label}</span>
-              <span className="mobile-tile-subtext">{subtext}</span>
-            </>
-          )
-          return path !== null ? (
-            <Link key={label} to={path} className="mobile-tile">
-              {content}
-            </Link>
-          ) : (
-            <div key={label} className="mobile-tile mobile-tile--disabled">
-              {content}
-            </div>
-          )
-        })}
+        {tiles.map(({ icon, label, subtext, path }) => (
+          <Link key={label} to={path} className="mobile-tile">
+            <span className="mobile-tile-icon" aria-hidden="true">
+              {icon}
+            </span>
+            <span className="mobile-tile-label">{label}</span>
+            <span className="mobile-tile-subtext">{subtext}</span>
+          </Link>
+        ))}
       </div>
       {playerName !== null && <p className="mobile-login-name">{`Eingeloggt als ${playerName}`}</p>}
     </>

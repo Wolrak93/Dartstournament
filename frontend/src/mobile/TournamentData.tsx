@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useWebSocket } from '../hooks/useWebSocket'
 import './TournamentData.css'
 
@@ -26,7 +26,8 @@ interface TournamentDataProps<T> {
   errorText: string
   /** Render the children even if there is no tournament (default: only a hint). */
   showWithoutTournament?: boolean
-  children: (data: T) => ReactNode
+  /** `reload` fetches the data again, e.g. after an own change. */
+  children: (data: T, reload: () => void) => ReactNode
 }
 
 /**
@@ -41,25 +42,26 @@ export default function TournamentData<T extends { tournament_id: number | null 
 }: TournamentDataProps<T>) {
   const [data, setData] = useState<T | null>(null)
   const [failed, setFailed] = useState(false)
-  const latestRequest = useRef(0)
+  const [reloadCount, setReloadCount] = useState(0)
 
-  const reload = useCallback(() => {
-    latestRequest.current += 1
-    const request = latestRequest.current
+  const reload = useCallback(() => setReloadCount((count) => count + 1), [])
+
+  // A newer request cancels the previous one, so that only the latest answer counts.
+  useEffect(() => {
+    let cancelled = false
     load()
       .then((response) => {
-        if (request !== latestRequest.current) return
+        if (cancelled) return
         setData(response)
         setFailed(false)
       })
       .catch(() => {
-        if (request === latestRequest.current) setFailed(true)
+        if (!cancelled) setFailed(true)
       })
-  }, [load])
-
-  useEffect(() => {
-    reload()
-  }, [reload])
+    return () => {
+      cancelled = true
+    }
+  }, [load, reloadCount])
 
   return (
     <div className="mobile-page">
@@ -78,7 +80,8 @@ export default function TournamentData<T extends { tournament_id: number | null 
       {data !== null && data.tournament_id !== null && (
         <TournamentUpdates tournamentId={data.tournament_id} onUpdate={reload} />
       )}
-      {data !== null && (data.tournament_id !== null || showWithoutTournament) && children(data)}
+      {data !== null && (data.tournament_id !== null || showWithoutTournament) &&
+        children(data, reload)}
     </div>
   )
 }
