@@ -22,6 +22,3 @@ class Player(Base):
     tournament_entries: Mapped[list["TournamentPlayer"]] = relationship(  # noqa: F821
         back_populates="player"
     )
-    betting_account: Mapped["BettingAccount | None"] = relationship(  # noqa: F821
-        back_populates="player"
-    )

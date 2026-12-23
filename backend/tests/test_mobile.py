@@ -71,7 +71,7 @@ def test_verify_invalid_token_returns_none():
 
 def test_verify_token_with_non_int_sub_is_valid_jwt_but_rejected_by_dependency():
     """A JWT with sub='not-a-number' passes verify_mobile_token (valid signature)
-    but _get_current_player must catch the ValueError and raise 401.
+    but get_current_player must catch the ValueError and raise 401.
     Full dependency path is tested in test_mobile_endpoints.py (TODO 22).
     """
     # Manually craft a token with non-int sub using same secret/algorithm
@@ -88,13 +88,13 @@ def test_verify_token_with_non_int_sub_is_valid_jwt_but_rejected_by_dependency()
     # Token is cryptographically valid, so verify_mobile_token returns the dict
     assert payload is not None
     assert payload["sub"] == "not-a-number"
-    # Attempting int() on it raises ValueError — _get_current_player catches this as 401
+    # Attempting int() on it raises ValueError — get_current_player catches this as 401
     with pytest.raises(ValueError):
         int(payload["sub"])
 
 
 # TODO (task 22, feature/mobile-backend-endpoints): add tests for
-# _get_current_player failure paths (missing 'sub', non-int 'sub', player not found)
+# get_current_player failure paths (missing 'sub', non-int 'sub', player not found)
 # via a real protected endpoint in test_mobile_endpoints.py.
 
 

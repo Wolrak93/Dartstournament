@@ -79,3 +79,11 @@ class ConnectionManager:
 
 # Module-level singleton used by routers and WebSocket endpoints.
 manager = ConnectionManager()
+
+
+async def broadcast_betting_update(tournament_id: int) -> None:
+    """Tell tournament subscribers that a pot changed or betting closed."""
+    await manager.broadcast_tournament(
+        tournament_id,
+        {"type": "betting_update", "data": {"tournament_id": tournament_id}},
+    )
