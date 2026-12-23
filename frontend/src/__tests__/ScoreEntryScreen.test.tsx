@@ -89,6 +89,7 @@ function makeMatchState(overrides: Partial<MatchStateResponse> = {}): MatchState
     last_visit_total: null,
     single_out_mode: false,
     checkout_suggestion: null,
+    checkout_plan: null,
     ...overrides,
   }
 }
@@ -515,6 +516,70 @@ describe('ScoreEntryScreen', () => {
     // Checkout should now show "No Finish (T20)" for remaining=103, 2 darts left
     expect(screen.getByText('No Finish (T20)')).toBeInTheDocument()
     expect(screen.queryByText('T20 T20 S3')).not.toBeInTheDocument()
+  })
+
+  // ---- personal checkout plan -------------------------------------------------------
+
+  const personalState = (overrides: Partial<MatchStateResponse> = {}) =>
+    makeMatchState({
+      remaining_p1: 40,
+      checkout_suggestion: { darts: ['8', 'D16'], is_finish: true, leave: 0, text: '8 D16' },
+      checkout_plan: { 2: { 32: 'D16', 20: 'D10' }, 1: { 16: '8 → Rest 8' } },
+      ...overrides,
+    })
+
+  it('follows the personal plan after every dart', async () => {
+    vi.mocked(getMatchState).mockResolvedValue(personalState())
+    const user = userEvent.setup()
+    renderScoreEntry()
+    await waitForLoaded()
+    expect(screen.getByText('8 D16')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '8' }))
+    expect(screen.getByText('D16', { selector: '.score-checkout' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '16' }))
+    expect(screen.getByText('8 → Rest 8')).toBeInTheDocument()
+  })
+
+  it('shows nothing instead of a standard checkout if the plan has no entry', async () => {
+    vi.mocked(getMatchState).mockResolvedValue(personalState({ checkout_plan: { 2: {}, 1: {} } }))
+    const user = userEvent.setup()
+    const { container } = renderScoreEntry()
+    await waitForLoaded()
+    await user.click(screen.getByRole('button', { name: '8' }))
+    container.querySelectorAll('.score-checkout').forEach((line) => {
+      expect(line).not.toBeVisible()
+    })
+  })
+
+  it('reloads the suggestions on checkout_update and keeps the entered darts', async () => {
+    vi.mocked(getMatchState).mockResolvedValue(
+      personalState({ checkout_plan: null, checkout_suggestion: null }),
+    )
+    const user = userEvent.setup()
+    const { rerender } = renderScoreEntry()
+    await waitForLoaded()
+    await user.click(screen.getByRole('button', { name: '20' }))
+    expect(screen.getByText('D10', { selector: '.score-checkout' })).toBeInTheDocument()
+
+    vi.mocked(getMatchState).mockResolvedValue(
+      personalState({ checkout_plan: { 2: { 20: '4 D8' }, 1: {} } }),
+    )
+    vi.mocked(useWebSocket).mockReturnValue({
+      lastEvent: { type: 'checkout_update', data: { match_id: 1 } },
+      isConnected: true,
+    })
+    rerender(
+      <MemoryRouter initialEntries={['/score/1']}>
+        <TournamentProvider>
+          <Routes>
+            <Route path="/score/:matchId" element={<ScoreEntryScreen />} />
+          </Routes>
+        </TournamentProvider>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('4 D8')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dart 1: 20' })).toBeInTheDocument()
   })
 
   // ---- match finished overlay -----------------------------------------------------

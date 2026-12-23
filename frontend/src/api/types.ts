@@ -215,6 +215,9 @@ export interface MatchStateResponse {
   last_visit_total: number | null
   single_out_mode: boolean
   checkout_suggestion: CheckoutSuggestion | null
+  // Personal suggestions for the rest of the visit: darts left → remaining score →
+  // text. null: the current player has no throw profile
+  checkout_plan: Record<number, Record<number, string>> | null
 }
 
 // ---------------------------------------------------------------------------
