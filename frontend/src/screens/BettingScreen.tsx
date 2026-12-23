@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import BettingLeaderboard from '../components/BettingLeaderboard'
 import NavBar from '../components/NavBar'
 import { useTournament } from '../contexts/TournamentContext'
@@ -26,6 +27,11 @@ export default function BettingScreen() {
       <div className="overview-content overview-content--single betting-screen">
         <div className="overview-title-row">
           <h1 className="overview-heading">¥$-Rangliste</h1>
+          {overview?.is_finished && (
+            <Link to="/certificates" className="betting-certificates-link">
+              Zertifikate drucken
+            </Link>
+          )}
         </div>
         {overview !== null && <BettingLeaderboard entries={overview.leaderboard} />}
       </div>
