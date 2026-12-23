@@ -25,12 +25,12 @@ Implementation plan: `docs/superpowers/plans/2026-12-23-cycle5-checkout-profiles
 
 **Branch:** `feature/throw-profile-api`
 
-- [ ] New table `throw_profiles`
-- [ ] `GET` / `PUT` / `DELETE /mobile/throw-profile`, not for spectators
-- [ ] Match state: personal suggestion and plan for the rest of the visit
-- [ ] WebSocket event `checkout_update` for running matches
-- [ ] Standard suggestions without a profile or if the calculation fails
-- [ ] Tests: life cycle, error cases, doubles, Lightning Round, live update
+- [x] New table `throw_profiles`
+- [x] `GET` / `PUT` / `DELETE /mobile/throw-profile`, not for spectators
+- [x] Match state: personal suggestion and plan for the rest of the visit
+- [x] WebSocket event `checkout_update` for running matches
+- [x] Standard suggestions without a profile or if the calculation fails
+- [x] Tests: life cycle, error cases, doubles, Lightning Round, live update
 
 ---
 
