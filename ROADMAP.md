@@ -89,8 +89,8 @@ Phone-accessible view for players and spectators.
   - KO: 50 ¥$ per player involved
   - Doubles: 10 ¥$ × 4 players = 40 ¥$ per match
 - [x] Blind pari-mutuel payout calculation
-- [ ] Bet history per user
-- [ ] ¥$ leaderboard
+- [x] Bet history per user
+- [x] ¥$ leaderboard
 - [ ] Certificate generation for Top 3 ¥$ earners (PDF or printable HTML)
 
 ### Cycle 5 — Polish, Testing & Hardening

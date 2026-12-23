@@ -66,12 +66,12 @@ Implementation plan: `docs/superpowers/plans/2026-12-23-cycle4-betting-system.md
 
 **Branch:** `feature/main-screen-betting`
 
-- [ ] Next matches: pot size and number of bets
-- [ ] Walk-on: music of player 1 closes betting; odds bar at the bottom
-- [ ] Bull throw: odds bar with the result (Vorrunde)
-- [ ] New tab "¥$" with the leaderboard
-- [ ] Betting errors never block the referee
-- [ ] Tests: pots, closing, odds bar, failure case
+- [x] Next matches: pot size and number of bets
+- [x] Walk-on: music of player 1 closes betting; odds bar at the bottom
+- [x] Bull throw: odds bar with the result (Vorrunde)
+- [x] New tab "¥$" with the leaderboard
+- [x] Betting errors never block the referee
+- [x] Tests: pots, closing, odds bar, failure case
 
 ---
 
