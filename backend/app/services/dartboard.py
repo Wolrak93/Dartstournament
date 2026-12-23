@@ -67,7 +67,7 @@ def score_points(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Points and "is a double" for every position in mm (centre = 0, 0)."""
     radius = np.hypot(x, y)
     angle = np.degrees(np.arctan2(x, y))
-    number = np.array(SEGMENTS)[(((angle + 9) % 360) // 18).astype(int)]
+    number = np.array(SEGMENTS)[((angle + 9) // 18).astype(int) % len(SEGMENTS)]
     in_triple = (radius >= _R_TRIPLE[0]) & (radius <= _R_TRIPLE[1])
     in_double = (radius >= _R_DOUBLE[0]) & (radius <= _R_DOUBLE[1])
     points = np.select(
@@ -84,12 +84,12 @@ def _scatter() -> tuple[np.ndarray, np.ndarray]:
 
     Not random, so the same profile always leads to the same suggestions.
     """
-    rings, spokes = 150, 180
-    ring, spoke = np.meshgrid(np.arange(rings), np.arange(spokes), indexing="ij")
-    radius = np.sqrt(-2 * np.log(1 - (ring + 0.5) / rings))
-    # Shifting every ring avoids that all points lie on the same spokes.
-    angle = 2 * np.pi * (spoke + (ring * 0.618) % 1) / spokes
-    return (radius * np.cos(angle)).ravel(), (radius * np.sin(angle)).ravel()
+    size = 27_000
+    index = np.arange(size)
+    radius = np.sqrt(-2 * np.log(1 - (index + 0.5) / size))
+    # Spiral with the golden angle: no two points share a radius or a direction.
+    angle = index * np.pi * (3 - np.sqrt(5))
+    return radius * np.cos(angle), radius * np.sin(angle)
 
 
 @dataclass(frozen=True)

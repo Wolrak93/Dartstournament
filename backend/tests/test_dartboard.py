@@ -49,6 +49,16 @@ def test_score_points(radius, degrees, expected):
     assert _at(radius, degrees) == expected
 
 
+def test_points_on_the_border_between_5_and_20():
+    """Rounding must not lead to a segment that does not exist."""
+    angle = np.nextafter(-9, -10)  # so close that adding 9 and taking % 360 gives 360
+    radii = np.linspace(20, 160, 2000)
+    points, _ = score_points(
+        radii * np.sin(np.radians(angle)), radii * np.cos(np.radians(angle))
+    )
+    assert set(points) <= {5, 15, 20, 60}
+
+
 def test_targets_are_61_different_fields():
     assert len(TARGETS) == len(FIELDS) == 61
     assert {"20", "D16", "T19", BULL} <= FIELDS
@@ -79,8 +89,8 @@ def test_bull_matches_the_exact_formula(sigma):
     def exact(radius: float) -> float:
         return 1 - math.exp(-(radius**2) / (2 * sigma**2))
 
-    assert bullseye == pytest.approx(exact(6.35), abs=0.01)
-    assert bull_or_better == pytest.approx(exact(15.9), abs=0.01)
+    assert bullseye == pytest.approx(exact(6.35), rel=0.005)
+    assert bull_or_better == pytest.approx(exact(15.9), rel=0.005)
 
 
 def test_strong_fields_use_their_own_spread():
