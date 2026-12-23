@@ -161,6 +161,9 @@ class MatchStateResponse(BaseModel):
     last_visit_total: int | None  # score of the most recent visit
     single_out_mode: bool
     checkout_suggestion: CheckoutSuggestionResponse | None
+    # Personal suggestions for the rest of the visit (darts left → remaining score →
+    # text); None if the current player has no throw profile
+    checkout_plan: dict[int, dict[int, str]] | None = None
 
 
 class FinishMatchRequest(BaseModel):

@@ -3,6 +3,7 @@ import { API_BASE, getMobileMe } from '../../api/client'
 import type { MobileProfileResponse } from '../../api/types'
 import profiles from '../../data/playerProfiles.json'
 import { clearToken } from '../mobileAuth'
+import ThrowProfileSection from '../throwProfile/ThrowProfileSection'
 import TournamentData from '../TournamentData'
 import './ProfilPage.css'
 
@@ -64,10 +65,7 @@ function Profile({ me }: { me: MobileProfileResponse }) {
         </div>
       </section>
       {me.tournament_id !== null && <TournamentStats me={me} />}
-      <section className="profil-coming-soon">
-        <h2 className="mobile-heading">Spielstärke-Profil</h2>
-        <p>Coming soon (Cycle 6)</p>
-      </section>
+      {!me.is_spectator && <ThrowProfileSection />}
     </>
   )
 }

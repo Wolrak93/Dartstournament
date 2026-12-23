@@ -5,7 +5,7 @@ import type { MatchRead, MatchStateResponse, Player, RoundType, SpecialEventItem
 import { SpecialEventPopup } from '../components/SpecialEventPopup'
 import { useAudio } from '../hooks/useAudio'
 import { useWebSocket } from '../hooks/useWebSocket'
-import { getDoubleOutCheckout, getSingleOutCheckout, type CheckoutSuggestion } from '../utils/checkout'
+import { getDoubleOutCheckout, getSingleOutCheckout } from '../utils/checkout'
 import './ScoreEntryScreen.css'
 
 // ---------------------------------------------------------------------------
@@ -383,6 +383,11 @@ export default function ScoreEntryScreen() {
       refreshMatchState()
       refreshHistory()
     }
+
+    // A player changed the throw profile; darts already entered are kept.
+    if (lastEvent.type === 'checkout_update') {
+      refreshMatchState()
+    }
   }, [lastEvent, refreshMatchState, refreshHistory])
 
   // Reset pending darts when the active player changes
@@ -457,20 +462,24 @@ export default function ScoreEntryScreen() {
     activePlayerId != null
 
   // Dynamic checkout suggestion: recalculated as darts are entered mid-visit
-  function activeDynamicCheckout(): CheckoutSuggestion | null {
+  function activeCheckoutText(): string | null {
     if (!matchState || activePlayerId == null || matchFinished) return null
     if (pendingDartCount === 0) {
       // No darts entered yet — use the server suggestion as-is
-      return matchState.checkout_suggestion
+      return matchState.checkout_suggestion?.text ?? null
     }
     const team1Active = team1Ids.includes(activePlayerId)
     const activeRemaining = team1Active ? matchState.remaining_p1 : matchState.remaining_p2
     const effectiveRemaining = activeRemaining - pendingDartTotal
     const dartsLeft = 3 - pendingDartCount
-    if (matchState.single_out_mode) {
-      return getSingleOutCheckout(effectiveRemaining, dartsLeft)
+    if (matchState.checkout_plan != null) {
+      // Never mixed with the standard tables; no entry e.g. after a bust
+      return matchState.checkout_plan[dartsLeft]?.[effectiveRemaining] ?? null
     }
-    return getDoubleOutCheckout(effectiveRemaining, dartsLeft)
+    const standard = matchState.single_out_mode
+      ? getSingleOutCheckout(effectiveRemaining, dartsLeft)
+      : getDoubleOutCheckout(effectiveRemaining, dartsLeft)
+    return standard?.text ?? null
   }
 
   // Per-player average lookup
@@ -674,9 +683,9 @@ export default function ScoreEntryScreen() {
           {!matchFinished && (
             <div
               className="score-checkout"
-              style={{ visibility: isTeam1Active && activeDynamicCheckout() != null ? 'visible' : 'hidden' }}
+              style={{ visibility: isTeam1Active && activeCheckoutText() != null ? 'visible' : 'hidden' }}
             >
-              {isTeam1Active ? activeDynamicCheckout()?.text ?? '\u00A0' : '\u00A0'}
+              {isTeam1Active ? activeCheckoutText() ?? '\u00A0' : '\u00A0'}
             </div>
           )}
         </div>
@@ -722,9 +731,9 @@ export default function ScoreEntryScreen() {
           {!matchFinished && (
             <div
               className="score-checkout"
-              style={{ visibility: !isTeam1Active && activePlayerId != null && activeDynamicCheckout() != null ? 'visible' : 'hidden' }}
+              style={{ visibility: !isTeam1Active && activePlayerId != null && activeCheckoutText() != null ? 'visible' : 'hidden' }}
             >
-              {!isTeam1Active && activePlayerId != null ? activeDynamicCheckout()?.text ?? '\u00A0' : '\u00A0'}
+              {!isTeam1Active && activePlayerId != null ? activeCheckoutText() ?? '\u00A0' : '\u00A0'}
             </div>
           )}
         </div>

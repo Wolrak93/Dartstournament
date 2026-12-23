@@ -144,6 +144,7 @@ class MobileProfileResponse(BaseModel):
     tournament_id: int | None
     player_id: int
     name: str
+    is_spectator: bool
     photo_url: str | None
     # Vorrunde standings; rank is None for players who do not take part
     rank: int | None

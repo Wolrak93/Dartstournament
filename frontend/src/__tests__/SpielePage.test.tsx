@@ -60,6 +60,7 @@ const makeState = (overrides: Partial<MatchStateResponse> = {}): MatchStateRespo
   last_visit_total: 60,
   single_out_mode: false,
   checkout_suggestion: null,
+  checkout_plan: null,
   ...overrides,
 })
 
