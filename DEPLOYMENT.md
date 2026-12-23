@@ -46,6 +46,12 @@ cd backend
 uv sync
 ```
 
+For development, also install the test tools and the linter (pytest, ruff):
+
+```bash
+uv sync --extra dev
+```
+
 ## Frontend Setup
 
 ```bash
