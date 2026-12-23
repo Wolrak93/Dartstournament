@@ -73,7 +73,7 @@ Found by the simulation at the end of the cycle.
 - [x] Full test pass on `development`
 - [x] Complete tournament with different profiles on isolated test servers
 - [x] Tick off Cycle 5 in `ROADMAP.md`, write `lessons_learned/cycle_5.md`
-- [ ] Merge into `master`, tag `v5.0`, push
+- [x] Merge into `master`, tag `v5.0`, push
 
 ---
 
