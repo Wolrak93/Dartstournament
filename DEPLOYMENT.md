@@ -2,8 +2,42 @@
 
 ## Prerequisites
 
-- Python 3.12+ with [uv](https://docs.astral.sh/uv/) installed
-- Node.js 20+ with npm
+- Git
+- [uv](https://docs.astral.sh/uv/) (downloads the required Python 3.13 if it is missing)
+- Node.js 20.19+ or 22.12+ with npm
+
+On a new Windows PC, run these commands in the Command Prompt and reopen it afterwards:
+
+```bat
+winget install Git.Git
+winget install OpenJS.NodeJS.LTS
+winget install astral-sh.uv
+```
+
+## Getting the Code
+
+`master` holds the latest stable release:
+
+```bash
+git clone -b master https://github.com/Wolrak93/Dartstournament.git
+cd Dartstournament
+```
+
+## Copying the Media Files
+
+Photos, sounds and music are not part of the repository. Copy these three folders by
+hand (about 70 MB, e.g. on a USB stick) from a PC that already has them:
+
+```text
+Dartstournament/
+└── user_input/
+    ├── pics/    # player photos
+    ├── sound/   # score announcements
+    └── music/   # walk-on music
+```
+
+The app also runs without them, but without pictures and audio. The backend looks for
+the folders only when it starts, so restart it after copying them.
 
 ## Backend Setup
 
@@ -18,6 +52,20 @@ uv sync
 cd frontend
 npm install
 ```
+
+## Creating the Players
+
+The database (`backend/darts.db`) is not part of the repository either. Create it with
+all known players:
+
+```bash
+cd backend
+uv run python seed.py
+```
+
+Run this only once per database: every further run adds all players again. Skip it if
+you copy an existing `darts.db` from another PC. Copy that file only while the backend
+is stopped.
 
 ## Setting Player PINs
 
@@ -44,6 +92,8 @@ Before the tournament starts, assign a 4-digit PIN to each player so they can lo
    ```
 
 3. The script prints which players were updated and warns about any names not found in the database.
+
+Do not commit real PINs to the repository.
 
 Spectators do not need a prepared PIN: they register themselves on the login page
 ("Als Zuschauer mitmachen") and choose name and PIN there. They never appear in the
@@ -83,8 +133,12 @@ Main screen: `http://localhost:5173`
 2. Open the "Network" address printed by Vite on the phone and append
    `/mobile/login`, e.g. `http://192.168.1.20:5173/mobile/login`.
 
-The Windows firewall must allow inbound connections on port 5173. On
-company-managed PCs this may be blocked by policy; use a private PC instead.
+The Windows firewall must allow inbound connections on port 5173. Set the Wi-Fi network
+to "Private" in the Windows settings and allow access for private networks if Windows
+asks. On company-managed PCs this may be blocked by policy; use a private PC instead.
+
+Phones and PC must be in the same network. Guest networks often separate the devices
+from each other. Test the access with a phone before the tournament.
 
 ## Remote Access (Cloudflare Tunnel)
 
