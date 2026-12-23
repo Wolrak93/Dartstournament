@@ -27,7 +27,7 @@
     "nickname": "Dart2Heart", 
     "funFact": "1st & only tournament official 180", 
     "bestPerformance": "Finalist (2023)" },
-  "Jens":     { 
+  "Jens W":   { 
     "nickname": "La Bomba", 
     "funFact": "fast so alt wie Heidi Klum (mehr alt)", 
     "bestPerformance": "3rd Place (2022, 2025)" },
@@ -38,5 +38,9 @@
   "Lena":     { 
     "nickname": "Bibi Backsberg", 
     "funFact": "nur für uns versetzte sie Gunda in der Sauna :(", 
-    "bestPerformance": "Vorrunde (2023, 2025)" }
+    "bestPerformance": "Vorrunde (2023, 2025)" },
+  "Jens T":   {
+    "nickname": "Pfeilnix",
+    "funFact": "erfolgreichster Einwechselspieler (Jens <=> Jens)",
+    "bestPerformance": "Viertelfinalist (2026)" }
 }

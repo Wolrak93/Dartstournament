@@ -119,7 +119,8 @@ Bonus points only apply in Vorrunde.
 
 - sound/           — MP3 files for score announcements (0–180+)
 - pics/            — Player photos (Philipp, Mike, Henrik, Lars, Joachim,
-                     Jonas, Janni, Jens, Elina, Lena + blank + ¥$)
+                     Jonas, Janni, Jens (= Jens W), Elina, Lena + blank
+                     + ¥$ (= Jens T))
 - music/           — Walk-on music per player
 - GUI/             — Reference mockups (design may deviate)
 - besonderes.txt   — Original special events list
