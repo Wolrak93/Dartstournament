@@ -1,5 +1,10 @@
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.orm import DeclarativeBase
 
 DATABASE_URL = "sqlite+aiosqlite:///./darts.db"
@@ -22,8 +27,29 @@ async def get_db() -> AsyncSession:
         yield session
 
 
+async def _drop_legacy_betting_tables(conn: AsyncConnection) -> None:
+    """Remove the betting tables of Cycle 1, which no code ever wrote to."""
+    result = await conn.execute(
+        text("SELECT name FROM sqlite_master WHERE type = 'table'")
+    )
+    existing = {row[0] for row in result.fetchall()}
+    if "betting_accounts" not in existing:
+        return
+    legacy = [table for table in ("bets", "betting_accounts") if table in existing]
+    for table in legacy:
+        rows = await conn.execute(text(f"SELECT COUNT(*) FROM {table}"))
+        if rows.scalar_one() > 0:
+            raise RuntimeError(
+                f"The old table '{table}' contains data and cannot be replaced. "
+                "Back up the database and empty the table first."
+            )
+    for table in legacy:
+        await conn.execute(text(f"DROP TABLE {table}"))
+
+
 async def init_db() -> None:
     async with engine.begin() as conn:
+        await _drop_legacy_betting_tables(conn)
         await conn.run_sync(Base.metadata.create_all)
         # Migration: add 'name' column to tournaments if it does not exist yet
         result = await conn.execute(text("PRAGMA table_info(tournaments)"))
@@ -51,3 +77,12 @@ async def init_db() -> None:
                         f"ADD COLUMN {column} INTEGER NOT NULL DEFAULT 1"
                     )
                 )
+        # Migration: betting closes before the match leaves the status 'pending'
+        result = await conn.execute(text("PRAGMA table_info(matches)"))
+        if "betting_closed" not in [row[1] for row in result.fetchall()]:
+            await conn.execute(
+                text(
+                    "ALTER TABLE matches "
+                    "ADD COLUMN betting_closed BOOLEAN NOT NULL DEFAULT 0"
+                )
+            )

@@ -2,11 +2,12 @@
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import selectinload
 
 from app.database import Base
-from app.models.bet import Bet, BettingAccount
+from app.models.bet import Bet
 from app.models.match import Match, MatchStatus, RoundType, Visit
 from app.models.player import Player
 from app.models.special_event import EventType, SpecialEvent
@@ -390,29 +391,10 @@ class TestSpecialEventModel:
 
 
 class TestBettingModels:
-    async def test_create_player_betting_account(self, db_session: AsyncSession):
-        player = await _create_player(db_session, "BetPlayer")
-        account = BettingAccount(
-            player_id=player.id, name="BetPlayer", balance=1000.0
-        )
-        db_session.add(account)
-        await db_session.flush()
-
-        assert account.id is not None
-        assert account.balance == 1000.0
-
-    async def test_create_spectator_account(self, db_session: AsyncSession):
-        """Spectators have no player_id."""
-        account = BettingAccount(player_id=None, name="Uncle Bob", balance=1000.0)
-        db_session.add(account)
-        await db_session.flush()
-
-        assert account.player_id is None
-        assert account.name == "Uncle Bob"
-
-    async def test_create_bet(self, db_session: AsyncSession):
+    async def test_only_one_bet_per_person_and_match(self, db_session: AsyncSession):
         p1 = await _create_player(db_session, "BetP1")
         p2 = await _create_player(db_session, "BetP2")
+        bettor = await _create_player(db_session, "Bettor")
         tournament = await _create_tournament(db_session)
         match = Match(
             tournament_id=tournament.id,
@@ -425,51 +407,12 @@ class TestBettingModels:
         )
         db_session.add(match)
         await db_session.flush()
+        assert match.betting_closed is False
 
-        account = BettingAccount(name="Bettor", balance=500.0)
-        db_session.add(account)
+        bet = {"match_id": match.id, "player_id": bettor.id}
+        db_session.add(Bet(**bet, side=1, amount=100))
         await db_session.flush()
 
-        bet = Bet(
-            match_id=match.id,
-            account_id=account.id,
-            amount=100.0,
-            picked_player_id=p1.id,
-        )
-        db_session.add(bet)
-        await db_session.flush()
-
-        assert bet.id is not None
-        assert bet.payout is None  # not settled yet
-
-    async def test_bet_payout_nullable(self, db_session: AsyncSession):
-        p1 = await _create_player(db_session, "PayP1")
-        p2 = await _create_player(db_session, "PayP2")
-        tournament = await _create_tournament(db_session)
-        match = Match(
-            tournament_id=tournament.id,
-            round_type=RoundType.ko,
-            round_number=1,
-            player1_id=p1.id,
-            player2_id=p2.id,
-            starting_score_p1=501,
-            starting_score_p2=501,
-        )
-        db_session.add(match)
-        await db_session.flush()
-
-        account = BettingAccount(name="PayBettor", balance=500.0)
-        db_session.add(account)
-        await db_session.flush()
-
-        bet = Bet(
-            match_id=match.id,
-            account_id=account.id,
-            amount=50.0,
-            picked_player_id=p1.id,
-            payout=150.0,
-        )
-        db_session.add(bet)
-        await db_session.flush()
-
-        assert bet.payout == 150.0
+        db_session.add(Bet(**bet, side=2, amount=50))
+        with pytest.raises(IntegrityError):
+            await db_session.flush()

@@ -1,11 +1,3 @@
-from app.schemas.bet import (
-    BetCreate,
-    BetRead,
-    BettingAccountCreate,
-    BettingAccountRead,
-    BettingAccountUpdate,
-    BetUpdate,
-)
 from app.schemas.match import (
     MatchCreate,
     MatchRead,
@@ -24,12 +16,6 @@ from app.schemas.tournament import (
 )
 
 __all__ = [
-    "BetCreate",
-    "BetRead",
-    "BetUpdate",
-    "BettingAccountCreate",
-    "BettingAccountRead",
-    "BettingAccountUpdate",
     "MatchCreate",
     "MatchRead",
     "MatchUpdate",

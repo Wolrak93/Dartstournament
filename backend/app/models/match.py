@@ -68,6 +68,10 @@ class Match(Base):
     status: Mapped[MatchStatus] = mapped_column(
         Enum(MatchStatus), nullable=False, default=MatchStatus.pending
     )
+    # Set at the walk-on, while the status is still pending.
+    betting_closed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0"
+    )
 
     # Relationships
     tournament: Mapped["Tournament"] = relationship(  # noqa: F821
