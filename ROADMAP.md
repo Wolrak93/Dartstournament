@@ -79,7 +79,7 @@ Phone-accessible view for players and spectators.
 
 - [x] ¥$ accounts (players + spectators, 1000 ¥$ starting budget)
 - [x] Spectator self-registration (name + PIN on the login page)
-- [ ] Bet placement UI (mobile only; the main screen shows pots, odds and leaderboard)
+- [x] Bet placement UI (mobile only; the main screen shows pots, odds and leaderboard)
   - One bet per match; changeable until betting closes
     (KO/Lightning: start of the walk-on music; Vorrunde: bull throw)
   - Cannot bet on own matches

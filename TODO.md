@@ -53,12 +53,12 @@ Implementation plan: `docs/superpowers/plans/2026-12-23-cycle4-betting-system.md
 
 **Branch:** `feature/mobile-betting`
 
-- [ ] `/mobile/wetten` with balance and three tabs; home tile active
-- [ ] Wetten: bet entry in the match card; running matches with odds and all bets
-- [ ] Meine: open and settled bets, winnings from own matches
-- [ ] Rangliste: ¥$ leaderboard, guests marked
-- [ ] Live updates keep a half-entered bet; hint if betting closes meanwhile
-- [ ] Tests: place, change, withdraw, limits, own match, live updates, tabs
+- [x] `/mobile/wetten` with balance and three tabs; home tile active
+- [x] Wetten: bet entry in the match card; running matches with odds and all bets
+- [x] Meine: open and settled bets, winnings from own matches
+- [x] Rangliste: ¥$ leaderboard, guests marked
+- [x] Live updates keep a half-entered bet; hint if betting closes meanwhile
+- [x] Tests: place, change, withdraw, limits, own match, live updates, tabs
 
 ---
 
