@@ -94,7 +94,7 @@ function makeMatchState(overrides: Partial<MatchStateResponse> = {}): MatchState
 }
 
 function makePlayer(id: number, name: string): Player {
-  return { id, name, photo_path: null, music_path: null, championship_count: 0 }
+  return { id, name, photo_path: null, music_path: null, championship_count: 0, is_spectator: false }
 }
 
 function makeVisitResponse(overrides: Partial<VisitResponse> = {}): VisitResponse {

@@ -45,6 +45,10 @@ Before the tournament starts, assign a 4-digit PIN to each player so they can lo
 
 3. The script prints which players were updated and warns about any names not found in the database.
 
+Spectators do not need a prepared PIN: they register themselves on the login page
+("Als Zuschauer mitmachen") and choose name and PIN there. They never appear in the
+player selection of a new tournament.
+
 ## Running the App
 
 **Backend:**

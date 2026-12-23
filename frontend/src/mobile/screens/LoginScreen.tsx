@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { getPlayers, mobileLogin } from '../../api/client'
 import type { Player } from '../../api/types'
 import { setToken } from '../mobileAuth'
+import RegisterForm from './RegisterForm'
 
 export default function LoginScreen() {
   const navigate = useNavigate()
@@ -11,6 +12,7 @@ export default function LoginScreen() {
   const [pin, setPin] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [registering, setRegistering] = useState(false)
 
   useEffect(() => {
     getPlayers().then((ps) => {
@@ -38,6 +40,8 @@ export default function LoginScreen() {
       setLoading(false)
     }
   }
+
+  if (registering) return <RegisterForm onCancel={() => setRegistering(false)} />
 
   return (
     <div style={{ maxWidth: 320, margin: '60px auto', textAlign: 'center' }}>
@@ -80,6 +84,15 @@ export default function LoginScreen() {
         aria-label="Anmelden"
       >
         {loading ? 'Lädt…' : 'Anmelden'}
+      </button>
+
+      <p style={{ margin: '24px 0 10px' }}>Zum ersten Mal hier?</p>
+      <button
+        type="button"
+        onClick={() => setRegistering(true)}
+        style={{ width: '100%', padding: 12, background: 'none', color: '#4fc3f7', border: '1px solid #4fc3f7', borderRadius: 8, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}
+      >
+        Als Zuschauer mitmachen
       </button>
     </div>
   )

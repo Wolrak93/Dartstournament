@@ -71,7 +71,7 @@ function makePlayer(
   name: string,
   musicPath: string | null = `${name}.mp3`,
 ): Player {
-  return { id, name, photo_path: null, music_path: musicPath, championship_count: 0 }
+  return { id, name, photo_path: null, music_path: musicPath, championship_count: 0, is_spectator: false }
 }
 
 function makeStanding(
