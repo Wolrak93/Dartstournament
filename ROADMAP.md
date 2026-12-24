@@ -123,7 +123,7 @@ Tasks:
 - [x] Rumble: main screen, created together with the final
 - [x] Rumble: phone (referee, live status, profile)
 - [x] Rumble: bets (everybody may bet on every participant)
-- [ ] Full test suite (pytest for backend, Vitest for frontend)
+- [ ] Full test suite (pytest for backend, Vitest for frontend): close the gaps found by a coverage run — checkout tables, wrong requests to the API, broadcasts with a lost phone, home and Lightning screen, bull throw in doubles, API client, reconnect
 - [x] End-to-end tournament simulation for each player count (9–13) and both modes: through the API from the draw to the last payout, checked against independently calculated results; fix what it finds
 - [x] Swiss with 10 players: exactly 6 matches per player (7 full rounds and an 8th with one match for the four who miss one), never the same partner twice
 - [x] Ask before the KO phase is started while Swiss rounds are missing
