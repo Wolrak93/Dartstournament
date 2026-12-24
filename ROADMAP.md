@@ -132,8 +132,8 @@ Tasks:
 - [x] WebSocket reconnect handling (phone goes to sleep, refreshes page)
 - [x] Kack-Rest only when the score changes to 2 or 3: again for 3→2, not for staying on 2 or 3, not for 3→1
 - [x] Performance check (latency, touch responsiveness)
-- [ ] Admin PIN for the start page, "Neues Turnier" and the player management: set on the first visit, checked by the backend as well, unlocked for 24 hours
-- [ ] Dark start page and player management: create and edit players by hand (name, nickname, titles, fun fact, best performance, photo, music, PIN)
+- [x] Admin PIN for the start page, "Neues Turnier" and the player management: set on the first visit, checked by the backend as well, unlocked for 24 hours
+- [x] Dark start page and player management: create and edit players by hand (name, nickname, titles, fun fact, best performance, photo, music, PIN)
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
