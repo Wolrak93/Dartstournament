@@ -266,6 +266,7 @@ export default function RumbleScreen() {
         <RumblePlayerList state={state} photos={photos} pendingTotal={pending.total} />
 
         <div className="rumble-stage">
+          <h1 className="rumble-title">Rumble</h1>
           <div className="rumble-hurdle" aria-label={`Hürde ${state.hurdle}`} role="group">
             <span>Hürde</span>
             <strong>{state.hurdle}</strong>

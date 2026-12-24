@@ -14,10 +14,13 @@ function remainingText(remaining: number, pendingTotal: number): string {
   return left < 0 ? 'Überworfen' : `Rest ${left}`
 }
 
-function PlayerName({ player, photo }: { player: RumblePlayer; photo?: string }) {
+function PlayerName({ player, photos }: { player: RumblePlayer; photos?: Map<number, string> }) {
+  const photo = photos?.get(player.player_id)
   return (
     <>
       {photo !== undefined && <img className="rumble-photo" src={photo} alt="" />}
+      {/* Keeps the names aligned if only some players have a photo. */}
+      {photo === undefined && photos !== undefined && <span className="rumble-photo" />}
       <span className="rumble-name">{player.name}</span>
     </>
   )
@@ -46,7 +49,7 @@ export default function RumblePlayerList({
               className={`rumble-player${isCurrent ? ' rumble-player--current' : ''}`}
               aria-current={isCurrent ? 'true' : undefined}
             >
-              <PlayerName player={player} photo={photos?.get(player.player_id)} />
+              <PlayerName player={player} photos={photos} />
               {state.status !== 'finished' && (
                 <>
                   <span className={`rumble-mode${isFinishing ? ' rumble-mode--finish' : ''}`}>
@@ -74,7 +77,7 @@ export default function RumblePlayerList({
           <ol aria-label="Raus">
             {out.map((player) => (
               <li key={player.player_id}>
-                <PlayerName player={player} photo={photos?.get(player.player_id)} />
+                <PlayerName player={player} photos={photos} />
               </li>
             ))}
           </ol>
