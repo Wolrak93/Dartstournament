@@ -212,6 +212,28 @@ def test_equal_points_are_ranked_like_the_ko_qualification(client):
 
 
 # ---------------------------------------------------------------------------
+# Swiss rounds that are still missing
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("mode, before, started", [("swiss", 4, 3), ("fixed", 0, 0)])
+def test_swiss_rounds_left(client, mode: str, before: int, started: int):
+    ids = _create_players(client, PLAYER_NAMES)
+    body = {"player_ids": ids, "mode": mode}
+    tid = client.post("/tournaments", json=body).json()["id"]
+
+    def rounds_left() -> int:
+        return client.get(f"/tournaments/{tid}").json()["swiss_rounds_left"]
+
+    assert rounds_left() == before
+    client.post(f"/tournaments/{tid}/start")
+    assert rounds_left() == started
+    # After an early start of the KO phase, no more rounds follow.
+    client.post(f"/tournaments/{tid}/ko/start")
+    assert rounds_left() == 0
+
+
+# ---------------------------------------------------------------------------
 # GET /tournaments/{id}/matches
 # ---------------------------------------------------------------------------
 

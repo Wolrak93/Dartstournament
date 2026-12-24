@@ -28,6 +28,7 @@ export interface TournamentDetail {
   player_count: number
   mode: TournamentMode
   status: TournamentStatus
+  swiss_rounds_left: number // rounds not created yet; 0 with a fixed draw
 }
 
 export interface TournamentCreateRequest {
