@@ -6,7 +6,7 @@ Run from the backend/ directory:
 
 import asyncio
 
-from app.database import AsyncSessionLocal, init_db
+from app.database import AsyncSessionLocal, init_db, load_player_profiles
 from app.models.player import Player
 
 PLAYERS = [
@@ -26,10 +26,11 @@ PLAYERS = [
 
 async def seed() -> None:
     await init_db()
+    profiles = load_player_profiles()
     async with AsyncSessionLocal() as session:
         async with session.begin():
             for data in PLAYERS:
-                session.add(Player(**data))
+                session.add(Player(**data, **profiles[data["name"]]))
     print(f"Seeded {len(PLAYERS)} players.")
 
 

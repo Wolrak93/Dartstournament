@@ -27,13 +27,6 @@ vi.mock('../contexts/TournamentContext', () => ({
   }),
 }))
 
-vi.mock('../data/playerProfiles.json', () => ({
-  default: {
-    Lars: { nickname: 'Der Hammer', funFact: 'Niemals verloren', bestPerformance: 'Sieger 2022' },
-    Mike: { nickname: 'Speedy', funFact: 'Schnellster Spieler', bestPerformance: 'Finalist 2023' },
-  },
-}))
-
 import { closeBetting, getBetting, getMatch, getPlayers, getStandings } from '../api/client'
 import type { MatchRead, Player, StandingEntry } from '../api/types'
 import { makeBettingMatch, makeClosedMatch, makeOverview } from './bettingFixtures'
@@ -70,12 +63,35 @@ function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
   }
 }
 
+const NO_TEXTS = { nickname: null, fun_fact: null, best_performance: null }
+const TEXTS: Record<string, Pick<Player, keyof typeof NO_TEXTS>> = {
+  Lars: {
+    nickname: 'Der Hammer',
+    fun_fact: 'Niemals verloren',
+    best_performance: 'Sieger 2022',
+  },
+  Mike: {
+    nickname: 'Speedy',
+    fun_fact: 'Schnellster Spieler',
+    best_performance: 'Finalist 2023',
+  },
+}
+
 function makePlayer(
   id: number,
   name: string,
   musicPath: string | null = `${name}.mp3`,
 ): Player {
-  return { id, name, photo_path: null, music_path: musicPath, championship_count: 0, is_spectator: false }
+  return {
+    id,
+    name,
+    photo_path: null,
+    music_path: musicPath,
+    championship_count: 0,
+    has_pin: true,
+    is_spectator: false,
+    ...(TEXTS[name] ?? NO_TEXTS),
+  }
 }
 
 function makeStanding(
@@ -227,7 +243,7 @@ describe('WalkOnScreen', () => {
   it('renders without crash when player name has no profile entry', async () => {
     vi.mocked(getMatch).mockResolvedValue(makeMatch())
     vi.mocked(getPlayers).mockResolvedValue([
-      makePlayer(10, 'Kahn'),  // not in profiles mock
+      makePlayer(10, 'Kahn'),  // has no texts
       makePlayer(20, 'Mike'),
     ])
     vi.mocked(getStandings).mockResolvedValue([])

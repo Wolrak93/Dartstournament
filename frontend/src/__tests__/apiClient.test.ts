@@ -44,6 +44,13 @@ describe('API client', () => {
     [() => client.closeBetting(3), 'POST', '/matches/3/close-betting'],
   ]
 
+  const input = {
+    name: 'Lars',
+    nickname: '',
+    championship_count: 1,
+    fun_fact: '',
+    best_performance: '',
+  }
   const newTournament = { player_ids: [1, 2], mode: 'swiss' as const }
   const admin: [() => Promise<unknown>, string, string, unknown?][] = [
     [() => client.getAdminStatus(), 'GET', '/admin/status'],
@@ -53,6 +60,8 @@ describe('API client', () => {
       '/admin/pin',
       { current_pin: '1234', new_pin: '5678' },
     ],
+    [() => client.createPlayer(input), 'POST', '/players', input],
+    [() => client.updatePlayer(4, input), 'PATCH', '/players/4', input],
     [() => client.createTournament(newTournament), 'POST', '/tournaments', newTournament],
     [() => client.startTournament(2), 'POST', '/tournaments/2/start'],
     [() => client.cloneTournament(2), 'POST', '/tournaments/2/clone'],
@@ -110,6 +119,19 @@ describe('API client', () => {
     await request()
     const contentType = body === undefined ? null : 'application/json'
     expect(sent()).toEqual({ method, path, body, token: 'Bearer admin-secret', contentType })
+  })
+
+  it.each([
+    ['photo', client.uploadPlayerPhoto],
+    ['music', client.uploadPlayerMusic],
+  ])('sends the %s of a player as it is', async (kind, upload) => {
+    const file = new File(['content'], 'file.bin')
+    await upload(4, file)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe(`${client.API_BASE}/players/4/${kind}`)
+    expect(init?.method).toBe('PUT')
+    expect(init?.body).toBe(file)
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer admin-secret')
   })
 
   it('locks the start page only if the admin token is refused', async () => {

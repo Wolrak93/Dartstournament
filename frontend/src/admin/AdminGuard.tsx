@@ -30,7 +30,13 @@ export default function AdminGuard() {
 
   useEffect(() => onAdminLock(() => setState('locked')), [])
 
-  if (state === 'open') return <Outlet />
+  if (state === 'open') {
+    return (
+      <div className="admin-page">
+        <Outlet />
+      </div>
+    )
+  }
   if (error !== null) {
     return (
       <main className="admin-page admin-pin">

@@ -13,9 +13,6 @@ vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: vi.fn() }))
 vi.mock('../mobile/throwProfile/ThrowProfileSection', () => ({
   default: () => <h2>Spielstärke-Profil</h2>,
 }))
-vi.mock('../data/playerProfiles.json', () => ({
-  default: { Lars: { nickname: 'Nordhornet', funFact: 'schreibt Protokoll', bestPerformance: '?' } },
-}))
 
 const makeProfile = (overrides: Partial<MobileProfileResponse> = {}): MobileProfileResponse => ({
   tournament_id: 1,
@@ -23,6 +20,8 @@ const makeProfile = (overrides: Partial<MobileProfileResponse> = {}): MobileProf
   name: 'Lars',
   is_spectator: false,
   photo_url: '/static/Lars.png',
+  nickname: 'Nordhornet',
+  fun_fact: 'schreibt Protokoll',
   rank: 3,
   ko_standing: null,
   is_rumble_winner: false,
@@ -97,13 +96,21 @@ describe('ProfilPage', () => {
     expect(screen.queryByRole('heading', { name: 'Spielstärke-Profil' })).not.toBeInTheDocument()
   })
 
-  it('shows the player without a photo, profile entry or tournament', async () => {
+  it('shows the player without a photo, texts or tournament', async () => {
     vi.mocked(getMobileMe).mockResolvedValue(
-      makeProfile({ name: 'Gast', photo_url: null, tournament_id: null, rank: null }),
+      makeProfile({
+        name: 'Gast',
+        photo_url: null,
+        nickname: null,
+        fun_fact: null,
+        tournament_id: null,
+        rank: null,
+      }),
     )
     renderProfile()
     expect(await screen.findByRole('heading', { name: 'Gast' })).toBeInTheDocument()
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByText(/„|null/)).not.toBeInTheDocument()
     expect(screen.getByText('Zurzeit gibt es kein aktives Turnier.')).toBeInTheDocument()
     expect(screen.queryByText('Average')).not.toBeInTheDocument()
   })

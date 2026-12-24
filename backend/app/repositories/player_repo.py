@@ -8,19 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.player import Player
 
 
-async def create_player(
-    db: AsyncSession,
-    name: str,
-    photo_path: str | None = None,
-    music_path: str | None = None,
-    championship_count: int = 0,
-) -> Player:
-    player = Player(
-        name=name,
-        photo_path=photo_path,
-        music_path=music_path,
-        championship_count=championship_count,
-    )
+async def create_player(db: AsyncSession, name: str, **fields: object) -> Player:
+    player = Player(name=name, **fields)
     db.add(player)
     await db.flush()
     return player
@@ -34,6 +23,17 @@ async def get_player_by_id(db: AsyncSession, player_id: int) -> Player | None:
 async def list_all_players(db: AsyncSession) -> list[Player]:
     result = await db.execute(select(Player).order_by(Player.name))
     return list(result.scalars().all())
+
+
+async def is_name_taken(
+    db: AsyncSession, name: str, except_id: int | None = None
+) -> bool:
+    """Compared in Python: SQLite ignores the case of ASCII letters only."""
+    return any(
+        player.name.strip().casefold() == name.strip().casefold()
+        for player in await list_all_players(db)
+        if player.id != except_id
+    )
 
 
 async def update_championship_count(

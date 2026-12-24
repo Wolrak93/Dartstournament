@@ -36,8 +36,9 @@ Dartstournament/
     └── music/   # walk-on music
 ```
 
-The app also runs without them, but without pictures and audio. The backend looks for
-the folders only when it starts, so restart it after copying them.
+The app also runs without them, but without pictures and audio. Photos and music that
+are uploaded in the player management are stored in the same folders under new names;
+the old files stay.
 
 ## Backend Setup
 
@@ -76,6 +77,8 @@ is stopped.
 ## Setting Player PINs
 
 Before the tournament starts, assign a 4-digit PIN to each player so they can log in on the mobile interface.
+For single players, use "Spieler verwalten" on the start page. New players, titles, photos,
+music and texts are maintained there as well. To set all PINs at once, use the script:
 
 1. Open `backend/scripts/set_pins.py` and edit the `PINS` dictionary:
 

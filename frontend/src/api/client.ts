@@ -2,6 +2,7 @@ import type {
   AdminStatus,
   AdminToken,
   Player,
+  PlayerInput,
   Tournament,
   TournamentDetail,
   TournamentCreateRequest,
@@ -123,18 +124,19 @@ async function apiSendAuth(
 
 // Requests of the start page. Without a valid admin token the PIN page comes back.
 async function apiAdmin<T>(
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
 ): Promise<T> {
+  const isFile = body instanceof Blob
   const token = getAdminToken()
   const response = await fetch(`${API_BASE}${path}`, {
     method,
     headers: {
       ...(token !== null && { Authorization: `Bearer ${token}` }),
-      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      ...(body !== undefined && !isFile && { 'Content-Type': 'application/json' }),
     },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body === undefined || isFile ? body : JSON.stringify(body),
   })
   if (!response.ok) {
     const err = (await response.json().catch(() => ({ detail: response.statusText }))) as {
@@ -168,6 +170,18 @@ export const changeAdminPin = (currentPin: string, newPin: string): Promise<Admi
 // ---------------------------------------------------------------------------
 
 export const getPlayers = (): Promise<Player[]> => apiGet<Player[]>('/players')
+
+export const createPlayer = (input: PlayerInput): Promise<Player> =>
+  apiAdmin<Player>('POST', '/players', input)
+
+export const updatePlayer = (playerId: number, input: PlayerInput): Promise<Player> =>
+  apiAdmin<Player>('PATCH', `/players/${playerId}`, input)
+
+export const uploadPlayerPhoto = (playerId: number, file: File): Promise<Player> =>
+  apiAdmin<Player>('PUT', `/players/${playerId}/photo`, file)
+
+export const uploadPlayerMusic = (playerId: number, file: File): Promise<Player> =>
+  apiAdmin<Player>('PUT', `/players/${playerId}/music`, file)
 
 export const getMatch = (matchId: number): Promise<MatchRead> =>
   apiGet<MatchRead>(`/matches/${matchId}`)

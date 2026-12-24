@@ -20,7 +20,21 @@ export interface Player {
   photo_path: string | null
   music_path: string | null
   championship_count: number
+  nickname: string | null
+  fun_fact: string | null
+  best_performance: string | null
+  has_pin: boolean
   is_spectator: boolean
+}
+
+export interface PlayerInput {
+  name: string
+  nickname: string
+  championship_count: number
+  fun_fact: string
+  best_performance: string
+  /** Missing: the stored PIN stays. */
+  pin?: string
 }
 
 export interface Tournament {
@@ -444,6 +458,8 @@ export interface MobileProfileResponse {
   name: string
   is_spectator: boolean
   photo_url: string | null
+  nickname: string | null
+  fun_fact: string | null
   // Vorrunde standings; rank is null for players who do not take part
   rank: number | null
   total_points: number
