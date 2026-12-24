@@ -5,10 +5,12 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from test_api_rumble import _with_db
 
 import app.models  # noqa: F401
 from app.database import Base, get_db
 from app.main import app
+from app.repositories.tournament_player_repo import update_tournament_player_standing
 
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -182,6 +184,31 @@ def test_get_standings(client):
     assert len(standings) == 9
     ranks = [s["rank"] for s in standings]
     assert ranks == list(range(1, 10))
+
+
+def test_equal_points_are_ranked_like_the_ko_qualification(client):
+    """The table must show exactly those players who get into the KO phase."""
+    ids = _create_players(client, PLAYER_NAMES)
+    body = {"player_ids": ids, "mode": "fixed"}
+    tid = client.post("/tournaments", json=body).json()["id"]
+    client.post(f"/tournaments/{tid}/start")
+    # Two players share the sixth place; the one with more bonus points is ahead.
+    points = [4, 4, 4, 4, 4, 2, 2, 0, 0]
+    bonus = [0, 0, 0, 0, 0, 10, 50, 30, 20]
+
+    async def set_results(db):
+        for player_id, reg_points, bonus_points in zip(ids, points, bonus, strict=True):
+            await update_tournament_player_standing(
+                db, tid, player_id, reg_points=reg_points, bonus_points=bonus_points
+            )
+
+    _with_db(set_results)
+
+    standings = client.get(f"/tournaments/{tid}/standings").json()
+    bracket = client.post(f"/tournaments/{tid}/ko/start").json()
+    qualified = [p["player_id"] for p in bracket["qualified_players"]]
+    assert [s["player_id"] for s in standings[:8]] == qualified
+    assert ids[5] not in qualified
 
 
 # ---------------------------------------------------------------------------

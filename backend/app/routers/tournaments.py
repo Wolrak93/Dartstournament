@@ -621,10 +621,8 @@ async def get_standings(
             )
         )
 
-    standings.sort(
-        key=lambda s: s.reg_points + s.avg_bonus,
-        reverse=True,
-    )
+    # Same order as in the KO qualification (services/ko.py)
+    standings.sort(key=lambda s: s.sort_key, reverse=True)
     # Ranks 7+ are determined by bonus points (qualification via bonus)
     top6 = standings[:6]
     rest = sorted(standings[6:], key=lambda s: s.bonus_points, reverse=True)
