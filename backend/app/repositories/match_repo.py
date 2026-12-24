@@ -73,6 +73,17 @@ async def list_running_match_ids(db: AsyncSession, player_id: int) -> list[int]:
     return list(result.scalars().all())
 
 
+async def list_matches_by_referee(
+    db: AsyncSession, tournament_id: int, player_id: int
+) -> list[Match]:
+    result = await db.execute(
+        select(Match)
+        .where(Match.tournament_id == tournament_id, Match.referee_id == player_id)
+        .order_by(Match.id)
+    )
+    return list(result.scalars().all())
+
+
 async def update_match_status(
     db: AsyncSession, match_id: int, status: MatchStatus
 ) -> Match:

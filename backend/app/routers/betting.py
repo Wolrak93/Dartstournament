@@ -48,7 +48,7 @@ from app.services.betting import (
     team_ids,
     winning_side,
 )
-from app.websocket import broadcast_betting_update
+from app.websocket import broadcast_betting_update, manager
 
 router = APIRouter(tags=["betting"])
 
@@ -279,4 +279,12 @@ async def close_betting(match_id: int, db: AsyncSession = Depends(get_db)) -> di
         match.betting_closed = True
         await db.commit()
     await broadcast_betting_update(match.tournament_id)
+    # The referee's phone waits for this before the bull throw.
+    await manager.broadcast_match(
+        match_id,
+        {
+            "type": "match_state",
+            "data": {"match_id": match_id, "status": match.status},
+        },
+    )
     return {"match_id": match_id, "betting_closed": True}

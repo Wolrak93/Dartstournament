@@ -12,14 +12,20 @@ Event protocol (all messages are JSON objects with a "type" field):
                                      player1_id, player2_id, player3_id,
                                      player4_id, starting_player_id,
                                      starting_score_p1, starting_score_p2}}
-  {"type": "score_update", "data": {match_id, player_id, visit_number,
+  {"type": "score_update", "data": {match_id, source, player_id, visit_number,
                                      total, is_bust, remaining_after,
                                      leg_finished, legs_p1, legs_p2,
                                      match_finished, winner_id,
                                      special_events}}
+                                      — source: "phone" or "laptop"
   {"type": "special_event","data": {match_id, player_id, event_type,
                                      bonus_value, count}}
   {"type": "match_finished","data": {match_id, winner_id}}
+  {"type": "referee_update","data": {match_id, referee_id, referee_name,
+                                     released_by}}
+                                      — released_by: "phone", "laptop" or null
+  {"type": "darts_pending","data": {match_id, darts}}
+                                      — entered on the phone, not confirmed yet
 
   Server → Client (tournament channel)
   -------------------------------------
@@ -28,6 +34,9 @@ Event protocol (all messages are JSON objects with a "type" field):
                                       — new KO round or changed leg score
   {"type": "matches_update",   "data": {"tournament_id": <id>}}
                                       — a match was started or reopened
+  {"type": "referee_update",   "data": {"tournament_id": <id>, "match_id": <id>}}
+  {"type": "match_opened",     "data": {"tournament_id": <id>, "match_id": <id>}}
+                                      — bull throw recorded on a phone
   {"type": "pong"}
 """
 
@@ -118,8 +127,8 @@ async def ws_tournament(
     notification so the client knows to fetch fresh standings via REST.
 
     Subsequent push events (``standings_update``, ``bracket_update``,
-    ``matches_update``, ``betting_update``) are triggered by the REST layer after
-    state-changing operations.
+    ``matches_update``, ``betting_update``, ``referee_update``, ``match_opened``) are
+    triggered by the REST layer after state-changing operations.
     """
     tournament = await get_tournament_by_id(db, tournament_id)
     if tournament is None:

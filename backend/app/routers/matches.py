@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.exceptions import bad_request, conflict, not_found
 from app.models.match import Match, MatchStatus, RoundType
+from app.models.player import Player
 from app.models.tournament import TournamentStatus
 from app.repositories.bet_repo import betting_lock
 from app.repositories.match_repo import (
@@ -30,6 +31,7 @@ from app.repositories.visit_repo import (
     list_visits_by_match,
     list_visits_by_match_recent_first,
 )
+from app.routers.mobile import get_optional_player
 from app.schemas.match import (
     BullThrowRequest,
     BullThrowResponse,
@@ -61,6 +63,7 @@ from app.services.match import (
     record_singles_bull_throw,
     should_switch_to_single_out,
 )
+from app.services.referee import ensure_current, ensure_may_enter, hold_match_lock
 from app.websocket import broadcast_betting_update, manager
 
 logger = logging.getLogger(__name__)
@@ -229,19 +232,32 @@ async def get_match(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/{match_id}/bull-throw", response_model=BullThrowResponse)
+@router.post(
+    "/{match_id}/bull-throw",
+    response_model=BullThrowResponse,
+    dependencies=[Depends(hold_match_lock)],
+)
 async def record_bull_throw(
     match_id: int,
     body: BullThrowRequest,
+    player: Player | None = Depends(get_optional_player),
     db: AsyncSession = Depends(get_db),
 ) -> BullThrowResponse:
     match = await _get_match_or_404(db, match_id)
+    ensure_may_enter(match, player)
 
     if match.status != MatchStatus.pending:
         raise conflict(
             f"Bull throw can only be recorded when match is 'pending', "
             f"currently '{match.status}'.",
             "invalid_match_status",
+        )
+
+    # The bull throw closes betting, and the laptop would skip the walk-on.
+    has_walk_on = match.round_type != RoundType.vorrunde
+    if player is not None and has_walk_on and not match.betting_closed:
+        raise conflict(
+            "Startet zuerst die Einlaufmusik am Laptop.", "walk_on_pending"
         )
 
     is_doubles = match.player3_id is not None
@@ -297,6 +313,15 @@ async def record_bull_throw(
             },
         },
     )
+    if player is not None:
+        # The laptop may still show an overview page.
+        await manager.broadcast_tournament(
+            match.tournament_id,
+            {
+                "type": "match_opened",
+                "data": {"tournament_id": match.tournament_id, "match_id": match_id},
+            },
+        )
 
     return BullThrowResponse(
         starting_player_id=starting_player_id,
@@ -325,12 +350,18 @@ async def _broadcast_matches_update(tournament_id: int) -> None:
 # ---------------------------------------------------------------------------
 
 
-@router.post("/{match_id}/start", response_model=dict)
+@router.post(
+    "/{match_id}/start",
+    response_model=dict,
+    dependencies=[Depends(hold_match_lock)],
+)
 async def start_match(
     match_id: int,
+    player: Player | None = Depends(get_optional_player),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     match = await _get_match_or_404(db, match_id)
+    ensure_may_enter(match, player)
 
     if match.status != MatchStatus.bull_throw:
         raise conflict(
@@ -358,13 +389,22 @@ async def start_match(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/{match_id}/visits", response_model=VisitResponse, status_code=201)
+@router.post(
+    "/{match_id}/visits",
+    response_model=VisitResponse,
+    status_code=201,
+    dependencies=[Depends(hold_match_lock)],
+)
 async def record_visit(
     match_id: int,
     body: VisitRequest,
+    player: Player | None = Depends(get_optional_player),
     db: AsyncSession = Depends(get_db),
 ) -> VisitResponse:
     match = await _get_match_or_404(db, match_id)
+    ensure_may_enter(match, player)
+    all_visits = await list_visits_by_match(db, match_id)
+    ensure_current(body.known_visits, len(all_visits))
 
     if match.status != MatchStatus.in_progress:
         raise conflict(
@@ -393,7 +433,7 @@ async def record_visit(
         )
 
     # Everything below refers to the current leg only.
-    legs = compute_leg_status(match, await list_visits_by_match(db, match_id))
+    legs = compute_leg_status(match, all_visits)
     visit_number = sum(v.player_id == body.player_id for v in legs.visits) + 1
 
     # Determine which team the player is on and compute remaining
@@ -495,6 +535,7 @@ async def record_visit(
             "type": "score_update",
             "data": {
                 "match_id": match_id,
+                "source": "laptop" if player is None else "phone",
                 "player_id": body.player_id,
                 "visit_number": visit_number,
                 "total": visit_result.total,
@@ -510,6 +551,7 @@ async def record_visit(
                         "event_type": e.event_type,
                         "bonus_value": e.bonus_value,
                         "count": e.count,
+                        "tournament_count": e.tournament_count,
                     }
                     for e in event_items
                 ],
@@ -702,6 +744,10 @@ async def get_match_state(
                     text=suggestion.text,
                 )
 
+    referee = (
+        await db.get(Player, match.referee_id) if match.referee_id is not None else None
+    )
+
     return MatchStateResponse(
         match_id=match_id,
         status=match.status,
@@ -726,6 +772,10 @@ async def get_match_state(
         single_out_mode=single_out_mode,
         checkout_suggestion=checkout,
         checkout_plan=checkout_plan,
+        total_visits=len(all_visits),
+        betting_closed=match.betting_closed,
+        referee_id=match.referee_id,
+        referee_name=referee.name if referee else None,
     )
 
 
@@ -761,12 +811,20 @@ async def get_match_visits(
 # ---------------------------------------------------------------------------
 
 
-@router.delete("/{match_id}/visits/last", response_model=UndoVisitResponse)
+@router.delete(
+    "/{match_id}/visits/last",
+    response_model=UndoVisitResponse,
+    dependencies=[Depends(hold_match_lock)],
+)
 async def undo_last_visit(
     match_id: int,
+    known_visits: int | None = None,
+    player: Player | None = Depends(get_optional_player),
     db: AsyncSession = Depends(get_db),
 ) -> UndoVisitResponse:
     match = await _get_match_or_404(db, match_id)
+    ensure_may_enter(match, player)
+    ensure_current(known_visits, len(await list_visits_by_match(db, match_id)))
 
     if match.status not in (MatchStatus.in_progress, MatchStatus.finished):
         raise conflict(
