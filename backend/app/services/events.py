@@ -159,11 +159,12 @@ def detect_events(
         if remaining_after == 170:
             _add(EventType.REST_170)
 
-        if remaining_after in {2, 3}:
+        # Kack-Rest and Bogey: only when the visit actually changed the score.
+        has_changed = remaining_after != remaining_before
+        if has_changed and remaining_after in {2, 3}:
             _add(EventType.KACK_REST)
 
-        # Bogey: only when the visit actually changed the score.
-        if remaining_after != remaining_before and remaining_after in BOGEY_NUMBERS:
+        if has_changed and remaining_after in BOGEY_NUMBERS:
             _add(EventType.BOGEY)
 
     # ------------------------------------------------------------------
