@@ -26,6 +26,8 @@ Players/guests access a mobile web interface on their phones.
 - Doubles mode only when player count is exactly 10 or 12; singles otherwise
 - Doubles: rotating partners (new partner each match)
 - Target matches per player: 6 in doubles mode, 3–4 in singles mode
+- Swiss with 10 players: 8 rounds; two sit out in rounds 1–7, the four who are one
+  match short play the only match of round 8
 - 301 points, Double-Out; Single-Out after 15 visits
 - Bonus points from special events count only in Vorrunde
 - Scoring: Win/Loss points + 3-Dart-Average × (1/100)
