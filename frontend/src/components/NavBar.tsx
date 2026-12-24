@@ -4,6 +4,9 @@ import './NavBar.css'
 export default function NavBar() {
   return (
     <nav className="nav-bar">
+      <NavLink to="/" end className="nav-link">
+        Start
+      </NavLink>
       <NavLink
         to="/standings"
         className={({ isActive }) => `nav-link${isActive ? ' nav-link--active' : ''}`}

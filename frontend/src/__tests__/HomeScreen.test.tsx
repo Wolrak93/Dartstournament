@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -49,7 +49,10 @@ const card = async (id: number) =>
   within((await screen.findByText(`Turnier ${id}`)).closest('li') as HTMLElement)
 
 describe('HomeScreen', () => {
-  beforeEach(() => vi.resetAllMocks())
+  beforeEach(() => {
+    vi.resetAllMocks()
+    localStorage.clear()
+  })
 
   it.each<[TournamentStatus, string]>([
     ['pending', 'setup 2'],
@@ -84,6 +87,19 @@ describe('HomeScreen', () => {
     expect(deleteTournament).toHaveBeenCalledExactlyOnceWith(2)
     expect(screen.queryByText('Turnier 2')).not.toBeInTheDocument()
     expect(screen.getByText('Turnier 1')).toBeInTheDocument()
+  })
+
+  it.each([
+    [1, '2'],
+    [2, null],
+  ])('forgets the open tournament 2 only if it is deleted (deleting %i)', async (id, stored) => {
+    localStorage.setItem('main_screen_tournament_id', '2')
+    vi.mocked(deleteTournament).mockResolvedValue(undefined)
+    renderHome([makeTournament(1), makeTournament(2)])
+    await userEvent.click((await card(id)).getByRole('button', { name: 'Löschen' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Ja, löschen' }))
+    await waitFor(() => expect(screen.queryByText(`Turnier ${id}`)).not.toBeInTheDocument())
+    expect(localStorage.getItem('main_screen_tournament_id')).toBe(stored)
   })
 
   it('keeps the tournament in the list if deleting fails', async () => {

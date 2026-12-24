@@ -44,7 +44,7 @@ function formatDate(isoString: string): string {
 
 export default function HomeScreen() {
   const navigate = useNavigate()
-  const { setTournamentId } = useTournament()
+  const { tournamentId, setTournamentId } = useTournament()
 
   const [tournaments, setTournaments] = useState<Tournament[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -86,6 +86,7 @@ export default function HomeScreen() {
     try {
       await deleteTournament(confirmDeleteId)
       setTournaments((prev) => prev.filter((t) => t.id !== confirmDeleteId))
+      if (confirmDeleteId === tournamentId) setTournamentId(null)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Löschen fehlgeschlagen')
     } finally {

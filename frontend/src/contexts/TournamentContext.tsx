@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
 
 interface TournamentContextType {
   tournamentId: number | null
@@ -9,9 +9,35 @@ interface TournamentContextType {
 
 const TournamentContext = createContext<TournamentContextType | null>(null)
 
+const STORAGE_KEY = 'main_screen_tournament_id'
+
+// Without access to the storage, the tournament is only lost after a reload.
+function readStoredId(): number | null {
+  try {
+    const id = Number(localStorage.getItem(STORAGE_KEY))
+    return Number.isInteger(id) && id > 0 ? id : null
+  } catch {
+    return null
+  }
+}
+
+function storeId(id: number | null): void {
+  try {
+    if (id === null) localStorage.removeItem(STORAGE_KEY)
+    else localStorage.setItem(STORAGE_KEY, String(id))
+  } catch {
+    // See above
+  }
+}
+
 export function TournamentProvider({ children }: { children: ReactNode }) {
-  const [tournamentId, setTournamentId] = useState<number | null>(null)
+  const [tournamentId, setTournamentIdState] = useState<number | null>(readStoredId)
   const [currentMatchId, setCurrentMatchId] = useState<number | null>(null)
+
+  const setTournamentId = useCallback((id: number | null) => {
+    storeId(id)
+    setTournamentIdState(id)
+  }, [])
 
   return (
     <TournamentContext.Provider
