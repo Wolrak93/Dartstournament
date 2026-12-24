@@ -126,10 +126,10 @@ Tasks:
 - [ ] Full test suite (pytest for backend, Vitest for frontend)
 - [x] End-to-end tournament simulation for each player count (9–13) and both modes: through the API from the draw to the last payout, checked against independently calculated results; fix what it finds
 - [x] Swiss with 10 players: exactly 6 matches per player (7 full rounds and an 8th with one match for the four who miss one), never the same partner twice
-- [ ] Ask before the KO phase is started while Swiss rounds are missing
-- [ ] Edge cases through the API: all bets on one side (winning and losing), extreme handicaps in singles and doubles, bust in the last Double-Out visit (Vorrunde, KO, doubles, Rumble)
+- [x] Ask before the KO phase is started while Swiss rounds are missing
+- [x] Edge cases through the API: all bets on one side (winning and losing), extreme handicaps in singles and doubles, bust in the last Double-Out visit (Vorrunde, KO, doubles, Rumble)
 - [x] WebSocket reconnect handling (phone goes to sleep, refreshes page)
-- [ ] Kack-Rest only when the score changes to 2 or 3: again for 3→2, not for staying on 2 or 3, not for 3→1
+- [x] Kack-Rest only when the score changes to 2 or 3: again for 3→2, not for staying on 2 or 3, not for 3→1
 - [ ] Performance check (latency, touch responsiveness)
 - [ ] Lessons-learned session
 
