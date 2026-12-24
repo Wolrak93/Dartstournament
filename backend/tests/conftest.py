@@ -10,8 +10,10 @@ Some test modules have a ``client`` fixture of their own, which takes precedence
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 
 import pytest
+from anyio.from_thread import start_blocking_portal
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -34,15 +36,11 @@ def make_visit(d1: Dart, d2: Dart, d3: Dart) -> list[Dart]:
     return [d1, d2, d3]
 
 
-@pytest.fixture
-def client(tmp_path, monkeypatch):
-    """TestClient wired to an isolated DB file (allows parallel requests)."""
+def _client(monkeypatch, url: str, **engine_options) -> Iterator[TestClient]:
     # A lock that has been waited for belongs to the event loop of that test.
     monkeypatch.setattr(referee_service, "match_lock", asyncio.Lock())
     loop = asyncio.new_event_loop()
-    engine = create_async_engine(
-        f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}", poolclass=NullPool
-    )
+    engine = create_async_engine(url, **engine_options)
     session_factory = async_sessionmaker(
         engine, class_=AsyncSession, expire_on_commit=False
     )
@@ -61,6 +59,28 @@ def client(tmp_path, monkeypatch):
     app.dependency_overrides.clear()
     loop.run_until_complete(engine.dispose())
     loop.close()
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    """TestClient wired to an isolated DB file (allows parallel requests)."""
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}"
+    yield from _client(monkeypatch, url, poolclass=NullPool)
+
+
+@pytest.fixture
+def memory_client(monkeypatch):
+    """TestClient with a DB in memory: several times faster, one request at a time."""
+    options = {"check_same_thread": False}
+    clients = _client(
+        monkeypatch, "sqlite+aiosqlite:///:memory:", connect_args=options
+    )
+    # Without a portal, the client starts a new event loop for every request. That is
+    # slow and blocks once Windows runs out of ports after thousands of them.
+    with start_blocking_portal() as portal:
+        for test_client in clients:
+            test_client.portal = portal
+            yield test_client
 
 
 @pytest.fixture

@@ -35,16 +35,15 @@ async def sum_bonus_by_player_and_tournament(
     tournament_id: int,
     player_id: int,
 ) -> int:
-    """Sum total bonus (bonus_value * count) for a player across all Vorrunde visits.
+    """Sum total bonus for a player across all Vorrunde visits.
 
+    bonus_value already covers all hits of the visit, so count must not be applied.
     Only Vorrunde matches are counted; KO/Lightning events have bonus_value=0
     but we filter by round_type=vorrunde for explicitness.
     """
     result = await db.execute(
         select(
-            func.coalesce(
-                func.sum(SpecialEvent.bonus_value * SpecialEvent.count), 0
-            )
+            func.coalesce(func.sum(SpecialEvent.bonus_value), 0)
         )
         .join(Visit, SpecialEvent.visit_id == Visit.id)
         .join(Match, Visit.match_id == Match.id)

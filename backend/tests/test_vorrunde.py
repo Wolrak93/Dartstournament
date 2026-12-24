@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import random
+
 import pytest
 
 from app.services.events import DetectedEvent, EventType
@@ -604,3 +606,22 @@ class TestBonusPointsWiring:
             bonus_events=bonus_events,
         )
         assert state.standings[1].bonus_points == -2
+
+
+@pytest.mark.parametrize("player_count", [9, 11, 13])
+def test_swiss_singles_never_leave_two_players_without_a_match(player_count: int):
+    """The last players left may have met before; then other pairs have to change."""
+    rng = random.Random(1)
+    for seed in range(100):
+        random.seed(seed)
+        state = SwissState(player_ids=player_ids(player_count))
+        pairings = []
+        for _ in range(4):
+            round_pairings = generate_swiss_round(state)
+            assert len(round_pairings) == player_count // 2, f"seed {seed}"
+            pairings += round_pairings
+            for pairing in round_pairings:
+                winner = rng.choice(pairing.team1 + pairing.team2)
+                state.standings[winner].reg_points += 1
+        assert all_pairs_unique(pairings)
+        assert set(match_appearances(pairings).values()) <= {3, 4}
