@@ -132,6 +132,8 @@ Tasks:
 - [x] WebSocket reconnect handling (phone goes to sleep, refreshes page)
 - [x] Kack-Rest only when the score changes to 2 or 3: again for 3→2, not for staying on 2 or 3, not for 3→1
 - [x] Performance check (latency, touch responsiveness)
+- [ ] Admin PIN for the start page, "Neues Turnier" and the player management: set on the first visit, checked by the backend as well, unlocked for 24 hours
+- [ ] Dark start page and player management: create and edit players by hand (name, nickname, titles, fun fact, best performance, photo, music, PIN)
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
@@ -155,6 +157,7 @@ Tasks:
 | KO qualification | 6 via regular points, 2 via bonus points (no double-qualifying) |
 | Rumble | Replaces the third-place match, always played; everybody except the finalists; the winner is the "Rumble-Sieger", not third |
 | Handicap doubles | Sum of 4 pairwise comparisons, divided by 4 |
+| Admin PIN | Protects the start page, "Neues Turnier" and the player management; the screens of a running tournament stay open |
 | Championship titles | Never counted automatically; the titles for the handicap are maintained by hand |
 | System auto-bet | 10 ¥$ (Vorrunde, Lightning), 50 ¥$ (KO) per player per match, 50 ¥$ per participant of the Rumble; not from player budget; the winning players receive its share of the pot |
 | Bets on the Rumble | One bet per person on the winner, until "Rumble starten"; everybody may bet on every participant, also on themselves |
