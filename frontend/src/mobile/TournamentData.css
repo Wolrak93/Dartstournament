@@ -107,3 +107,22 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+/* ----- Rumble ----- */
+
+.rumble-live {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rumble-live .rumble-card {
+  margin: 0;
+  color: #f3f4f6;
+  font-weight: 700;
+  text-align: center;
+}
+
+.rumble-live .rumble-card--finished {
+  color: #81c784;
+}

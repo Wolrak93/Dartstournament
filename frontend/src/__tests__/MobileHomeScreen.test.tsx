@@ -6,6 +6,7 @@ import { getMobileMatches } from '../api/client'
 import type { MobileLiveMatch, MobileMatchesResponse } from '../api/types'
 import { setToken } from '../mobile/mobileAuth'
 import HomeScreen from '../mobile/screens/HomeScreen'
+import { makeRumble } from './rumbleFixtures'
 
 vi.mock('../api/client', () => ({ getMobileMatches: vi.fn() }))
 
@@ -31,6 +32,7 @@ const makeMatches = (liveCount: number): MobileMatchesResponse => ({
   ),
   upcoming: [],
   completed: [],
+  rumble: null,
 })
 
 const renderHome = () =>
@@ -96,5 +98,17 @@ describe('Mobile HomeScreen', () => {
     renderHome()
     expect(await screen.findByText('Live-Stand nicht verfügbar')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^spiele/i })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['in_progress', '1 Match aktiv'],
+    ['pending', 'Kein Match aktiv'],
+  ] as const)('counts only a running Rumble as a match (%s)', async (status, text) => {
+    vi.mocked(getMobileMatches).mockResolvedValue({
+      ...makeMatches(0),
+      rumble: { state: makeRumble({ status }), can_referee: false },
+    })
+    renderHome()
+    expect(await screen.findByText(text)).toBeInTheDocument()
   })
 })

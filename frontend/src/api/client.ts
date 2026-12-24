@@ -292,6 +292,31 @@ export const refereeRecordVisit = (matchId: number, body: VisitRequest): Promise
 export const refereeUndoVisit = (matchId: number, knownVisits: number): Promise<void> =>
   apiSendAuth('DELETE', `/matches/${matchId}/visits/last?known_visits=${knownVisits}`)
 
+export const claimRumbleReferee = (rumbleId: number): Promise<void> =>
+  apiSendAuth('PUT', `/mobile/rumbles/${rumbleId}/referee`)
+
+export const releaseRumbleReferee = (rumbleId: number): Promise<void> =>
+  apiSendAuth('DELETE', `/mobile/rumbles/${rumbleId}/referee`)
+
+export const sendRumblePendingDarts = (
+  rumbleId: number,
+  knownVisits: number,
+  darts: PendingDart[],
+): Promise<void> =>
+  apiSendAuth('POST', `/mobile/rumbles/${rumbleId}/darts`, {
+    known_visits: knownVisits,
+    darts,
+  })
+
+export const refereeStartRumble = (rumbleId: number): Promise<void> =>
+  apiSendAuth('POST', `/rumbles/${rumbleId}/start`)
+
+export const refereeRecordRumbleVisit = (rumbleId: number, body: VisitRequest): Promise<void> =>
+  apiSendAuth('POST', `/rumbles/${rumbleId}/visits`, body)
+
+export const refereeUndoRumbleVisit = (rumbleId: number, knownVisits: number): Promise<void> =>
+  apiSendAuth('DELETE', `/rumbles/${rumbleId}/visits/last?known_visits=${knownVisits}`)
+
 // ---------------------------------------------------------------------------
 // Betting
 // ---------------------------------------------------------------------------

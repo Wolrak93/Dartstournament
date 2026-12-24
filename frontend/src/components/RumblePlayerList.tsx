@@ -1,4 +1,5 @@
 import type { RumblePlayer, RumbleState } from '../api/types'
+import { remainingText, visitsLeftText } from '../utils/rumble'
 import './RumblePlayerList.css'
 
 interface RumblePlayerListProps {
@@ -7,11 +8,6 @@ interface RumblePlayerListProps {
   photos?: Map<number, string>
   /** Score of the darts that the current player has thrown, but nobody has confirmed. */
   pendingTotal?: number
-}
-
-function remainingText(remaining: number, pendingTotal: number): string {
-  const left = remaining - pendingTotal
-  return left < 0 ? 'Überworfen' : `Rest ${left}`
 }
 
 function PlayerName({ player, photos }: { player: RumblePlayer; photos?: Map<number, string> }) {
@@ -61,8 +57,7 @@ export default function RumblePlayerList({
                       : `braucht ${state.hurdle + 1}+`}
                   </span>
                   <span className="rumble-note">
-                    {isFinishing &&
-                      `noch ${player.visits_left} ${player.visits_left === 1 ? 'Aufnahme' : 'Aufnahmen'}`}
+                    {isFinishing && visitsLeftText(player.visits_left)}
                     {player.is_safe && <span className="rumble-safe">SAFE</span>}
                   </span>
                 </>

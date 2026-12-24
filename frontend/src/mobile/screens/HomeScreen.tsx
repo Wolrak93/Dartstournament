@@ -15,7 +15,11 @@ export default function HomeScreen() {
 
   useEffect(() => {
     getMobileMatches()
-      .then((response) => setLiveText(formatLiveCount(response.live.length)))
+      .then(({ live, rumble }) =>
+        setLiveText(
+          formatLiveCount(live.length + (rumble?.state.status === 'in_progress' ? 1 : 0)),
+        ),
+      )
       .catch(() => setLiveText('Live-Stand nicht verfügbar'))
   }, [])
 

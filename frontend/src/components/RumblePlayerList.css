@@ -133,3 +133,51 @@
   height: 1.8rem;
   filter: grayscale(1);
 }
+
+/* Phone: two lines per player */
+@media (max-width: 600px) {
+  .rumble-player {
+    display: grid;
+    flex: 0 0 auto;
+    grid-template-areas:
+      'name score'
+      'mode note';
+    grid-template-columns: 1fr auto;
+    gap: 0 0.75rem;
+    padding: 0.4rem 0.75rem;
+    border-left-width: 4px;
+  }
+
+  .rumble-player .rumble-name {
+    grid-area: name;
+    font-size: 1rem;
+  }
+
+  .rumble-mode {
+    grid-area: mode;
+    font-size: 0.8rem;
+  }
+
+  .rumble-score {
+    grid-area: score;
+    font-size: 1rem;
+    text-align: right;
+  }
+
+  .rumble-note {
+    grid-area: note;
+    font-size: 0.8rem;
+    text-align: right;
+  }
+
+  .rumble-safe {
+    padding: 0 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .rumble-out {
+    align-items: baseline;
+    padding: 0 0.25rem;
+    font-size: 0.9rem;
+  }
+}

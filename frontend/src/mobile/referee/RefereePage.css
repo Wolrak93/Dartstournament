@@ -220,3 +220,26 @@
   font-size: 0.8rem;
   font-weight: 400;
 }
+
+/* ----- Rumble ----- */
+
+.referee-order {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 auto;
+  padding: 0 0 0 1.5em;
+  color: #f3f4f6;
+  font-size: 1.1rem;
+  text-align: left;
+}
+
+.referee-out {
+  padding: 4px 10px;
+  background: #3b1d22;
+  border-radius: 8px;
+  color: #fecaca;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}

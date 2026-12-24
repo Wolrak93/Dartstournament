@@ -1,15 +1,24 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { claimReferee, getMatchState, getMobileMatches } from '../../api/client'
+import {
+  claimReferee,
+  claimRumbleReferee,
+  getMatchState,
+  getMobileMatches,
+} from '../../api/client'
 import type {
   MatchStateResponse,
+  MatchStatus,
   MobileLiveMatch,
+  MobileMatchesResponse,
+  MobileRumble,
   MobileUpcomingMatch,
   RoundType,
 } from '../../api/types'
 import { useWebSocket } from '../../hooks/useWebSocket'
 import { errorText } from '../errorText'
 import { getStoredPlayerId } from '../mobileAuth'
+import RumbleLive from '../RumbleLive'
 import TournamentData from '../TournamentData'
 import './SpielePage.css'
 
@@ -53,24 +62,35 @@ const describeThrow = (match: MobileLiveMatch, state: MatchStateResponse): strin
 }
 
 interface RefereeLineProps {
-  match: MobileLiveMatch | MobileUpcomingMatch
+  refereeId: number | null
+  refereeName: string | null
+  /** Whether the logged-in person could take the role now. */
+  canReferee: boolean
+  entryPath: string
+  onClaim: () => Promise<void>
   /** Called if the role could not be taken, because the list is outdated then. */
   onOutdated: () => void
 }
 
-/** Shows the referee of a match and lets players volunteer. */
-function RefereeLine({ match, onOutdated }: RefereeLineProps) {
+/** Shows the referee of a game and lets players volunteer. */
+function RefereeLine({
+  refereeId,
+  refereeName,
+  canReferee,
+  entryPath,
+  onClaim,
+  onOutdated,
+}: RefereeLineProps) {
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const entryPath = `/mobile/schiedsrichter/${match.match_id}`
-  const isOwn = match.referee_id !== null && match.referee_id === getStoredPlayerId()
+  const isOwn = refereeId !== null && refereeId === getStoredPlayerId()
 
   const claim = async () => {
     setBusy(true)
     setError(null)
     try {
-      await claimReferee(match.match_id)
+      await onClaim()
       navigate(entryPath)
     } catch (err) {
       setError(errorText(err))
@@ -79,15 +99,15 @@ function RefereeLine({ match, onOutdated }: RefereeLineProps) {
     }
   }
 
-  if (match.referee_name === null && !match.can_referee && error === null) return null
+  if (refereeName === null && !canReferee && error === null) return null
 
   return (
     <div className="referee-line">
-      {match.referee_name !== null && <span>{`Schiedsrichter: ${match.referee_name}`}</span>}
+      {refereeName !== null && <span>{`Schiedsrichter: ${refereeName}`}</span>}
       {isOwn && <Link to={entryPath}>Zur Eingabe</Link>}
-      {match.can_referee && (
+      {canReferee && (
         <button type="button" onClick={() => void claim()} disabled={busy}>
-          {match.referee_id === null ? 'Ich bin Schiedsrichter' : 'Übernehmen'}
+          {refereeId === null ? 'Ich bin Schiedsrichter' : 'Übernehmen'}
         </button>
       )}
       {error !== null && (
@@ -96,6 +116,43 @@ function RefereeLine({ match, onOutdated }: RefereeLineProps) {
         </p>
       )}
     </div>
+  )
+}
+
+interface MatchRefereeLineProps {
+  match: MobileLiveMatch | MobileUpcomingMatch
+  onOutdated: () => void
+}
+
+function MatchRefereeLine({ match, onOutdated }: MatchRefereeLineProps) {
+  return (
+    <RefereeLine
+      refereeId={match.referee_id}
+      refereeName={match.referee_name}
+      canReferee={match.can_referee}
+      entryPath={`/mobile/schiedsrichter/${match.match_id}`}
+      onClaim={() => claimReferee(match.match_id)}
+      onOutdated={onOutdated}
+    />
+  )
+}
+
+interface RumbleRefereeLineProps {
+  rumble: MobileRumble
+  onOutdated: () => void
+}
+
+function RumbleRefereeLine({ rumble, onOutdated }: RumbleRefereeLineProps) {
+  const { rumble_id: rumbleId, referee_id: refereeId, referee_name: refereeName } = rumble.state
+  return (
+    <RefereeLine
+      refereeId={refereeId}
+      refereeName={refereeName}
+      canReferee={rumble.can_referee}
+      entryPath={`/mobile/rumble/${rumbleId}`}
+      onClaim={() => claimRumbleReferee(rumbleId)}
+      onOutdated={onOutdated}
+    />
   )
 }
 
@@ -140,55 +197,98 @@ function LiveMatchCard({ match, onOutdated }: { match: MobileLiveMatch; onOutdat
       </div>
       {hasLegs && <p className="live-card-legs">{`Legs ${state.legs_p1} : ${state.legs_p2}`}</p>}
       {throwText !== null && <p className="live-card-throw">{throwText}</p>}
-      <RefereeLine match={match} onOutdated={onOutdated} />
+      <MatchRefereeLine match={match} onOutdated={onOutdated} />
     </div>
+  )
+}
+
+function CompletedRow({ title, winner }: { title: string; winner: string }) {
+  return (
+    <li className="mobile-row">
+      <span>{title}</span>
+      <span className="mobile-row-winner">
+        <span aria-hidden="true">🏆 </span>
+        <span>{winner}</span>
+      </span>
+    </li>
+  )
+}
+
+function Games({ data, reload }: { data: MobileMatchesResponse; reload: () => void }) {
+  const { live, upcoming, completed, rumble } = data
+  const isRumble = (status: MatchStatus) => rumble !== null && rumble.state.status === status
+  const nextRumble = isRumble('pending') ? rumble : null
+  const liveRumble = isRumble('in_progress') ? rumble : null
+  const rumbleWinner = isRumble('finished')
+    ? rumble?.state.players.find((player) => player.player_id === rumble.state.winner_id)
+    : undefined
+  return (
+    <>
+      <section aria-label="Live">
+        <h2 className="mobile-heading mobile-heading--live">Live</h2>
+        {live.length === 0 && liveRumble === null && (
+          <p className="mobile-hint">Gerade läuft kein Match.</p>
+        )}
+        {liveRumble !== null && (
+          <div className="live-card">
+            <p className="live-card-round">Rumble</p>
+            <RumbleLive state={liveRumble.state} />
+            <RumbleRefereeLine rumble={liveRumble} onOutdated={reload} />
+          </div>
+        )}
+        {live.map((match) => (
+          <LiveMatchCard key={match.match_id} match={match} onOutdated={reload} />
+        ))}
+      </section>
+      {(upcoming.length > 0 || nextRumble !== null) && (
+        <section aria-label="Nächste Matches">
+          <h2 className="mobile-heading">Nächste Matches</h2>
+          <ul className="mobile-list">
+            {nextRumble !== null && (
+              <li className="mobile-row upcoming-row">
+                <span>Rumble</span>
+                <span className="mobile-row-note">{`${nextRumble.state.players.length} Spieler`}</span>
+                <span className="rumble-order">
+                  {nextRumble.state.players.map((player) => player.name).join(', ')}
+                </span>
+                <RumbleRefereeLine rumble={nextRumble} onOutdated={reload} />
+              </li>
+            )}
+            {upcoming.map((match) => (
+              <li key={match.match_id} className="mobile-row upcoming-row">
+                <span>{teamNames(match).join(' vs ')}</span>
+                <span className="mobile-row-note">{ROUND_LABEL[match.round_type]}</span>
+                <MatchRefereeLine match={match} onOutdated={reload} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {(completed.length > 0 || rumbleWinner !== undefined) && (
+        <section aria-label="Abgeschlossen">
+          <h2 className="mobile-heading">Abgeschlossen</h2>
+          <ul className="mobile-list">
+            {rumbleWinner !== undefined && (
+              <CompletedRow title="Rumble" winner={rumbleWinner.name} />
+            )}
+            {[...completed].reverse().map((match) => (
+              <CompletedRow
+                key={match.match_id}
+                title={teamNames(match).join(' vs ')}
+                winner={match.winner_name}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   )
 }
 
 export default function SpielePage() {
   return (
     <TournamentData load={getMobileMatches} errorText="Spiele konnten nicht geladen werden.">
-      {(data, reload) => (
-        <>
-          <section aria-label="Live">
-            <h2 className="mobile-heading mobile-heading--live">Live</h2>
-            {data.live.length === 0 && <p className="mobile-hint">Gerade läuft kein Match.</p>}
-            {data.live.map((match) => (
-              <LiveMatchCard key={match.match_id} match={match} onOutdated={reload} />
-            ))}
-          </section>
-          {data.upcoming.length > 0 && (
-            <section aria-label="Nächste Matches">
-              <h2 className="mobile-heading">Nächste Matches</h2>
-              <ul className="mobile-list">
-                {data.upcoming.map((match) => (
-                  <li key={match.match_id} className="mobile-row upcoming-row">
-                    <span>{teamNames(match).join(' vs ')}</span>
-                    <span className="mobile-row-note">{ROUND_LABEL[match.round_type]}</span>
-                    <RefereeLine match={match} onOutdated={reload} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {data.completed.length > 0 && (
-            <section aria-label="Abgeschlossen">
-              <h2 className="mobile-heading">Abgeschlossen</h2>
-              <ul className="mobile-list">
-                {[...data.completed].reverse().map((match) => (
-                  <li key={match.match_id} className="mobile-row">
-                    <span>{teamNames(match).join(' vs ')}</span>
-                    <span className="mobile-row-winner">
-                      <span aria-hidden="true">🏆 </span>
-                      <span>{match.winner_name}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </>
-      )}
+      {(data, reload) => <Games data={data} reload={reload} />}
     </TournamentData>
   )
 }

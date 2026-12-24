@@ -23,6 +23,7 @@ import StatisticsPage from './mobile/screens/StatisticsPage'
 import ProfilPage from './mobile/screens/ProfilPage'
 import WettenPage from './mobile/screens/WettenPage'
 import RefereePage from './mobile/referee/RefereePage'
+import RumbleRefereePage from './mobile/referee/RumbleRefereePage'
 
 const router = createBrowserRouter([
   { path: '/', element: <HomeScreen /> },
@@ -53,6 +54,7 @@ const router = createBrowserRouter([
           { path: 'profil', element: <ProfilPage /> },
           { path: 'wetten', element: <WettenPage /> },
           { path: 'schiedsrichter/:matchId', element: <RefereePage /> },
+          { path: 'rumble/:rumbleId', element: <RumbleRefereePage /> },
         ],
       },
     ],

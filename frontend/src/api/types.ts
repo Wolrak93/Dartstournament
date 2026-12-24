@@ -339,11 +339,18 @@ export interface MobileCompletedMatch {
   winner_name: string
 }
 
+export interface MobileRumble {
+  state: RumbleState
+  // Whether the logged-in person could take the role now
+  can_referee: boolean
+}
+
 export interface MobileMatchesResponse {
   tournament_id: number | null
   live: MobileLiveMatch[]
   upcoming: MobileUpcomingMatch[]
   completed: MobileCompletedMatch[]
+  rumble: MobileRumble | null // in any status
 }
 
 export interface MobileStandingEntry {
@@ -394,6 +401,7 @@ export interface MobileBracketResponse {
   tournament_id: number | null
   ko_rounds: MobileBracketRound[]
   nebenrunde: MobileNebenrundeMatch[]
+  rumble: RumbleState | null
 }
 
 export interface MobilePlayerStats {
@@ -432,6 +440,7 @@ export interface MobileProfileResponse {
   bonus_points: number
   // How far the player has come, e.g. "Im Halbfinale"; null in the Vorrunde
   ko_standing: string | null
+  is_rumble_winner: boolean
   // Whole tournament
   wins: number
   losses: number
