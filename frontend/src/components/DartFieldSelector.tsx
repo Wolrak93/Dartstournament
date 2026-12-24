@@ -25,15 +25,16 @@ export default function DartFieldSelector({
     return d.reduce((sum, slot) => sum + (slot?.value ?? 0), 0)
   }
 
+  function setSlot(index: number, field: DartField | null) {
+    const next = darts.map((dart, i) => (i === index ? field : dart))
+    setDarts(next)
+    onDartsChange(dartTotal(next), next.filter((dart) => dart !== null).length)
+  }
+
   function selectField(field: DartField) {
     if (disabled) return
-    setDarts((prev) => {
-      const next = [...prev]
-      next[activeSlot] = field
-      onDartsChange(dartTotal(next), next.filter((d) => d !== null).length)
-      return next
-    })
-    setActiveSlot((prev) => (prev < 2 ? prev + 1 : prev))
+    setSlot(activeSlot, field)
+    setActiveSlot(Math.min(activeSlot + 1, 2))
   }
 
   function handleSlotClick(idx: number) {
@@ -43,25 +44,10 @@ export default function DartFieldSelector({
 
   function handleDel() {
     if (disabled) return
-    // Clear active slot; if it's empty, go back one and clear that
-    setDarts((prev) => {
-      const next = [...prev]
-      if (next[activeSlot] !== null) {
-        next[activeSlot] = null
-        onDartsChange(dartTotal(next), next.filter((d) => d !== null).length)
-        return next
-      }
-      if (activeSlot > 0) {
-        next[activeSlot - 1] = null
-        onDartsChange(dartTotal(next), next.filter((d) => d !== null).length)
-        return next
-      }
-      return next
-    })
-    setActiveSlot((prev) => {
-      if (darts[prev] !== null) return prev
-      return prev > 0 ? prev - 1 : 0
-    })
+    // Clear the active slot; if it is empty, go back one and clear that
+    const index = darts[activeSlot] !== null ? activeSlot : Math.max(activeSlot - 1, 0)
+    setSlot(index, null)
+    setActiveSlot(index)
   }
 
   function handleConfirm() {
