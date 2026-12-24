@@ -124,7 +124,7 @@ Tasks:
 - [x] Rumble: phone (referee, live status, profile)
 - [x] Rumble: bets (everybody may bet on every participant)
 - [ ] Full test suite (pytest for backend, Vitest for frontend)
-- [ ] End-to-end tournament simulation for each player count (9–13)
+- [ ] End-to-end tournament simulation for each player count (9–13) and both modes: through the API from the draw to the last payout, checked against independently calculated results; fix what it finds
 - [ ] Edge cases: all-bets-on-one-side, handicap extremes, bust on last visit
 - [x] WebSocket reconnect handling (phone goes to sleep, refreshes page)
 - [ ] Performance check (latency, touch responsiveness)
