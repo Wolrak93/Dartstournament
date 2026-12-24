@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -18,6 +19,7 @@ import app.models  # noqa: F401 — register all ORM models before create_all()
 from app.auth import create_mobile_token
 from app.database import Base, get_db
 from app.main import app
+from app.repositories.rumble_repo import create_rumble
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -107,6 +109,18 @@ def _create_and_start_tournament(client: TestClient) -> tuple[int, list[int]]:
     return tournament_id, match_ids
 
 
+def _create_rumble(client: TestClient, tournament_id: int) -> int:
+    player_ids = [player["id"] for player in client.get("/players").json()]
+
+    async def create() -> int:
+        async for db in app.dependency_overrides[get_db]():
+            rumble = await create_rumble(db, tournament_id, player_ids[2:])
+            await db.commit()
+            return rumble.id
+
+    return asyncio.run(create())
+
+
 # ---------------------------------------------------------------------------
 # ConnectionManager unit behaviour
 # ---------------------------------------------------------------------------
@@ -148,6 +162,30 @@ def test_ws_match_ping_pong(client):
 
 
 # ---------------------------------------------------------------------------
+# Rumble channel
+# ---------------------------------------------------------------------------
+
+
+def test_ws_rumble(client):
+    tournament_id, _ = _create_and_start_tournament(client)
+    rumble_id = _create_rumble(client, tournament_id)
+    initial = {"type": "rumble_state", "data": {"rumble_id": rumble_id}}
+    with client.websocket_connect(f"/ws/rumble/{rumble_id}") as ws:
+        assert ws.receive_json() == initial
+        ws.send_json({"type": "ping"})
+        assert ws.receive_json() == {"type": "pong"}
+        client.post(f"/rumbles/{rumble_id}/start")
+        assert ws.receive_json() == initial
+
+
+def test_ws_unknown_rumble_closes(client):
+    with pytest.raises(WebSocketDisconnect) as error:
+        with client.websocket_connect("/ws/rumble/99999") as ws:
+            ws.receive_json()
+    assert error.value.code == 4004
+
+
+# ---------------------------------------------------------------------------
 # Tournament channel
 # ---------------------------------------------------------------------------
 
@@ -180,11 +218,15 @@ def test_ws_tournament_ping_pong(client):
         assert pong["type"] == "pong"
 
 
-@pytest.mark.parametrize("channel", ["match", "tournament"])
+@pytest.mark.parametrize("channel", ["match", "tournament", "rumble"])
 def test_ws_holds_no_db_connection_while_open(client, open_connections, channel):
     """Otherwise 15 open pages would use up the pool and block every request."""
     tournament_id, match_ids = _create_and_start_tournament(client)
-    channel_id = match_ids[0] if channel == "match" else tournament_id
+    channel_id = {
+        "match": match_ids[0],
+        "tournament": tournament_id,
+        "rumble": _create_rumble(client, tournament_id),
+    }[channel]
 
     with client.websocket_connect(f"/ws/{channel}/{channel_id}") as ws:
         ws.receive_json()

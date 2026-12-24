@@ -11,11 +11,15 @@ from app.database import get_db
 from app.exceptions import not_found
 from app.models.match import Match, MatchStatus
 from app.models.player import Player
+from app.models.rumble import Rumble
 from app.repositories.match_repo import get_match_by_id, list_matches_by_referee
+from app.repositories.rumble_repo import load_tournament_rumble
 from app.repositories.tournament_player_repo import list_tournament_players
 from app.repositories.visit_repo import list_visits_by_match
 from app.routers.mobile import get_active_tournament, get_current_player
+from app.routers.rumble import get_rumble_or_404
 from app.schemas.referee import PendingDartsRequest
+from app.services.betting import side_of
 from app.services.referee import (
     claim_error,
     ensure_current,
@@ -35,16 +39,20 @@ async def _get_match(db: AsyncSession, match_id: int) -> Match:
 
 
 async def _announce(
-    match: Match,
+    game: Match | Rumble,
     referee: Player | None,
     released_by: Literal["phone", "laptop"] | None = None,
 ) -> None:
-    await manager.broadcast_match(
-        match.id,
+    if isinstance(game, Rumble):
+        game_id, broadcast = {"rumble_id": game.id}, manager.broadcast_rumble
+    else:
+        game_id, broadcast = {"match_id": game.id}, manager.broadcast_match
+    await broadcast(
+        game.id,
         {
             "type": "referee_update",
             "data": {
-                "match_id": match.id,
+                **game_id,
                 "referee_id": referee.id if referee else None,
                 "referee_name": referee.name if referee else None,
                 "released_by": released_by,
@@ -52,12 +60,81 @@ async def _announce(
         },
     )
     await manager.broadcast_tournament(
-        match.tournament_id,
+        game.tournament_id,
         {
             "type": "referee_update",
-            "data": {"tournament_id": match.tournament_id, "match_id": match.id},
+            "data": {"tournament_id": game.tournament_id, **game_id},
         },
     )
+
+
+async def _claim(
+    db: AsyncSession,
+    player: Player,
+    game: Match | Rumble,
+    *,
+    is_finished: bool,
+    is_own_game: bool,
+) -> None:
+    """Give the role to the player, or raise the reason why they cannot have it."""
+    matches = await list_matches_by_referee(db, game.tournament_id, player.id)
+    previous: list[tuple[Match | Rumble, MatchStatus]] = [
+        (match, match.status) for match in matches
+    ]
+    rumble = await load_tournament_rumble(db, game.tournament_id)
+    if rumble is not None and rumble.rumble.referee_id == player.id:
+        previous.append((rumble.rumble, rumble.status))
+    previous = [(other, status) for other, status in previous if other is not game]
+
+    holder = (
+        await db.get(Player, game.referee_id) if game.referee_id is not None else None
+    )
+    participants = await list_tournament_players(db, game.tournament_id)
+    error = claim_error(
+        player,
+        is_finished=is_finished,
+        is_own_game=is_own_game,
+        referee_id=game.referee_id,
+        participant_ids={entry.player_id for entry in participants},
+        referee_name=holder.name if holder else None,
+        has_other_game=any(status != MatchStatus.finished for _, status in previous),
+    )
+    if error is not None:
+        raise error
+
+    for other, _ in previous:
+        other.referee_id = None
+    game.referee_id = player.id
+    await db.commit()
+    for other, _ in previous:
+        await _announce(other, None, "phone")
+    await _announce(game, player)
+
+
+async def _is_in_active_tournament(db: AsyncSession, game: Match | Rumble) -> bool:
+    tournament = await get_active_tournament(db)
+    return tournament is not None and game.tournament_id == tournament.id
+
+
+async def _hand_back(db: AsyncSession, player: Player, game: Match | Rumble) -> None:
+    ensure_may_enter(game, player)
+    game.referee_id = None
+    await db.commit()
+    await _announce(game, None, "phone")
+
+
+async def _take_over(db: AsyncSession, game: Match | Rumble) -> None:
+    """The laptop ends the role, e.g. because the phone ran out of battery."""
+    if game.referee_id is None:
+        return
+    game.referee_id = None
+    await db.commit()
+    await _announce(game, None, "laptop")
+
+
+# ---------------------------------------------------------------------------
+# Matches
+# ---------------------------------------------------------------------------
 
 
 @router.put(
@@ -72,35 +149,15 @@ async def claim_referee(
 ) -> None:
     """Volunteer as referee; the first one gets the role."""
     match = await _get_match(db, match_id)
-    tournament = await get_active_tournament(db)
-    if tournament is None or match.tournament_id != tournament.id:
+    if not await _is_in_active_tournament(db, match):
         raise not_found("Match", match_id)
-
-    previous = [
-        m
-        for m in await list_matches_by_referee(db, tournament.id, player.id)
-        if m.id != match_id
-    ]
-    holder = (
-        await db.get(Player, match.referee_id) if match.referee_id is not None else None
-    )
-    error = claim_error(
-        match,
+    await _claim(
+        db,
         player,
-        {entry.player_id for entry in await list_tournament_players(db, tournament.id)},
-        holder.name if holder else None,
-        next((m for m in previous if m.status != MatchStatus.finished), None),
+        match,
+        is_finished=match.status == MatchStatus.finished,
+        is_own_game=side_of(match, player.id) is not None,
     )
-    if error is not None:
-        raise error
-
-    for old_match in previous:
-        old_match.referee_id = None
-    match.referee_id = player.id
-    await db.commit()
-    for old_match in previous:
-        await _announce(old_match, None, "phone")
-    await _announce(match, player)
 
 
 @router.delete(
@@ -113,11 +170,7 @@ async def hand_back_referee(
     player: Player = Depends(get_current_player),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    match = await _get_match(db, match_id)
-    ensure_may_enter(match, player)
-    match.referee_id = None
-    await db.commit()
-    await _announce(match, None, "phone")
+    await _hand_back(db, player, await _get_match(db, match_id))
 
 
 @router.delete(
@@ -128,13 +181,7 @@ async def hand_back_referee(
 async def take_over_on_laptop(
     match_id: int, db: AsyncSession = Depends(get_db)
 ) -> None:
-    """The laptop ends the role, e.g. because the phone ran out of battery."""
-    match = await _get_match(db, match_id)
-    if match.referee_id is None:
-        return
-    match.referee_id = None
-    await db.commit()
-    await _announce(match, None, "laptop")
+    await _take_over(db, await _get_match(db, match_id))
 
 
 @router.post(
@@ -158,6 +205,83 @@ async def show_pending_darts(
             "type": "darts_pending",
             "data": {
                 "match_id": match_id,
+                "darts": [dart.model_dump() for dart in body.darts],
+            },
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# Rumble
+# ---------------------------------------------------------------------------
+
+
+@router.put(
+    "/mobile/rumbles/{rumble_id}/referee",
+    status_code=204,
+    dependencies=[Depends(hold_match_lock)],
+)
+async def claim_rumble_referee(
+    rumble_id: int,
+    player: Player = Depends(get_current_player),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    game = await get_rumble_or_404(db, rumble_id)
+    if not await _is_in_active_tournament(db, game.rumble):
+        raise not_found("Rumble", rumble_id)
+    await _claim(
+        db,
+        player,
+        game.rumble,
+        is_finished=game.status == MatchStatus.finished,
+        is_own_game=player.id in game.player_ids,
+    )
+
+
+@router.delete(
+    "/mobile/rumbles/{rumble_id}/referee",
+    status_code=204,
+    dependencies=[Depends(hold_match_lock)],
+)
+async def hand_back_rumble_referee(
+    rumble_id: int,
+    player: Player = Depends(get_current_player),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    await _hand_back(db, player, (await get_rumble_or_404(db, rumble_id)).rumble)
+
+
+@router.delete(
+    "/rumbles/{rumble_id}/referee",
+    status_code=204,
+    dependencies=[Depends(hold_match_lock)],
+)
+async def take_over_rumble_on_laptop(
+    rumble_id: int, db: AsyncSession = Depends(get_db)
+) -> None:
+    await _take_over(db, (await get_rumble_or_404(db, rumble_id)).rumble)
+
+
+@router.post(
+    "/mobile/rumbles/{rumble_id}/darts",
+    status_code=204,
+    dependencies=[Depends(hold_match_lock)],
+)
+async def show_pending_rumble_darts(
+    rumble_id: int,
+    body: PendingDartsRequest,
+    player: Player = Depends(get_current_player),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    game = await get_rumble_or_404(db, rumble_id)
+    ensure_may_enter(game.rumble, player)
+    ensure_current(body.known_visits, len(game.visits))
+    await manager.broadcast_rumble(
+        rumble_id,
+        {
+            "type": "darts_pending",
+            "data": {
+                "rumble_id": rumble_id,
                 "darts": [dart.model_dump() for dart in body.darts],
             },
         },

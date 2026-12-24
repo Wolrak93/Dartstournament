@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.match import Match, RoundType, Visit
 from app.models.special_event import EventType, SpecialEvent
+from app.repositories.rumble_repo import load_tournament_rumble
 
 
 async def create_special_event(
@@ -61,7 +62,7 @@ async def count_event_by_type_in_tournament(
     tournament_id: int,
     event_type: EventType,
 ) -> int:
-    """Return the total occurrence count of event_type across all matches in tournament.
+    """Return the total occurrence count of event_type in all games of a tournament.
 
     Sums the ``count`` column so that events that fire multiple times per visit
     (e.g. Tripel, Bull) are counted correctly.
@@ -75,7 +76,11 @@ async def count_event_by_type_in_tournament(
             SpecialEvent.event_type == event_type,
         )
     )
-    return int(result.scalar_one())
+    count = int(result.scalar_one())
+    rumble = await load_tournament_rumble(db, tournament_id)
+    if rumble is not None:
+        count += sum(c[event_type.value] for c in rumble.event_counts().values())
+    return count
 
 
 async def list_events_by_visit(

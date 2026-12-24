@@ -15,6 +15,7 @@ from app.models.tournament import (
     TournamentPlayer,
     TournamentStatus,
 )
+from app.repositories.rumble_repo import delete_tournament_rumble
 
 
 async def create_tournament(
@@ -88,6 +89,7 @@ async def delete_tournament(db: AsyncSession, tournament_id: int) -> None:
         await db.execute(delete(Visit).where(Visit.match_id.in_(match_ids)))
         await db.execute(delete(Match).where(Match.tournament_id == tournament_id))
 
+    await delete_tournament_rumble(db, tournament_id)
     await db.execute(
         delete(TournamentPlayer).where(TournamentPlayer.tournament_id == tournament_id)
     )

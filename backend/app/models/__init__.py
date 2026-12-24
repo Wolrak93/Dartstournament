@@ -1,6 +1,7 @@
 from app.models.bet import Bet
 from app.models.match import Match, Visit
 from app.models.player import Player
+from app.models.rumble import Rumble, RumbleParticipant, RumbleVisit
 from app.models.special_event import SpecialEvent
 from app.models.throw_profile import ThrowProfile
 from app.models.tournament import Tournament, TournamentPlayer
@@ -9,6 +10,9 @@ __all__ = [
     "Bet",
     "Match",
     "Player",
+    "Rumble",
+    "RumbleParticipant",
+    "RumbleVisit",
     "SpecialEvent",
     "ThrowProfile",
     "Tournament",

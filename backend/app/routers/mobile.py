@@ -15,6 +15,7 @@ from app.models.player import Player
 from app.models.special_event import EventType, SpecialEvent
 from app.models.tournament import Tournament, TournamentPlayer
 from app.repositories.player_repo import list_all_players
+from app.repositories.rumble_repo import load_tournament_rumble
 from app.repositories.tournament_player_repo import list_tournament_players
 from app.routers.tournaments import get_standings
 from app.schemas.mobile import (
@@ -35,6 +36,7 @@ from app.schemas.mobile import (
     MobileStatsResponse,
     MobileUpcomingMatch,
 )
+from app.services.betting import side_of
 from app.services.ko import TOTAL_KO_SPOTS
 from app.services.match import get_leg_score
 from app.services.referee import claim_error
@@ -129,18 +131,27 @@ async def mobile_matches(
 
     participants = await list_tournament_players(db, tournament.id)
     participant_ids = {entry.player_id for entry in participants}
-    own_role = next(
-        (
-            m
-            for m in matches
-            if m.referee_id == player.id and m.status != MatchStatus.finished
-        ),
-        None,
+    rumble = await load_tournament_rumble(db, tournament.id)
+    # Never the match itself: whoever has its role already may keep it anyway.
+    has_other_game = any(
+        referee_id == player.id and status != MatchStatus.finished
+        for referee_id, status in [
+            *((m.referee_id, m.status) for m in matches),
+            *([(rumble.rumble.referee_id, rumble.status)] if rumble else []),
+        ]
     )
 
     def referee_fields(match: Match) -> dict:
         name = player_map.get(match.referee_id)
-        error = claim_error(match, player, participant_ids, name, own_role)
+        error = claim_error(
+            player,
+            is_finished=match.status == MatchStatus.finished,
+            is_own_game=side_of(match, player.id) is not None,
+            referee_id=match.referee_id,
+            participant_ids=participant_ids,
+            referee_name=name,
+            has_other_game=has_other_game,
+        )
         return {
             "referee_id": match.referee_id,
             "referee_name": name,
@@ -406,9 +417,15 @@ async def _player_stats(
         .where(Match.tournament_id == tournament.id)
         .group_by(SpecialEvent.player_id, SpecialEvent.event_type)
     )
-    events: dict[int, dict[str, int]] = defaultdict(dict)
+    events: dict[int, Counter[str]] = defaultdict(Counter)
     for pid, event_type, count in events_result.all():
         events[pid][event_type.value] = count
+    # The Rumble counts for the special events only: the setup mode would distort
+    # averages, wins and losses.
+    rumble = await load_tournament_rumble(db, tournament.id)
+    if rumble is not None:
+        for pid, counts in rumble.event_counts().items():
+            events[pid].update(counts)
 
     stats = [
         MobilePlayerStats(

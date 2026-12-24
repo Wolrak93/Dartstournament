@@ -17,6 +17,7 @@ from app.routers import (
     mobile,
     players,
     referee,
+    rumble,
     throw_profiles,
     tournaments,
     ws,
@@ -78,6 +79,7 @@ app.include_router(mobile.router)
 app.include_router(betting.router)
 app.include_router(throw_profiles.router)
 app.include_router(referee.router)
+app.include_router(rumble.router)
 
 
 # ---------------------------------------------------------------------------

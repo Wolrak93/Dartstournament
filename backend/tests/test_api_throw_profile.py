@@ -262,7 +262,7 @@ def test_failed_calculation_falls_back_to_the_standard_table(
     async def fail(*_args):
         raise RuntimeError("broken")
 
-    monkeypatch.setattr("app.routers.matches.suggest_visit", fail)
+    monkeypatch.setattr("app.routers.entry.suggest_visit", fail)
     state = _state(client, match["id"])
     assert state["checkout_suggestion"]["text"] == "D20"
     assert state["checkout_plan"] is None
