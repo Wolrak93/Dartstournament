@@ -1,3 +1,4 @@
+import type { MatchStateResponse } from '../api/types'
 import doubleOutTable from '../data/double_out_checkouts.json'
 import singleOutTable from '../data/single_out_checkouts.json'
 
@@ -96,4 +97,28 @@ export function getSingleOutCheckout(
     leave: 0,
     text: trimmed,
   }
+}
+
+/**
+ * Checkout suggestion for the player who is throwing, also in the middle of a visit.
+ *
+ * @param remaining - score of the player's team before the visit
+ * @param pending   - darts already entered, but not confirmed
+ */
+export function currentCheckoutText(
+  state: MatchStateResponse,
+  remaining: number,
+  pending: { total: number; count: number },
+): string | null {
+  if (pending.count === 0) return state.checkout_suggestion?.text ?? null
+  const left = remaining - pending.total
+  const dartsLeft = 3 - pending.count
+  if (state.checkout_plan != null) {
+    // Never mixed with the standard tables; no entry e.g. after a bust
+    return state.checkout_plan[dartsLeft]?.[left] ?? null
+  }
+  const standard = state.single_out_mode
+    ? getSingleOutCheckout(left, dartsLeft)
+    : getDoubleOutCheckout(left, dartsLeft)
+  return standard?.text ?? null
 }

@@ -85,6 +85,7 @@ export interface MatchRead {
   winner_id: number | null
   starting_player_id: number | null
   status: MatchStatus
+  referee_id: number | null
 }
 
 // ---------------------------------------------------------------------------
@@ -149,6 +150,8 @@ export interface VisitRequest {
   bounce_flags: boolean[]
   robin_hood_flags: boolean[]
   dart_bands: string[]
+  // Visits of the match the sender knows; the server rejects a different number
+  known_visits?: number
 }
 
 export interface SpecialEventItem {
@@ -171,6 +174,12 @@ export interface VisitResponse {
   match_finished: boolean
   winner_id: number | null
   special_events: SpecialEventItem[]
+}
+
+/** Dart entered on the referee's phone, but not confirmed yet. */
+export interface PendingDart {
+  label: string
+  value: number
 }
 
 export interface CheckoutSuggestion {
@@ -218,6 +227,11 @@ export interface MatchStateResponse {
   // Personal suggestions for the rest of the visit: darts left → remaining score →
   // text. null: the current player has no throw profile
   checkout_plan: Record<number, Record<number, string>> | null
+  total_visits: number
+  betting_closed: boolean
+  // Referee on a phone; null: the match is entered on the laptop
+  referee_id: number | null
+  referee_name: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -247,6 +261,11 @@ export interface MobileLiveMatch {
   player3_name: string | null
   player4_id: number | null
   player4_name: string | null
+  // Referee on a phone; null: the match is entered on the laptop
+  referee_id: number | null
+  referee_name: string | null
+  // Whether the logged-in person could take the role now
+  can_referee: boolean
 }
 
 export interface MobileUpcomingMatch {
@@ -256,6 +275,11 @@ export interface MobileUpcomingMatch {
   player2_name: string
   player3_name: string | null
   player4_name: string | null
+  // Referee on a phone; null: the match is entered on the laptop
+  referee_id: number | null
+  referee_name: string | null
+  // Whether the logged-in person could take the role now
+  can_referee: boolean
 }
 
 export interface MobileCompletedMatch {

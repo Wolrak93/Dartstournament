@@ -21,6 +21,7 @@ import BracketPage from './mobile/screens/BracketPage'
 import StatisticsPage from './mobile/screens/StatisticsPage'
 import ProfilPage from './mobile/screens/ProfilPage'
 import WettenPage from './mobile/screens/WettenPage'
+import RefereePage from './mobile/referee/RefereePage'
 
 const router = createBrowserRouter([
   { path: '/', element: <HomeScreen /> },
@@ -49,6 +50,7 @@ const router = createBrowserRouter([
           { path: 'statistiken', element: <StatisticsPage /> },
           { path: 'profil', element: <ProfilPage /> },
           { path: 'wetten', element: <WettenPage /> },
+          { path: 'schiedsrichter/:matchId', element: <RefereePage /> },
         ],
       },
     ],
