@@ -61,6 +61,7 @@ function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
     winner_id: null,
     starting_player_id: 10,
     status: 'in_progress',
+    referee_id: null,
     ...overrides,
   }
 }
@@ -90,6 +91,10 @@ function makeMatchState(overrides: Partial<MatchStateResponse> = {}): MatchState
     single_out_mode: false,
     checkout_suggestion: null,
     checkout_plan: null,
+    total_visits: 0,
+    betting_closed: true,
+    referee_id: null,
+    referee_name: null,
     ...overrides,
   }
 }

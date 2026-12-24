@@ -9,6 +9,8 @@ import SpielePage from '../mobile/screens/SpielePage'
 vi.mock('../api/client', () => ({ getMobileMatches: vi.fn(), getMatchState: vi.fn() }))
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: vi.fn() }))
 
+const NO_REFEREE = { referee_id: null, referee_name: null, can_referee: false }
+
 const LIVE: MobileLiveMatch = {
   match_id: 5,
   round_type: 'vorrunde',
@@ -20,6 +22,7 @@ const LIVE: MobileLiveMatch = {
   player3_name: null,
   player4_id: null,
   player4_name: null,
+  ...NO_REFEREE,
 }
 
 const NO_PARTNERS = { player3_name: null, player4_name: null }
@@ -28,7 +31,7 @@ const makeMatches = (overrides: Partial<MobileMatchesResponse> = {}): MobileMatc
   tournament_id: 1,
   live: [LIVE],
   upcoming: [
-    { match_id: 6, round_type: 'ko', player1_name: 'Jonas', player2_name: 'Lena', ...NO_PARTNERS },
+    { match_id: 6, round_type: 'ko', player1_name: 'Jonas', player2_name: 'Lena', ...NO_PARTNERS, ...NO_REFEREE },
   ],
   completed: [
     { match_id: 3, round_type: 'vorrunde', player1_name: 'Philipp', player2_name: 'Henrik', winner_name: 'Philipp', ...NO_PARTNERS },
@@ -61,6 +64,10 @@ const makeState = (overrides: Partial<MatchStateResponse> = {}): MatchStateRespo
   single_out_mode: false,
   checkout_suggestion: null,
   checkout_plan: null,
+  total_visits: 0,
+  betting_closed: true,
+  referee_id: null,
+  referee_name: null,
   ...overrides,
 })
 

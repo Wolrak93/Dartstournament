@@ -24,6 +24,7 @@ import type {
   BettingOverview,
   MobileBettingResponse,
   BetSide,
+  PendingDart,
 } from './types'
 
 import { getToken } from '../mobile/mobileAuth'
@@ -97,7 +98,7 @@ async function apiGetAuth<T>(path: string): Promise<T> {
 }
 
 async function apiSendAuth(
-  method: 'PUT' | 'DELETE',
+  method: 'POST' | 'PUT' | 'DELETE',
   path: string,
   body?: unknown,
 ): Promise<void> {
@@ -229,6 +230,43 @@ export const saveThrowProfile = (profile: ThrowProfile): Promise<void> =>
 
 export const deleteThrowProfile = (): Promise<void> =>
   apiSendAuth('DELETE', '/mobile/throw-profile')
+
+// ---------------------------------------------------------------------------
+// Referee on the phone (the laptop uses the functions without a token above)
+// ---------------------------------------------------------------------------
+
+export const claimReferee = (matchId: number): Promise<void> =>
+  apiSendAuth('PUT', `/mobile/matches/${matchId}/referee`)
+
+export const releaseReferee = (matchId: number): Promise<void> =>
+  apiSendAuth('DELETE', `/mobile/matches/${matchId}/referee`)
+
+// Shows the darts entered so far on the laptop.
+export const sendPendingDarts = (
+  matchId: number,
+  knownVisits: number,
+  darts: PendingDart[],
+): Promise<void> =>
+  apiSendAuth('POST', `/mobile/matches/${matchId}/darts`, {
+    known_visits: knownVisits,
+    darts,
+  })
+
+export const refereeBullThrow = (matchId: number, body: BullThrowRequest): Promise<void> =>
+  apiSendAuth('POST', `/matches/${matchId}/bull-throw`, body)
+
+export const refereeStartMatch = (matchId: number): Promise<void> =>
+  apiSendAuth('POST', `/matches/${matchId}/start`)
+
+export const refereeRecordVisit = (matchId: number, body: VisitRequest): Promise<void> =>
+  apiSendAuth('POST', `/matches/${matchId}/visits`, body)
+
+export const refereeUndoVisit = (matchId: number, knownVisits: number): Promise<void> =>
+  apiSendAuth('DELETE', `/matches/${matchId}/visits/last?known_visits=${knownVisits}`)
+
+// ---------------------------------------------------------------------------
+// Betting
+// ---------------------------------------------------------------------------
 
 export const getBetting = (tournamentId: number): Promise<BettingOverview> =>
   apiGet<BettingOverview>(`/tournaments/${tournamentId}/betting`)
