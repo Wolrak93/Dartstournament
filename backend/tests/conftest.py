@@ -22,8 +22,17 @@ import app.models  # noqa: F401
 import app.services.referee as referee_service
 from app.database import Base, get_db
 from app.main import app
+from app.routers.admin import require_admin
 from app.services.match import Dart, DartBand
 from app.websocket import manager
+
+
+@pytest.fixture(autouse=True)
+def unlocked_start_page() -> Iterator[None]:
+    """No test needs the admin PIN, except those in test_admin.py."""
+    app.dependency_overrides[require_admin] = lambda: None
+    yield
+    app.dependency_overrides.pop(require_admin, None)
 
 
 def _miss() -> Dart:
