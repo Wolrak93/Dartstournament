@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { sendPendingDarts } from '../../api/client'
 import type { PendingDart } from '../../api/types'
 
 /**
@@ -7,7 +6,8 @@ import type { PendingDart } from '../../api/types'
  * afterwards only the newest darts are sent, so they can never arrive out of order.
  */
 export function usePendingDarts(
-  matchId: number,
+  /** Must be a stable reference. */
+  send: (knownVisits: number, darts: PendingDart[]) => Promise<void>,
   knownVisits: number,
 ): (darts: PendingDart[]) => void {
   const isSending = useRef(false)
@@ -30,12 +30,12 @@ export function usePendingDarts(
           const { current } = next
           next.current = null
           // The display must never block the entry.
-          await sendPendingDarts(matchId, visits.current, current).catch(() => undefined)
+          await send(visits.current, current).catch(() => undefined)
         }
         isSending.current = false
       }
       void sendNext()
     },
-    [matchId],
+    [send],
   )
 }

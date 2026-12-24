@@ -4,6 +4,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.schemas.rumble import RumbleStateResponse
+
 # --- Auth ---
 
 class MobileLoginRequest(BaseModel):
@@ -65,11 +67,17 @@ class MobileCompletedMatch(BaseModel):
     winner_name: str  # "A & B" in doubles
 
 
+class MobileRumble(BaseModel):
+    state: RumbleStateResponse
+    can_referee: bool  # whether the requesting person could take the role now
+
+
 class MobileMatchesResponse(BaseModel):
     tournament_id: int | None
     live: list[MobileLiveMatch]
     upcoming: list[MobileUpcomingMatch]
     completed: list[MobileCompletedMatch]
+    rumble: MobileRumble | None = None  # in any status
 
 
 # --- Standings ---
@@ -124,6 +132,7 @@ class MobileBracketResponse(BaseModel):
     tournament_id: int | None
     ko_rounds: list[MobileBracketRound]
     nebenrunde: list[MobileNebenrundeMatch]
+    rumble: RumbleStateResponse | None = None
 
 
 # --- Stats ---
@@ -158,6 +167,7 @@ class MobileProfileResponse(BaseModel):
     bonus_points: int
     # How far the player has come, e.g. "Im Halbfinale"; None in the Vorrunde
     ko_standing: str | None
+    is_rumble_winner: bool = False
     # Whole tournament
     wins: int
     losses: int

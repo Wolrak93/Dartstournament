@@ -17,6 +17,7 @@ from app.models.tournament import Tournament, TournamentPlayer
 from app.repositories.player_repo import list_all_players
 from app.repositories.rumble_repo import load_tournament_rumble
 from app.repositories.tournament_player_repo import list_tournament_players
+from app.routers.rumble_state import build_rumble_state
 from app.routers.tournaments import get_standings
 from app.schemas.mobile import (
     MobileBracketMatch,
@@ -31,6 +32,7 @@ from app.schemas.mobile import (
     MobilePlayerStats,
     MobileProfileResponse,
     MobileRegisterRequest,
+    MobileRumble,
     MobileStandingEntry,
     MobileStandingsResponse,
     MobileStatsResponse,
@@ -141,21 +143,28 @@ async def mobile_matches(
         ]
     )
 
-    def referee_fields(match: Match) -> dict:
-        name = player_map.get(match.referee_id)
+    def can_referee(
+        referee_id: int | None, status: MatchStatus, *, is_own_game: bool
+    ) -> bool:
         error = claim_error(
             player,
-            is_finished=match.status == MatchStatus.finished,
-            is_own_game=side_of(match, player.id) is not None,
-            referee_id=match.referee_id,
+            is_finished=status == MatchStatus.finished,
+            is_own_game=is_own_game,
+            referee_id=referee_id,
             participant_ids=participant_ids,
-            referee_name=name,
+            referee_name=player_map.get(referee_id),
             has_other_game=has_other_game,
         )
+        return error is None and referee_id != player.id
+
+    def referee_fields(match: Match) -> dict:
+        is_own = side_of(match, player.id) is not None
         return {
             "referee_id": match.referee_id,
-            "referee_name": name,
-            "can_referee": error is None and match.referee_id != player.id,
+            "referee_name": player_map.get(match.referee_id),
+            "can_referee": can_referee(
+                match.referee_id, match.status, is_own_game=is_own
+            ),
         }
 
     live, upcoming, completed = [], [], []
@@ -201,11 +210,23 @@ async def mobile_matches(
                 winner_name=" & ".join(name for name in winners if name is not None),
             ))
 
+    mobile_rumble = None
+    if rumble is not None:
+        mobile_rumble = MobileRumble(
+            state=await build_rumble_state(db, rumble),
+            can_referee=can_referee(
+                rumble.rumble.referee_id,
+                rumble.status,
+                is_own_game=player.id in rumble.player_ids,
+            ),
+        )
+
     return MobileMatchesResponse(
         tournament_id=tournament.id,
         live=live,
         upcoming=upcoming,
         completed=completed,
+        rumble=mobile_rumble,
     )
 
 
@@ -358,10 +379,12 @@ async def mobile_bracket(
         for m in lightning_matches
     ]
 
+    rumble = await load_tournament_rumble(db, tournament.id)
     return MobileBracketResponse(
         tournament_id=tournament.id,
         ko_rounds=ko_rounds,
         nebenrunde=nebenrunde,
+        rumble=await build_rumble_state(db, rumble) if rumble is not None else None,
     )
 
 
@@ -487,6 +510,10 @@ async def mobile_me(
     if tournament is None:
         return profile
     profile.tournament_id = tournament.id
+    rumble = await load_tournament_rumble(db, tournament.id)
+    profile.is_rumble_winner = (
+        rumble is not None and rumble.state.winner_id == current_player.id
+    )
 
     # Same calculation as the main screen, so both always show the same rank.
     for entry in await get_standings(tournament.id, db):

@@ -644,3 +644,55 @@ def test_start_on_the_laptop_opens_nothing(client: TestClient, events: list):
     rumble_id, _, _ = _rumble(client)
     _start_rumble(client, rumble_id)
     assert _of_type(events, "tournament", "rumble_opened") == []
+
+
+# --- Overviews on the phone ---
+
+
+def _mobile(client: TestClient, page: str, player_id: int) -> dict:
+    return client.get(f"/mobile/{page}", headers=_auth(player_id)).json()
+
+
+def test_phone_shows_the_rumble(client: TestClient):
+    rumble_id, players, _ = _rumble(client)
+    _play_until_checkout(client, rumble_id)
+    state = _rumble_state(client, rumble_id)
+    assert state["checkout_suggestion"] is not None
+    assert _mobile(client, "matches", players["Mike"])["rumble"]["state"] == state
+    assert _mobile(client, "bracket", players["Mike"])["rumble"] == state
+
+
+def test_phone_without_a_rumble(client: TestClient):
+    _, _, players = _setup(client)
+    assert _mobile(client, "matches", players["Mike"])["rumble"] is None
+    assert _mobile(client, "bracket", players["Mike"])["rumble"] is None
+
+
+def test_phone_offers_the_role_to_finalists(client: TestClient):
+    rumble_id, players, matches = _rumble(client)
+    guest = _create_player(client, "Lena")
+
+    def can_referee(player_id: int) -> bool:
+        return _mobile(client, "matches", player_id)["rumble"]["can_referee"]
+
+    assert can_referee(players["Mike"])
+    assert can_referee(players["Joachim"])  # although Joachim takes part
+    assert not can_referee(players["Lars"])
+    assert not can_referee(guest)
+
+    # Not to the referee themselves, nor to somebody else but Joachim
+    _claim_rumble(client, rumble_id, players["Mike"])
+    assert not can_referee(players["Mike"])
+    assert not can_referee(players["Philipp"])
+    assert can_referee(players["Joachim"])
+
+    # The referee of another open game has to finish it first.
+    client.delete(f"/rumbles/{rumble_id}/referee")
+    _claim(client, _match(matches, players["Mike"]), players["Mike"])
+    assert not can_referee(players["Mike"])
+
+
+def test_phone_offers_no_role_after_the_end(client: TestClient):
+    rumble_id, players, _ = _rumble(client)
+    _play_to_the_end(client, rumble_id)
+    assert not _mobile(client, "matches", players["Mike"])["rumble"]["can_referee"]

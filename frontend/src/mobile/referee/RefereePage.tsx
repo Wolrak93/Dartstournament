@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import {
   getMatch,
   getMatchState,
@@ -9,16 +9,18 @@ import {
   refereeStartMatch,
   refereeUndoVisit,
   releaseReferee,
+  sendPendingDarts,
 } from '../../api/client'
-import type { MatchRead, MatchStateResponse } from '../../api/types'
+import type { MatchRead, MatchStateResponse, PendingDart } from '../../api/types'
 import { useWebSocket } from '../../hooks/useWebSocket'
 import { toVisitRequest, type DartField } from '../../utils/dartFields'
-import { errorText } from '../errorText'
 import { getStoredPlayerId } from '../mobileAuth'
 import BullThrowStep from './BullThrowStep'
 import DartEntry from './DartEntry'
+import { RefereeFooter, RefereeLoading, RoleLost } from './RefereeParts'
 import { teamIds, teamName, type PlayerMap } from './teams'
 import { usePendingDarts } from './usePendingDarts'
+import { useRefereeAction } from './useRefereeAction'
 import './RefereePage.css'
 
 interface MatchData {
@@ -27,39 +29,28 @@ interface MatchData {
   players: PlayerMap
 }
 
-interface PageError {
-  text: string
-  /** Set if the answer got lost: the state in which the action was sent. */
-  sentIn: MatchStateResponse | null
-}
-
-const hasProgressed = (before: MatchStateResponse, after: MatchStateResponse) =>
-  after.total_visits !== before.total_visits || after.status !== before.status
-
 export default function RefereePage() {
   const matchId = Number(useParams<{ matchId: string }>().matchId)
-  const navigate = useNavigate()
   const { lastEvent } = useWebSocket('match', matchId)
 
   const [data, setData] = useState<MatchData | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
-  const [error, setError] = useState<PageError | null>(null)
-  const [busy, setBusy] = useState(false)
   const [isLegDone, setIsLegDone] = useState(false)
-  const [isLeaving, setIsLeaving] = useState(false)
-  const busyRef = useRef(false)
-  const latestLoad = useRef(0)
+  const startedLoads = useRef(0)
+  const shownLoad = useRef(0)
 
-  // Only the newest answer counts, because events and own actions both load.
+  // Events and own actions both load. An older answer never replaces a newer one, but
+  // it counts while the newer one is missing: the entry must not go on with old data.
   const load = useCallback(async (): Promise<MatchStateResponse> => {
-    latestLoad.current += 1
-    const ownLoad = latestLoad.current
+    startedLoads.current += 1
+    const ownLoad = startedLoads.current
     const [match, state, players] = await Promise.all([
       getMatch(matchId),
       getMatchState(matchId),
       getPlayers(),
     ])
-    if (ownLoad === latestLoad.current) {
+    if (ownLoad > shownLoad.current) {
+      shownLoad.current = ownLoad
       setData({ match, state, players: new Map(players.map((p) => [p.id, p])) })
       setLoadFailed(false)
     }
@@ -71,68 +62,27 @@ export default function RefereePage() {
     load().catch(() => setLoadFailed(true))
   }, [load, lastEvent])
 
-  const sendDarts = usePendingDarts(matchId, data?.state.total_visits ?? 0)
+  const { busy, errorText, run, leave } = useRefereeAction(data?.state ?? null, load)
+
+  const send = useCallback(
+    (knownVisits: number, darts: PendingDart[]) => sendPendingDarts(matchId, knownVisits, darts),
+    [matchId],
+  )
+  const sendDarts = usePendingDarts(send, data?.state.total_visits ?? 0)
 
   if (data === null) {
-    return loadFailed ? (
-      <div className="mobile-error" role="alert">
-        <p>Das Match konnte nicht geladen werden.</p>
-        <button type="button" onClick={() => void load().catch(() => setLoadFailed(true))}>
-          Erneut versuchen
-        </button>
-      </div>
-    ) : (
-      <p className="mobile-hint">Lädt…</p>
+    return (
+      <RefereeLoading
+        error={loadFailed ? 'Das Match konnte nicht geladen werden.' : null}
+        onRetry={() => void load().catch(() => setLoadFailed(true))}
+      />
     )
   }
 
   const { match, state, players } = data
 
   if (state.referee_id !== getStoredPlayerId()) {
-    return (
-      <div className="referee-step">
-        <p className="referee-result">
-          {state.referee_name !== null
-            ? `${state.referee_name} ist jetzt Schiedsrichter.`
-            : 'Du bist nicht mehr Schiedsrichter.'}
-        </p>
-        <Link to="/mobile/spiele" className="referee-link">
-          Zu den Spielen
-        </Link>
-      </div>
-    )
-  }
-
-  const showError = (err: unknown) =>
-    setError({ text: errorText(err), sentIn: err instanceof TypeError ? state : null })
-
-  // Once the match has moved on, "try again" would lead to a second entry.
-  const visibleError =
-    error !== null && (error.sentIn === null || !hasProgressed(error.sentIn, state))
-      ? error.text
-      : null
-
-  /** Runs one action at a time and returns the new state, or null if it failed. */
-  const run = async (action: () => Promise<void>): Promise<MatchStateResponse | null> => {
-    if (busyRef.current) return null
-    busyRef.current = true
-    setBusy(true)
-    setError(null)
-    try {
-      await action()
-      return await load()
-    } catch (err) {
-      const next = await load().catch(() => null)
-      // The answer got lost, but the server has saved the action.
-      if (err instanceof TypeError && next !== null && hasProgressed(state, next)) {
-        return next
-      }
-      showError(err)
-      return null
-    } finally {
-      busyRef.current = false
-      setBusy(false)
-    }
+    return <RoleLost refereeName={state.referee_name} />
   }
 
   const confirm = async (darts: DartField[]) => {
@@ -157,26 +107,7 @@ export default function RefereePage() {
     sendDarts([])
   }
 
-  const leave = async () => {
-    if (busyRef.current) return
-    busyRef.current = true
-    setBusy(true)
-    try {
-      await releaseReferee(matchId)
-      navigate('/mobile/spiele')
-    } catch (err) {
-      showError(err)
-      busyRef.current = false
-      setBusy(false)
-      load().catch(() => undefined)
-    }
-  }
-
-  const undoButton = state.total_visits > 0 && (
-    <button type="button" onClick={() => void undo()} disabled={busy}>
-      ↩ Letzten Wurf korrigieren
-    </button>
-  )
+  const release = () => void leave(() => releaseReferee(matchId))
 
   const renderStep = () => {
     if (state.status === 'finished') {
@@ -190,7 +121,7 @@ export default function RefereePage() {
           <button
             type="button"
             className="referee-primary"
-            onClick={() => void leave()}
+            onClick={release}
             disabled={busy}
           >
             Fertig
@@ -238,33 +169,19 @@ export default function RefereePage() {
 
   return (
     <div className="referee-page">
-      {visibleError !== null && (
+      {errorText !== null && (
         <p className="referee-error" role="alert">
-          {visibleError}
+          {errorText}
         </p>
       )}
       {renderStep()}
-      <div className="referee-footer">
-        {isLeaving ? (
-          <>
-            <button type="button" onClick={() => setIsLeaving(false)}>
-              Abbrechen
-            </button>
-            <button type="button" onClick={() => void leave()} disabled={busy}>
-              Ja, abgeben
-            </button>
-          </>
-        ) : (
-          <>
-            {undoButton}
-            {state.status !== 'finished' && (
-              <button type="button" onClick={() => setIsLeaving(true)}>
-                Schiedsrichter abgeben
-              </button>
-            )}
-          </>
-        )}
-      </div>
+      <RefereeFooter
+        canUndo={state.total_visits > 0}
+        onUndo={() => void undo()}
+        canLeave={state.status !== 'finished'}
+        onLeave={release}
+        busy={busy}
+      />
     </div>
   )
 }

@@ -526,4 +526,18 @@ describe('RefereePage', () => {
       expect(await screen.findByRole('button', { name: 'Bestätigen' })).toBeInTheDocument()
     })
   })
+
+  it('shows the saved visit even while a newer event still loads', async () => {
+    const { rerender } = render(page())
+    await tap('20')
+    let answer: (state: MatchStateResponse) => void = () => undefined
+    vi.mocked(getMatchState)
+      .mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+      .mockReturnValue(new Promise(() => undefined))
+    await tap('Bestätigen')
+    lastEvent = { type: 'visit_recorded', data: {} }
+    rerender(page())
+    answer({ ...STATE, current_player_id: 20, total_visits: 5 })
+    expect(await screen.findByText('Mike wirft')).toBeInTheDocument()
+  })
 })

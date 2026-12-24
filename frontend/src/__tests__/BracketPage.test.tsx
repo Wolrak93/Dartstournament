@@ -5,8 +5,9 @@ import { getMobileBracket } from '../api/client'
 import type { MobileBracketMatch, MobileBracketResponse } from '../api/types'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import BracketPage from '../mobile/screens/BracketPage'
+import { makeFinishedRumble, makeFinishRumble } from './rumbleFixtures'
 
-vi.mock('../api/client', () => ({ getMobileBracket: vi.fn() }))
+vi.mock('../api/client', () => ({ getMobileBracket: vi.fn(), getRumbleState: vi.fn() }))
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: vi.fn() }))
 
 const OPEN_SLOT: MobileBracketMatch = {
@@ -37,6 +38,7 @@ const makeBracket = (overrides: Partial<MobileBracketResponse> = {}): MobileBrac
     { match_id: 20, round_number: 1, player1_name: 'Janni', player2_name: 'Elina', winner_name: 'Elina', is_completed: true },
     { match_id: 21, round_number: 2, player1_name: 'Lena', player2_name: 'Janni', winner_name: null, is_completed: false },
   ],
+  rumble: null,
   ...overrides,
 })
 
@@ -111,5 +113,31 @@ describe('BracketPage', () => {
     await waitFor(() =>
       expect(screen.getByRole('img', { name: 'Sieger' }).parentElement).toHaveTextContent('Henrik'),
     )
+  })
+
+  it('shows the Rumble between semi-finals and final', async () => {
+    const [quarterFinals, final] = makeBracket().ko_rounds
+    vi.mocked(getMobileBracket).mockResolvedValue(
+      makeBracket({
+        ko_rounds: [quarterFinals, { label: 'Halbfinale', matches: [OPEN_SLOT] }, final],
+        rumble: makeFinishRumble(),
+      }),
+    )
+    render(<BracketPage />)
+    const rumble = await screen.findByRole('region', { name: 'Rumble' })
+    expect(within(rumble).getByText('4 noch dabei · Hürde 60')).toBeInTheDocument()
+    expect(within(rumble).getByText('Rest 40')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Viertelfinale',
+      'Halbfinale',
+      'Rumble',
+      'Finale',
+    ])
+  })
+
+  it('names the winner of the Rumble', async () => {
+    vi.mocked(getMobileBracket).mockResolvedValue(makeBracket({ rumble: makeFinishedRumble() }))
+    render(<BracketPage />)
+    expect(await screen.findByText('Rumble-Sieger: Cem')).toBeInTheDocument()
   })
 })

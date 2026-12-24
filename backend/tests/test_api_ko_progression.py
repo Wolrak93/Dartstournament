@@ -474,6 +474,27 @@ def test_profile_standing_follows_the_ko_phase(client: TestClient):
     assert _standing(client, not_qualified) == "In der Nebenrunde"
 
 
+def test_profile_names_the_rumble_winner(client: TestClient):
+    tid = _start_ko(client)
+    _play_to_the_last_round(client, tid)
+    bracket = _bracket(client, tid)
+    finalists = _players(bracket["final"])
+    losers = set().union(*map(_players, bracket["semi_finals"])) - finalists
+
+    def profile(player_id: int) -> dict:
+        token = create_mobile_token(player_id=player_id, name="x")
+        headers = {"Authorization": f"Bearer {token}"}
+        return client.get("/mobile/me", headers=headers).json()
+
+    everybody = [p["player_id"] for p in _rumble(client, tid)["players"]]
+    assert not any(profile(pid)["is_rumble_winner"] for pid in everybody)
+    winner = _finish_rumble(client, tid)
+    everybody += finalists
+    assert [pid for pid in everybody if profile(pid)["is_rumble_winner"]] == [winner]
+    for player_id in losers:
+        assert profile(player_id)["ko_standing"] == "Im Halbfinale verloren"
+
+
 def test_profile_standing_of_a_spectator(client: TestClient):
     _start_ko(client)
     guest = client.post("/players", json={"name": "Guest"}).json()["id"]

@@ -26,6 +26,7 @@ function TournamentStats({ me }: { me: MobileProfileResponse }) {
         <h2 className="mobile-heading">Aktueller Stand</h2>
         <div className="profil-standing">
           <p className="profil-rank">{me.ko_standing ?? `Platz ${me.rank}`}</p>
+          {me.is_rumble_winner && <p className="profil-rumble">Rumble-Sieger</p>}
           <p>
             {me.ko_standing === null
               ? `${points} Punkte in der Vorrunde`

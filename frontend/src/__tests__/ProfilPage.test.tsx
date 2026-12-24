@@ -25,6 +25,7 @@ const makeProfile = (overrides: Partial<MobileProfileResponse> = {}): MobileProf
   photo_url: '/static/Lars.png',
   rank: 3,
   ko_standing: null,
+  is_rumble_winner: false,
   total_points: 4.7244,
   bonus_points: 430,
   wins: 5,
@@ -122,5 +123,14 @@ describe('ProfilPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Abmelden' }))
     expect(screen.getByText('Login page')).toBeInTheDocument()
     expect(isLoggedIn()).toBe(false)
+  })
+
+  it('shows the title of the Rumble winner next to the KO result', async () => {
+    vi.mocked(getMobileMe).mockResolvedValue(
+      makeProfile({ ko_standing: 'Im Halbfinale verloren', is_rumble_winner: true }),
+    )
+    renderProfile()
+    expect(await screen.findByText('Rumble-Sieger')).toBeInTheDocument()
+    expect(screen.getByText('Im Halbfinale verloren')).toBeInTheDocument()
   })
 })

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -19,14 +18,11 @@ from app.repositories.rumble_repo import (
 )
 from app.repositories.special_event_repo import count_event_by_type_in_tournament
 from app.repositories.tournament_repo import get_tournament_by_id
-from app.routers.entry import parse_darts, suggest_checkout
+from app.routers.entry import parse_darts
 from app.routers.mobile import get_optional_player
+from app.routers.rumble_state import build_rumble_state
 from app.schemas.match import SpecialEventItem, VisitRequest
-from app.schemas.rumble import (
-    RumblePlayerRead,
-    RumbleStateResponse,
-    RumbleVisitResponse,
-)
+from app.schemas.rumble import RumbleStateResponse, RumbleVisitResponse
 from app.services.referee import ensure_current, ensure_may_enter, hold_match_lock
 from app.services.tournament_status import sync_tournament_status
 from app.websocket import manager
@@ -39,48 +35,6 @@ async def get_rumble_or_404(db: AsyncSession, rumble_id: int) -> RumbleGame:
     if game is None:
         raise not_found("Rumble", rumble_id)
     return game
-
-
-async def _build_state(db: AsyncSession, game: RumbleGame) -> RumbleStateResponse:
-    rumble, state = game.rumble, game.state
-    ids = [*game.player_ids, rumble.referee_id]
-    result = await db.execute(select(Player.id, Player.name).where(Player.id.in_(ids)))
-    names = {player_id: name for player_id, name in result.all()}
-
-    suggestion, plan = None, None
-    current = next(
-        (p for p in state.players if p.player_id == state.current_player_id), None
-    )
-    if current is not None and current.remaining is not None:
-        suggestion, plan = await suggest_checkout(
-            db, current.player_id, current.remaining, single_out=False
-        )
-
-    return RumbleStateResponse(
-        rumble_id=rumble.id,
-        tournament_id=rumble.tournament_id,
-        status=game.status,
-        hurdle=state.hurdle,
-        current_player_id=state.current_player_id,
-        winner_id=state.winner_id,
-        players=[
-            RumblePlayerRead(
-                player_id=p.player_id,
-                name=names.get(p.player_id, "?"),
-                target=p.target,
-                remaining=p.remaining,
-                visits_left=p.visits_left,
-                is_safe=p.is_safe,
-                out_position=p.out_position,
-            )
-            for p in state.players
-        ],
-        total_visits=len(game.visits),
-        checkout_suggestion=suggestion,
-        checkout_plan=plan,
-        referee_id=rumble.referee_id,
-        referee_name=names.get(rumble.referee_id),
-    )
 
 
 async def _announce_overview(rumble: Rumble, event_type: str = "rumble_update") -> None:
@@ -103,14 +57,14 @@ async def get_tournament_rumble(
     if await get_tournament_by_id(db, tournament_id) is None:
         raise not_found("Tournament", tournament_id)
     game = await load_tournament_rumble(db, tournament_id)
-    return await _build_state(db, game) if game is not None else None
+    return await build_rumble_state(db, game) if game is not None else None
 
 
 @router.get("/rumbles/{rumble_id}/state", response_model=RumbleStateResponse)
 async def get_rumble_state(
     rumble_id: int, db: AsyncSession = Depends(get_db)
 ) -> RumbleStateResponse:
-    return await _build_state(db, await get_rumble_or_404(db, rumble_id))
+    return await build_rumble_state(db, await get_rumble_or_404(db, rumble_id))
 
 
 @router.post(
@@ -138,7 +92,7 @@ async def start_rumble(
     if player is not None:
         # The laptop may still show an overview page.
         await _announce_overview(game.rumble, "rumble_opened")
-    return await _build_state(db, game)
+    return await build_rumble_state(db, game)
 
 
 @router.post(

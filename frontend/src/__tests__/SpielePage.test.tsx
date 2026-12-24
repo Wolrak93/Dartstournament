@@ -2,16 +2,30 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { claimReferee, getMatchState, getMobileMatches } from '../api/client'
-import type { MatchStateResponse, MobileLiveMatch, MobileMatchesResponse } from '../api/types'
+import {
+  claimReferee,
+  claimRumbleReferee,
+  getMatchState,
+  getMobileMatches,
+  getRumbleState,
+} from '../api/client'
+import type {
+  MatchStateResponse,
+  MobileLiveMatch,
+  MobileMatchesResponse,
+  RumbleState,
+} from '../api/types'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import { setToken } from '../mobile/mobileAuth'
 import SpielePage from '../mobile/screens/SpielePage'
+import { makeFinishedRumble, makeFinishRumble, makeRumble } from './rumbleFixtures'
 
 vi.mock('../api/client', () => ({
   getMobileMatches: vi.fn(),
   getMatchState: vi.fn(),
   claimReferee: vi.fn(),
+  claimRumbleReferee: vi.fn(),
+  getRumbleState: vi.fn(),
 }))
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: vi.fn() }))
 
@@ -43,6 +57,7 @@ const makeMatches = (overrides: Partial<MobileMatchesResponse> = {}): MobileMatc
     { match_id: 3, round_type: 'vorrunde', player1_name: 'Philipp', player2_name: 'Henrik', winner_name: 'Philipp', ...NO_PARTNERS },
     { match_id: 4, round_type: 'lightning', player1_name: 'Jens', player2_name: 'Janni', winner_name: 'Janni', ...NO_PARTNERS },
   ],
+  rumble: null,
   ...overrides,
 })
 
@@ -78,7 +93,7 @@ const makeState = (overrides: Partial<MatchStateResponse> = {}): MatchStateRespo
 })
 
 // Latest event per channel, as returned by the mocked useWebSocket.
-let events: { match: WsEvent | null; tournament: WsEvent | null }
+let events: { match: WsEvent | null; rumble: WsEvent | null; tournament: WsEvent | null }
 
 const page = () => (
   <MemoryRouter initialEntries={['/mobile/spiele']}>
@@ -86,6 +101,7 @@ const page = () => (
       <Route path="/mobile/spiele" element={<SpielePage />} />
       <Route path="/mobile/schiedsrichter/5" element={<p>Entry of match 5</p>} />
       <Route path="/mobile/schiedsrichter/6" element={<p>Entry of match 6</p>} />
+      <Route path="/mobile/rumble/1" element={<p>Entry of the Rumble</p>} />
     </Routes>
   </MemoryRouter>
 )
@@ -93,11 +109,11 @@ const page = () => (
 describe('SpielePage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    events = { match: null, tournament: null }
+    events = { match: null, rumble: null, tournament: null }
     localStorage.clear()
     setToken('t', 7, 'Lena')
     vi.mocked(useWebSocket).mockImplementation((channel) => ({
-      lastEvent: channel === 'rumble' ? null : events[channel],
+      lastEvent: events[channel],
       isConnected: true,
     }))
     vi.mocked(getMobileMatches).mockResolvedValue(makeMatches())
@@ -169,7 +185,7 @@ describe('SpielePage', () => {
   })
 
   it('explains when there is no tournament and opens no connection', async () => {
-    vi.mocked(getMobileMatches).mockResolvedValue({ tournament_id: null, live: [], upcoming: [], completed: [] })
+    vi.mocked(getMobileMatches).mockResolvedValue({ tournament_id: null, live: [], upcoming: [], completed: [], rumble: null })
     render(page())
     expect(await screen.findByText('Zurzeit gibt es kein aktives Turnier.')).toBeInTheDocument()
     expect(useWebSocket).not.toHaveBeenCalled()
@@ -261,6 +277,70 @@ describe('SpielePage', () => {
       render(page())
       await userEvent.click(await screen.findByRole('link', { name: 'Zur Eingabe' }))
       expect(screen.getByText('Entry of match 5')).toBeInTheDocument()
+    })
+  })
+
+  describe('Rumble', () => {
+    const serve = (state: RumbleState, canReferee = false) =>
+      vi.mocked(getMobileMatches).mockResolvedValue({
+        tournament_id: 1,
+        live: [],
+        upcoming: [],
+        completed: [],
+        rumble: { state, can_referee: canReferee },
+      })
+    const section = async (name: string) => within(await screen.findByRole('region', { name }))
+
+    it('shows a running Rumble live', async () => {
+      serve(makeFinishRumble())
+      const { rerender } = render(page())
+      const live = await section('Live')
+      expect(live.getByText('Rumble')).toBeInTheDocument()
+      expect(live.getAllByRole('listitem')).toHaveLength(4)
+      expect(live.getByText('Rest 40')).toBeInTheDocument()
+      expect(live.queryByText('Gerade läuft kein Match.')).not.toBeInTheDocument()
+
+      vi.mocked(getRumbleState).mockResolvedValue(makeRumble({ hurdle: 100 }))
+      events.rumble = { type: 'rumble_visit', data: {} }
+      rerender(page())
+      expect(await live.findByText('4 noch dabei · Hürde 100')).toBeInTheDocument()
+      expect(getRumbleState).toHaveBeenCalledWith(1)
+    })
+
+    it('shows the next Rumble with its order', async () => {
+      serve(makeRumble({ status: 'pending' }))
+      render(page())
+      const upcoming = await section('Nächste Matches')
+      expect(upcoming.getByText('Rumble')).toBeInTheDocument()
+      expect(upcoming.getByText('Anna, Ben, Cem, Dora')).toBeInTheDocument()
+      expect((await section('Live')).getByText('Gerade läuft kein Match.')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Ich bin Schiedsrichter' })).not.toBeInTheDocument()
+    })
+
+    it('lets a finalist volunteer', async () => {
+      serve(makeRumble({ status: 'pending' }), true)
+      vi.mocked(claimRumbleReferee).mockResolvedValue()
+      render(page())
+      await userEvent.click(await screen.findByRole('button', { name: 'Ich bin Schiedsrichter' }))
+      expect(claimRumbleReferee).toHaveBeenCalledWith(1)
+      expect(await screen.findByText('Entry of the Rumble')).toBeInTheDocument()
+    })
+
+    it('links the own Rumble to the entry', async () => {
+      serve(makeRumble({ referee_id: 7, referee_name: 'Lena' }))
+      render(page())
+      expect(await screen.findByRole('link', { name: 'Zur Eingabe' })).toHaveAttribute(
+        'href',
+        '/mobile/rumble/1',
+      )
+    })
+
+    it('shows the finished Rumble', async () => {
+      serve(makeFinishedRumble())
+      render(page())
+      const completed = await section('Abgeschlossen')
+      expect(completed.getByText('Rumble')).toBeInTheDocument()
+      expect(completed.getByText('Cem')).toBeInTheDocument()
     })
   })
 })
