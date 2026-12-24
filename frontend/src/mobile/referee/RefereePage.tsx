@@ -36,18 +36,21 @@ export default function RefereePage() {
   const [data, setData] = useState<MatchData | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [isLegDone, setIsLegDone] = useState(false)
-  const latestLoad = useRef(0)
+  const startedLoads = useRef(0)
+  const shownLoad = useRef(0)
 
-  // Only the newest answer counts, because events and own actions both load.
+  // Events and own actions both load. An older answer never replaces a newer one, but
+  // it counts while the newer one is missing: the entry must not go on with old data.
   const load = useCallback(async (): Promise<MatchStateResponse> => {
-    latestLoad.current += 1
-    const ownLoad = latestLoad.current
+    startedLoads.current += 1
+    const ownLoad = startedLoads.current
     const [match, state, players] = await Promise.all([
       getMatch(matchId),
       getMatchState(matchId),
       getPlayers(),
     ])
-    if (ownLoad === latestLoad.current) {
+    if (ownLoad > shownLoad.current) {
+      shownLoad.current = ownLoad
       setData({ match, state, players: new Map(players.map((p) => [p.id, p])) })
       setLoadFailed(false)
     }
