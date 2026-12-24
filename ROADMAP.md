@@ -125,7 +125,7 @@ Tasks:
 - [x] Rumble: bets (everybody may bet on every participant)
 - [ ] Full test suite (pytest for backend, Vitest for frontend)
 - [x] End-to-end tournament simulation for each player count (9–13) and both modes: through the API from the draw to the last payout, checked against independently calculated results; fix what it finds
-- [ ] Swiss with 10 players: exactly 6 matches per player (7 full rounds and an 8th with one match for the four who miss one), never the same partner twice
+- [x] Swiss with 10 players: exactly 6 matches per player (7 full rounds and an 8th with one match for the four who miss one), never the same partner twice
 - [ ] Edge cases: all-bets-on-one-side, handicap extremes, bust on last visit
 - [x] WebSocket reconnect handling (phone goes to sleep, refreshes page)
 - [ ] Performance check (latency, touch responsiveness)
