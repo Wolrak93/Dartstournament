@@ -3,7 +3,8 @@
 ## Goal
 
 A clean, reusable darts tournament application for the annual Backsberger Open.
-The main screen runs in a browser on a Windows touch PC operated by a referee.
+The main screen runs in a browser on a Windows PC, with or without a touchscreen.
+A referee enters the matches on the phone or on the main screen.
 Players and guests access a responsive web interface on their phones.
 Designed to work year after year with varying player counts (9–13).
 
@@ -139,7 +140,7 @@ Tasks:
 | Doubles mode | Only with 10 or 12 players |
 | Vorrunde scoring | Win/Loss + 3-Dart-Average × (1/100) |
 | Matches per player | 6 (doubles mode), 3–4 (singles mode) |
-| Score entry | Referee at main screen only; players do not touch the app |
+| Score entry | A referee on the phone (first volunteer; no guests, nobody in their own match) or at the main screen. Joachim can always take over |
 | Betting odds | Blind pari-mutuel; total pot visible, split hidden until close |
 | Betting currency | ¥$ (Backsberger Taler), 1000 ¥$ start |
 | KO qualification | 6 via regular points, 2 via bonus points (no double-qualifying) |
