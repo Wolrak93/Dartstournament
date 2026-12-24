@@ -97,6 +97,9 @@ async def ws_match(
         },
     }
 
+    # An open page must not occupy a pooled connection: the pool has only 15.
+    await db.close()
+
     await manager.connect_match(match_id, websocket)
     try:
         await websocket.send_json(initial_msg)
@@ -134,6 +137,9 @@ async def ws_tournament(
     if tournament is None:
         await websocket.close(code=4004)
         return
+
+    # An open page must not occupy a pooled connection: the pool has only 15.
+    await db.close()
 
     await manager.connect_tournament(tournament_id, websocket)
     try:

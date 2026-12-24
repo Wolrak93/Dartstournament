@@ -1,10 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { getMatch, getMatchState, getMatchVisits, getPlayers, recordVisit, undoLastVisit } from '../api/client'
-import type { MatchRead, MatchStateResponse, Player, RoundType, SpecialEventItem, VisitHistoryItem, VisitResponse } from '../api/types'
+import type {
+  MatchRead,
+  MatchStateResponse,
+  PendingDart,
+  Player,
+  RoundType,
+  SpecialEventItem,
+  VisitHistoryItem,
+  VisitResponse,
+} from '../api/types'
+import RefereeBar from '../components/RefereeBar'
 import { SpecialEventPopup } from '../components/SpecialEventPopup'
 import { useAudio } from '../hooks/useAudio'
-import { useWebSocket } from '../hooks/useWebSocket'
+import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import { currentCheckoutText } from '../utils/checkout'
 import { DOUBLE_ROW, SINGLE_ROW, TRIPLE_ROW, type DartField } from '../utils/dartFields'
 import './ScoreEntryScreen.css'
@@ -39,6 +49,18 @@ function formatLegs(legs: number): string {
 function formatAvg(avg: number): string {
   return avg.toFixed(2)
 }
+
+/** Result of a visit, either from an own request or from the referee's phone. */
+type VisitResult = Pick<
+  VisitResponse,
+  | 'player_id'
+  | 'total'
+  | 'is_bust'
+  | 'leg_finished'
+  | 'match_finished'
+  | 'winner_id'
+  | 'special_events'
+>
 
 // ---------------------------------------------------------------------------
 // DartFieldSelector component
@@ -217,7 +239,7 @@ export default function ScoreEntryScreen() {
   const [match, setMatch] = useState<MatchRead | null>(null)
   const [matchState, setMatchState] = useState<MatchStateResponse | null>(null)
   const [playerMap, setPlayerMap] = useState<Map<number, Player>>(new Map())
-  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   // ---- visit history ----
@@ -230,6 +252,8 @@ export default function ScoreEntryScreen() {
   // ---- pending darts (entered but not yet committed) ----
   const [pendingDartTotal, setPendingDartTotal] = useState(0)
   const [pendingDartCount, setPendingDartCount] = useState(0)
+  // The same for darts entered on the referee's phone
+  const [phoneDarts, setPhoneDarts] = useState<PendingDart[]>([])
 
   // ---- overlays ----
   const [matchFinished, setMatchFinished] = useState(false)
@@ -247,104 +271,138 @@ export default function ScoreEntryScreen() {
   const { playScore, playBust, playWin, playGameOn } = useAudio()
   const gameOnPlayedRef = useRef(false)
 
-  // ---- websocket ----
-  const { lastEvent } = useWebSocket('match', id)
-
   // ---------------------------------------------------------------------------
   // Data loading
   // ---------------------------------------------------------------------------
 
-  const loadState = useCallback(() => {
-    if (!id) return
-    Promise.all([getMatch(id), getMatchState(id), getPlayers(), getMatchVisits(id)])
-      .then(([matchData, state, playerList, visits]) => {
-        setMatch(matchData)
-        setMatchState(state)
-        setPlayerMap(new Map(playerList.map((p) => [p.id, p])))
-        setVisitHistory(visits)
-        if (state.status === 'finished' && matchData.winner_id != null) {
-          setMatchFinished(true)
-          setWinnerId(matchData.winner_id)
-        }
-        // Play game-on jingle once when leg starts (in_progress, not already finished)
-        if (state.status === 'in_progress' && !gameOnPlayedRef.current) {
-          gameOnPlayedRef.current = true
-          playGameOn()
-        }
-      })
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Fehler beim Laden')
-      })
-      .finally(() => {
-        setLoading(false)
-      })
-  }, [id])
+  // Events and own actions both load; an older answer never replaces a newer one.
+  const loadCounter = useRef(0)
+  const shownLoad = useRef(0)
 
-  useEffect(() => {
-    loadState()
-  }, [loadState])
-
-  // ---------------------------------------------------------------------------
-  // Refresh match state
-  // ---------------------------------------------------------------------------
-
-  const refreshMatchState = useCallback(() => {
-    getMatchState(id)
-      .then(setMatchState)
-      .catch(() => undefined)
-  }, [id])
-
-  const refreshHistory = useCallback(() => {
-    getMatchVisits(id)
-      .then(setVisitHistory)
-      .catch(() => undefined)
-  }, [id])
-
-  // ---------------------------------------------------------------------------
-  // WebSocket events
-  // ---------------------------------------------------------------------------
-
-  useEffect(() => {
-    if (!lastEvent) return
-
-    if (lastEvent.type === 'score_update') {
-      const data = lastEvent.data as {
-        match_finished: boolean
-        winner_id: number | null
-      }
-      if (data.match_finished) {
-        Promise.resolve({ wid: data.winner_id })
-          .then(({ wid }) => {
+  const reload = useCallback((): Promise<MatchStateResponse> => {
+    loadCounter.current += 1
+    const ownLoad = loadCounter.current
+    return Promise.all([getMatch(id), getMatchState(id), getMatchVisits(id)]).then(
+      ([matchData, state, visits]) => {
+        if (ownLoad > shownLoad.current) {
+          shownLoad.current = ownLoad
+          setMatch(matchData)
+          setMatchState(state)
+          setVisitHistory(visits)
+          if (state.status === 'finished' && matchData.winner_id != null) {
             setMatchFinished(true)
-            setWinnerId(wid)
-          })
-          .catch(() => undefined)
+            setWinnerId(matchData.winner_id)
+          }
+        }
+        return state
+      },
+    )
+  }, [id])
+
+  // Play game-on jingle once when the screen is opened (in_progress, not already finished)
+  const onOpened = useEffectEvent((state: MatchStateResponse) => {
+    if (state.status === 'in_progress' && !gameOnPlayedRef.current) {
+      gameOnPlayedRef.current = true
+      playGameOn()
+    }
+  })
+
+  useEffect(() => {
+    if (!id) return
+    reload()
+      .then((state) => onOpened(state))
+      .catch((err: unknown) => {
+        setLoadError(err instanceof Error ? err.message : 'Fehler beim Laden')
+      })
+    getPlayers()
+      .then((list) => setPlayerMap(new Map(list.map((p) => [p.id, p]))))
+      .catch(() => setError('Die Namen der Spieler konnten nicht geladen werden.'))
+  }, [id, reload])
+
+  // ---------------------------------------------------------------------------
+  // Results and WebSocket events
+  // ---------------------------------------------------------------------------
+
+  function announceVisit(visit: VisitResult) {
+    if (visit.leg_finished) {
+      playWin()
+    } else if (visit.is_bust) {
+      playBust()
+    } else {
+      playScore(visit.total)
+    }
+    if (visit.special_events.length > 0) {
+      setEventQueue((prev) => [...prev, ...visit.special_events])
+    }
+    if (visit.match_finished) {
+      setMatchFinished(true)
+      setWinnerId(visit.winner_id)
+    }
+  }
+
+  function reopenMatch() {
+    setMatchFinished(false)
+    setWinnerId(null)
+  }
+
+  // A failed reload keeps the last known state; the next event loads again.
+  async function handleEvent(event: WsEvent): Promise<void> {
+    switch (event.type) {
+      case 'score_update': {
+        const visit = event.data as VisitResult & { source: 'phone' | 'laptop' }
+        setPhoneDarts([])
+        // Own visits are announced with the answer to the request.
+        if (visit.source === 'phone') announceVisit(visit)
+        await reload()
+        if (visit.source === 'phone' && visit.leg_finished && !visit.match_finished) {
+          setLegWinnerId(visit.player_id)
+        }
+        break
       }
-      refreshMatchState()
+      case 'darts_pending':
+        setPhoneDarts((event.data as { darts: PendingDart[] }).darts)
+        // The referee has started the next leg.
+        if (legWinnerId !== null) handleNextLeg()
+        break
+      case 'visit_undone':
+        setPhoneDarts([])
+        setLegWinnerId(null)
+        reopenMatch()
+        await reload()
+        break
+      case 'referee_update': {
+        const { referee_id: refereeId, released_by: releasedBy } = event.data as {
+          referee_id: number | null
+          released_by: 'phone' | 'laptop' | null
+        }
+        setPhoneDarts([])
+        if (matchFinished && refereeId === null && releasedBy === 'phone') {
+          handleNextMatch()
+        } else {
+          await reload()
+        }
+        break
+      }
+      // Sent on every (re)connect as well, so that missed events are caught up.
+      case 'match_state': {
+        const state = await reload()
+        if (state.status === 'in_progress') reopenMatch()
+        break
+      }
+      // A player changed the throw profile; darts already entered are kept.
+      case 'checkout_update':
+      case 'match_finished':
+        await reload()
+        break
+      default:
     }
+  }
 
-    if (lastEvent.type === 'match_finished') {
-      const data = lastEvent.data as { winner_id: number | null }
-      Promise.resolve(data.winner_id)
-        .then((wid) => {
-          setMatchFinished(true)
-          setWinnerId(wid)
-        })
-        .catch(() => undefined)
-    }
+  useWebSocket('match', id, (event) => {
+    handleEvent(event).catch(() => undefined)
+  })
 
-    if (lastEvent.type === 'visit_undone') {
-      refreshMatchState()
-      refreshHistory()
-    }
-
-    // A player changed the throw profile; darts already entered are kept.
-    if (lastEvent.type === 'checkout_update') {
-      refreshMatchState()
-    }
-  }, [lastEvent, refreshMatchState, refreshHistory])
-
-  // Reset pending darts when the active player changes
+  // Reset pending darts when the active player changes or the entry moves to the phone
   useEffect(() => {
     Promise.resolve()
       .then(() => {
@@ -352,7 +410,7 @@ export default function ScoreEntryScreen() {
         setPendingDartCount(0)
       })
       .catch(() => undefined)
-  }, [matchState?.current_player_id])
+  }, [matchState?.current_player_id, matchState?.referee_id])
 
   // ---------------------------------------------------------------------------
   // Derived values
@@ -368,6 +426,13 @@ export default function ScoreEntryScreen() {
     : []
 
   const activePlayerId: number | null = matchState?.current_player_id ?? null
+
+  // With a referee on the phone, this screen only displays the match.
+  const hasReferee = matchState?.referee_id != null
+  const shownTotal = hasReferee
+    ? phoneDarts.reduce((sum, dart) => sum + dart.value, 0)
+    : pendingDartTotal
+  const shownCount = hasReferee ? phoneDarts.length : pendingDartCount
 
   // Single-Out threshold
   const roundType = match?.round_type ?? 'vorrunde'
@@ -422,7 +487,7 @@ export default function ScoreEntryScreen() {
     return currentCheckoutText(
       matchState,
       team1Active ? matchState.remaining_p1 : matchState.remaining_p2,
-      { total: pendingDartTotal, count: pendingDartCount },
+      { total: shownTotal, count: shownCount },
     )
   }
 
@@ -463,32 +528,10 @@ export default function ScoreEntryScreen() {
         dart_bands: dartBands,
       })
 
-      // Announce the visit score via audio
-      if (res.leg_finished) {
-        playWin()
-      } else if (res.is_bust) {
-        playBust()
-      } else {
-        playScore(res.total)
-      }
-
-      // Populate popup queue directly from the REST response — this guarantees
-      // all events are shown even if multiple WebSocket messages are batched.
-      if (res.special_events.length > 0) {
-        setEventQueue((prev) => [...prev, ...res.special_events])
-      }
-
-      if (res.match_finished) {
-        setMatchFinished(true)
-        setWinnerId(res.winner_id)
-      }
-
-      const [newState, newHistory] = await Promise.all([
-        getMatchState(parseInt(matchId, 10)),
-        getMatchVisits(parseInt(matchId, 10)),
-      ])
-      setMatchState(newState)
-      setVisitHistory(newHistory)
+      // Populated directly from the REST response, not from the WebSocket event:
+      // so it works even without a connection.
+      announceVisit(res)
+      await reload()
       if (res.leg_finished && !res.match_finished) {
         setLegWinnerId(res.player_id)
       }
@@ -505,18 +548,9 @@ export default function ScoreEntryScreen() {
     setError(null)
     try {
       await undoLastVisit(parseInt(matchId, 10))
-      // If the match was finished, reopen it
-      if (matchFinished) {
-        setMatchFinished(false)
-        setWinnerId(null)
-      }
+      reopenMatch()
       setLegWinnerId(null)
-      const [newState, newHistory] = await Promise.all([
-        getMatchState(parseInt(matchId, 10)),
-        getMatchVisits(parseInt(matchId, 10)),
-      ])
-      setMatchState(newState)
-      setVisitHistory(newHistory)
+      await reload()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Undo fehlgeschlagen')
     } finally {
@@ -541,15 +575,13 @@ export default function ScoreEntryScreen() {
   // Render guards
   // ---------------------------------------------------------------------------
 
-  if (loading) {
-    return <div className="score-loading">Lade...</div>
-  }
-
   if (!match || !matchState) {
-    return (
+    return loadError !== null ? (
       <div className="score-loading score-error-page" role="alert">
-        {error ?? 'Match nicht gefunden'}
+        {loadError}
       </div>
+    ) : (
+      <div className="score-loading">Lade...</div>
     )
   }
 
@@ -568,6 +600,16 @@ export default function ScoreEntryScreen() {
 
   // Only the final is played over several legs.
   const hasLegs = matchState.legs_to_win > 1
+
+  const refereeBar = hasReferee && (
+    <RefereeBar
+      matchId={id}
+      refereeName={matchState.referee_name ?? '—'}
+      onReleased={() => {
+        reload().catch(() => undefined)
+      }}
+    />
+  )
 
   const isTeam1Active =
     activePlayerId != null && team1Ids.includes(activePlayerId)
@@ -620,8 +662,8 @@ export default function ScoreEntryScreen() {
           </div>
           <div className="score-remaining">
             {String(matchState.remaining_p1)}
-            {pendingDartTotal > 0 && team1Ids.includes(activePlayerId ?? -1) && (
-              <span className="score-last-visit">({matchState.remaining_p1 - pendingDartTotal})</span>
+            {shownTotal > 0 && team1Ids.includes(activePlayerId ?? -1) && (
+              <span className="score-last-visit">({matchState.remaining_p1 - shownTotal})</span>
             )}
           </div>
           {!matchFinished && (
@@ -668,8 +710,8 @@ export default function ScoreEntryScreen() {
           </div>
           <div className="score-remaining">
             {String(matchState.remaining_p2)}
-            {pendingDartTotal > 0 && team2Ids.includes(activePlayerId ?? -1) && (
-              <span className="score-last-visit">({matchState.remaining_p2 - pendingDartTotal})</span>
+            {shownTotal > 0 && team2Ids.includes(activePlayerId ?? -1) && (
+              <span className="score-last-visit">({matchState.remaining_p2 - shownTotal})</span>
             )}
           </div>
           {!matchFinished && (
@@ -691,7 +733,17 @@ export default function ScoreEntryScreen() {
       )}
 
       {/* ---- dart field selector ---- */}
-      {!matchFinished && (
+      {!matchFinished && refereeBar && (
+        <div className="phone-entry">
+          <ol className="phone-darts" aria-label="Darts vom Handy">
+            {[0, 1, 2].map((index) => (
+              <li key={index}>{phoneDarts[index]?.label ?? '—'}</li>
+            ))}
+          </ol>
+          {refereeBar}
+        </div>
+      )}
+      {!matchFinished && !hasReferee && (
         <DartFieldSelector
           onConfirm={(d1, d2, d3, bounce, rh, bands) => void handleConfirm(d1, d2, d3, bounce, rh, bands)}
           onDartsChange={(total, count) => {
@@ -703,7 +755,7 @@ export default function ScoreEntryScreen() {
       )}
 
       {/* ---- undo button ---- */}
-      {visitHistory.length > 0 && !matchFinished && (
+      {visitHistory.length > 0 && !matchFinished && !hasReferee && (
         <div className="score-undo-bar">
           <button
             type="button"
@@ -732,17 +784,25 @@ export default function ScoreEntryScreen() {
                 {`${playerMap.get(activePlayerId)?.name ?? '—'} beginnt Leg ${String(matchState.current_leg)}.`}
               </div>
             )}
-            <button className="score-btn score-btn--primary" onClick={handleNextLeg} type="button">
-              {`Leg ${String(matchState.current_leg)} starten`}
-            </button>
-            <button
-              className="score-btn score-btn--undo"
-              onClick={() => void handleUndo()}
-              disabled={undoing}
-              type="button"
-            >
-              {undoing ? '...' : '↩ Letzten Wurf korrigieren'}
-            </button>
+            {refereeBar || (
+              <>
+                <button
+                  className="score-btn score-btn--primary"
+                  onClick={handleNextLeg}
+                  type="button"
+                >
+                  {`Leg ${String(matchState.current_leg)} starten`}
+                </button>
+                <button
+                  className="score-btn score-btn--undo"
+                  onClick={() => void handleUndo()}
+                  disabled={undoing}
+                  type="button"
+                >
+                  {undoing ? '...' : '↩ Letzten Wurf korrigieren'}
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -774,14 +834,16 @@ export default function ScoreEntryScreen() {
             >
               Nächstes Match
             </button>
-            <button
-              className="score-btn score-btn--undo"
-              onClick={() => void handleUndo()}
-              disabled={undoing}
-              type="button"
-            >
-              {undoing ? '...' : '↩ Letzten Wurf korrigieren'}
-            </button>
+            {refereeBar || (
+              <button
+                className="score-btn score-btn--undo"
+                onClick={() => void handleUndo()}
+                disabled={undoing}
+                type="button"
+              >
+                {undoing ? '...' : '↩ Letzten Wurf korrigieren'}
+              </button>
+            )}
           </div>
         </div>
       )}

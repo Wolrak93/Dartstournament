@@ -10,6 +10,7 @@ import asyncio
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -31,7 +32,13 @@ def event_loop():
 
 
 @pytest.fixture
-def client(event_loop, tmp_path):
+def open_connections():
+    """The DB connections that are in use at the moment."""
+    return set()
+
+
+@pytest.fixture
+def client(event_loop, tmp_path, open_connections):
     """TestClient wired to an isolated DB file.
 
     Not an in-memory DB: closing a WebSocket can cancel a session while it is being
@@ -40,6 +47,15 @@ def client(event_loop, tmp_path):
     engine = create_async_engine(
         f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}", poolclass=NullPool
     )
+
+    @event.listens_for(engine.sync_engine, "checkout")
+    def on_checkout(_dbapi_connection, record, _proxy):
+        open_connections.add(record)
+
+    @event.listens_for(engine.sync_engine, "checkin")
+    def on_checkin(_dbapi_connection, record):
+        open_connections.discard(record)
+
     session_factory = async_sessionmaker(
         engine, class_=AsyncSession, expire_on_commit=False
     )
@@ -162,6 +178,17 @@ def test_ws_tournament_ping_pong(client):
         ws.send_json({"type": "ping"})
         pong = ws.receive_json()
         assert pong["type"] == "pong"
+
+
+@pytest.mark.parametrize("channel", ["match", "tournament"])
+def test_ws_holds_no_db_connection_while_open(client, open_connections, channel):
+    """Otherwise 15 open pages would use up the pool and block every request."""
+    tournament_id, match_ids = _create_and_start_tournament(client)
+    channel_id = match_ids[0] if channel == "match" else tournament_id
+
+    with client.websocket_connect(f"/ws/{channel}/{channel_id}") as ws:
+        ws.receive_json()
+        assert len(open_connections) == 0
 
 
 # ---------------------------------------------------------------------------

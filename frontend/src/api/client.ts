@@ -187,6 +187,10 @@ export const getMatchVisits = (matchId: number): Promise<VisitHistoryItem[]> =>
 export const undoLastVisit = (matchId: number): Promise<{ undone_visit_id: number; match_id: number }> =>
   apiDelete(`/matches/${matchId}/visits/last`)
 
+// Ends the role of the referee on the phone, so that the laptop can enter again.
+export const endRefereeRole = (matchId: number): Promise<void> =>
+  apiDeleteNoContent(`/matches/${matchId}/referee`)
+
 export const deleteTournament = (tournamentId: number): Promise<void> =>
   apiDeleteNoContent(`/tournaments/${tournamentId}`)
 

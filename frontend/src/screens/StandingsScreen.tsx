@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTournament } from '../contexts/TournamentContext'
+import { useOpenRefereedMatch } from '../hooks/useOpenRefereedMatch'
 import { useWebSocket } from '../hooks/useWebSocket'
 import {
   getStandings,
@@ -69,7 +70,8 @@ export default function StandingsScreen() {
     loadPendingMatches()
   }, [loadStandings, loadPendingMatches])
 
-  const { lastEvent } = useWebSocket('tournament', tournamentId ?? 0)
+  const openRefereedMatch = useOpenRefereedMatch()
+  const { lastEvent } = useWebSocket('tournament', tournamentId ?? 0, openRefereedMatch)
 
   useEffect(() => {
     if (lastEvent?.type === 'standings_update') {

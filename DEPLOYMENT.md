@@ -167,6 +167,10 @@ instead.
 - Turn off standby on the PC, otherwise all phones lose the connection.
 - The address of the PC can change, especially in another Wi-Fi. Use the address that
   Vite prints on the day, or reserve a fixed one in the router.
+- Referee phones: set a long display timeout and keep them charged. If a phone fails,
+  "Eingabe übernehmen" on the main screen brings the entry back to the PC.
+- After reloading the main screen, click once on the page. Otherwise the browser blocks
+  the sounds.
 - Everyone in the network can open the whole app, including the main screen.
 
 ## Remote Access (Cloudflare Tunnel)

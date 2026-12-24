@@ -164,6 +164,20 @@ describe('RefereePage', () => {
       expect(await screen.findByRole('button', { name: 'Bestätigen' })).toBeInTheDocument()
     })
 
+    it('recognises a bull throw that was saved although the answer got lost', async () => {
+      serve(PENDING)
+      vi.mocked(refereeBullThrow).mockImplementation(() => {
+        serve(THROWN)
+        return Promise.reject(new TypeError('Failed to fetch'))
+      })
+      render(page())
+      await tap('Lars')
+      await tap('Auswerten')
+      expect(await screen.findByText('Lars wirft zuerst!')).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).toBeEnabled())
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
     it('asks for the best opponent in doubles', async () => {
       serve(PENDING, DOUBLES)
       render(page())
@@ -348,6 +362,37 @@ describe('RefereePage', () => {
       await screen.findByText(/Mike wirft/)
       expect(slots()).toEqual(['–', '–', '–'])
       await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    })
+
+    it('drops the connection error when a later load shows the saved visit', async () => {
+      const { rerender } = render(page())
+      await tap('5')
+      vi.mocked(refereeRecordVisit).mockRejectedValue(new TypeError('Failed to fetch'))
+      vi.mocked(getMatchState).mockRejectedValue(new TypeError('Failed to fetch'))
+      await tap('Bestätigen')
+      expect(await screen.findByRole('alert')).toHaveTextContent('Keine Verbindung.')
+
+      serve({ total_visits: 5, current_player_id: 20 })
+      lastEvent = { type: 'match_state', data: {} }
+      rerender(page())
+      await screen.findByText(/Mike wirft/)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('keeps the connection error when a later load shows no change', async () => {
+      const { rerender } = render(page())
+      await tap('5')
+      vi.mocked(refereeRecordVisit).mockRejectedValue(new TypeError('Failed to fetch'))
+      vi.mocked(getMatchState).mockRejectedValue(new TypeError('Failed to fetch'))
+      await tap('Bestätigen')
+      await screen.findByRole('alert')
+
+      serve({ remaining_p2: 239 })
+      lastEvent = { type: 'match_state', data: {} }
+      rerender(page())
+      await screen.findByText('239')
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+      expect(slots()).toEqual(['5', '–', '–'])
     })
 
     it('drops the darts when the score changed', async () => {

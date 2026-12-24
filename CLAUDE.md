@@ -16,7 +16,7 @@ DATABASE:          SQLite (via SQLAlchemy)
 ## PROJECT SUMMARY
 
 Family darts tournament app ("Backsberger Open") for 9–13 players.
-Main screen runs in a browser on a Windows touch PC.
+Main screen runs in a browser on a Windows PC (a touchscreen is optional).
 Players/guests access a mobile web interface on their phones.
 
 ## TOURNAMENT STRUCTURE
@@ -48,8 +48,11 @@ Players/guests access a mobile web interface on their phones.
 ## MATCH MECHANICS
 
 - Bull throw to determine who goes first
-- A referee always operates the main screen; players never enter scores themselves
-- Touch-screen score entry with on-screen numpad (referee input)
+- A referee enters the match on the phone or, without a phone referee, on the main screen
+- Phone referee: the first tournament player who volunteers gets the role; guests and
+  the players of the match cannot take it. Joachim can take over any match at any time,
+  even his own
+- The main screen follows the phone (display, sounds, popups) and can take over the entry
 - Checkout suggestions displayed at all times
 - Scores announced via audio (MP3 files in user_input/sound/)
 - Walk-on music + player photo only in KO/Lightning rounds

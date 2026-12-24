@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -19,9 +19,20 @@ vi.mock('../api/client', () => ({
   recordBullThrow: vi.fn(),
   startMatch: vi.fn(),
   getBetting: vi.fn(),
+  endRefereeRole: vi.fn(),
 }))
 
-import { getBetting, getMatch, getPlayers, recordBullThrow, startMatch } from '../api/client'
+vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: vi.fn() }))
+
+import {
+  endRefereeRole,
+  getBetting,
+  getMatch,
+  getPlayers,
+  recordBullThrow,
+  startMatch,
+} from '../api/client'
+import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import { makeBettingMatch, makeClosedMatch, makeOverview } from './bettingFixtures'
 
 // ---------------------------------------------------------------------------
@@ -75,9 +86,17 @@ function renderBullThrow(matchId = '1') {
 // Tests
 // ---------------------------------------------------------------------------
 
+let onEvent: ((event: WsEvent) => void) | undefined
+const emit = (type: string, data: object = {}) =>
+  act(async () => onEvent?.({ type, data: { match_id: 1, ...data } }))
+
 describe('BullThrowScreen', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(useWebSocket).mockImplementation((_channel, _id, callback) => {
+      onEvent = callback
+      return { lastEvent: null, isConnected: true }
+    })
     vi.mocked(getBetting).mockResolvedValue(makeOverview({ matches: [makeBettingMatch()] }))
     vi.mocked(startMatch).mockResolvedValue({})
   })
@@ -166,5 +185,84 @@ describe('BullThrowScreen', () => {
     await user.click(screen.getByRole('button', { name: /auswerten/i }))
     expect(await screen.findByText('Wetten geschlossen')).toBeInTheDocument()
     expect(screen.getByText('2,83')).toBeInTheDocument()
+  })
+
+  describe('with a referee on the phone', () => {
+    beforeEach(() => {
+      vi.mocked(getMatch).mockResolvedValue(makeMatch({ referee_id: 7 }))
+      vi.mocked(getPlayers).mockResolvedValue([
+        makePlayer(7, 'Lena'),
+        makePlayer(10, 'Lars'),
+        makePlayer(20, 'Mike'),
+      ])
+    })
+
+    it('locks the selection', async () => {
+      renderBullThrow()
+      expect(await screen.findByText('Schiedsrichter: Lena')).toBeInTheDocument()
+      expect(screen.getByText('Lars')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /lars/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Auswerten' })).not.toBeInTheDocument()
+    })
+
+    it('locks the selection when somebody volunteers later', async () => {
+      vi.mocked(getMatch).mockResolvedValue(makeMatch())
+      renderBullThrow()
+      await userEvent.click(await screen.findByRole('button', { name: /lars/i }))
+      vi.mocked(getMatch).mockResolvedValue(makeMatch({ referee_id: 7 }))
+      await emit('referee_update', { referee_id: 7 })
+      expect(await screen.findByText('Schiedsrichter: Lena')).toBeInTheDocument()
+
+      // Back on the laptop, the old selection is gone.
+      vi.mocked(getMatch).mockResolvedValue(makeMatch())
+      await emit('referee_update', { referee_id: null })
+      expect(await screen.findByRole('button', { name: 'Auswerten' })).toBeDisabled()
+    })
+
+    it('shows the result of the phone and moves on when the referee starts', async () => {
+      renderBullThrow()
+      await screen.findByText('Schiedsrichter: Lena')
+      vi.mocked(getMatch).mockResolvedValue(
+        makeMatch({ referee_id: 7, status: 'bull_throw', starting_player_id: 20 }),
+      )
+      await emit('match_state', { status: 'bull_throw' })
+      expect(await screen.findByText('Mike wirft zuerst!')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Weiter' })).not.toBeInTheDocument()
+
+      vi.mocked(getMatch).mockResolvedValue(
+        makeMatch({ referee_id: 7, status: 'in_progress', starting_player_id: 20 }),
+      )
+      await emit('match_state', { status: 'in_progress' })
+      expect(await screen.findByText('Score Screen')).toBeInTheDocument()
+      expect(startMatch).not.toHaveBeenCalled()
+    })
+
+    it('returns to the selection after taking over', async () => {
+      renderBullThrow()
+      await screen.findByText('Schiedsrichter: Lena')
+      vi.mocked(endRefereeRole).mockResolvedValue()
+      vi.mocked(getMatch).mockResolvedValue(makeMatch())
+      await userEvent.click(screen.getByRole('button', { name: 'Eingabe übernehmen' }))
+      expect(await screen.findByRole('button', { name: 'Auswerten' })).toBeInTheDocument()
+    })
+  })
+
+  it('shows an earlier bull throw on opening', async () => {
+    vi.mocked(getMatch).mockResolvedValue(
+      makeMatch({ status: 'bull_throw', starting_player_id: 10 }),
+    )
+    vi.mocked(getPlayers).mockResolvedValue([makePlayer(10, 'Lars'), makePlayer(20, 'Mike')])
+    renderBullThrow()
+    expect(await screen.findByText('Lars wirft zuerst!')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Weiter' }))
+    expect(startMatch).toHaveBeenCalledWith(1)
+    expect(await screen.findByText('Score Screen')).toBeInTheDocument()
+  })
+
+  it.each(['in_progress', 'finished'] as const)('skips a match that is %s', async (status) => {
+    vi.mocked(getMatch).mockResolvedValue(makeMatch({ status, starting_player_id: 10 }))
+    vi.mocked(getPlayers).mockResolvedValue([makePlayer(10, 'Lars'), makePlayer(20, 'Mike')])
+    renderBullThrow()
+    expect(await screen.findByText('Score Screen')).toBeInTheDocument()
   })
 })
