@@ -117,8 +117,8 @@ Tasks:
 - [x] Phone access: correct the firewall instructions, add hints for the tournament day
 - [x] Phone referee: the role in the backend (first volunteer, Joachim can always take over, no guests)
 - [x] Phone referee: bull throw and score entry on the phone
-- [ ] Phone referee: the laptop follows the phone (display, sounds, popups)
-- [ ] Rumble: rules (replaces the third-place match; hurdle, finish mode, eliminations)
+- [x] Phone referee: the laptop follows the phone (display, sounds, popups)
+- [x] Rumble: rules (replaces the third-place match; hurdle, finish mode, eliminations)
 - [ ] Rumble: storage and API
 - [ ] Rumble: main screen, created together with the final
 - [ ] Rumble: phone (referee, live status, profile)
