@@ -27,6 +27,15 @@ interface MatchData {
   players: PlayerMap
 }
 
+interface PageError {
+  text: string
+  /** Set if the answer got lost: the state in which the action was sent. */
+  sentIn: MatchStateResponse | null
+}
+
+const hasProgressed = (before: MatchStateResponse, after: MatchStateResponse) =>
+  after.total_visits !== before.total_visits || after.status !== before.status
+
 export default function RefereePage() {
   const matchId = Number(useParams<{ matchId: string }>().matchId)
   const navigate = useNavigate()
@@ -34,7 +43,7 @@ export default function RefereePage() {
 
   const [data, setData] = useState<MatchData | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<PageError | null>(null)
   const [busy, setBusy] = useState(false)
   const [isLegDone, setIsLegDone] = useState(false)
   const [isLeaving, setIsLeaving] = useState(false)
@@ -94,6 +103,15 @@ export default function RefereePage() {
     )
   }
 
+  const showError = (err: unknown) =>
+    setError({ text: errorText(err), sentIn: err instanceof TypeError ? state : null })
+
+  // Once the match has moved on, "try again" would lead to a second entry.
+  const visibleError =
+    error !== null && (error.sentIn === null || !hasProgressed(error.sentIn, state))
+      ? error.text
+      : null
+
   /** Runs one action at a time and returns the new state, or null if it failed. */
   const run = async (action: () => Promise<void>): Promise<MatchStateResponse | null> => {
     if (busyRef.current) return null
@@ -105,11 +123,11 @@ export default function RefereePage() {
       return await load()
     } catch (err) {
       const next = await load().catch(() => null)
-      // The answer got lost, but the server has saved the visit.
-      if (err instanceof TypeError && next !== null && next.total_visits !== state.total_visits) {
+      // The answer got lost, but the server has saved the action.
+      if (err instanceof TypeError && next !== null && hasProgressed(state, next)) {
         return next
       }
-      setError(errorText(err))
+      showError(err)
       return null
     } finally {
       busyRef.current = false
@@ -147,7 +165,7 @@ export default function RefereePage() {
       await releaseReferee(matchId)
       navigate('/mobile/spiele')
     } catch (err) {
-      setError(errorText(err))
+      showError(err)
       busyRef.current = false
       setBusy(false)
       load().catch(() => undefined)
@@ -220,9 +238,9 @@ export default function RefereePage() {
 
   return (
     <div className="referee-page">
-      {error !== null && (
+      {visibleError !== null && (
         <p className="referee-error" role="alert">
-          {error}
+          {visibleError}
         </p>
       )}
       {renderStep()}
