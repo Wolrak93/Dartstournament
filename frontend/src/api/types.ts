@@ -482,6 +482,26 @@ export interface BettingMatch {
   winner_side: BetSide | null
 }
 
+export interface RumbleStake {
+  player_id: number
+  name: string
+  pick_id: number
+  amount: number
+  // Free stake of a participant on themselves
+  is_system: boolean
+}
+
+export interface BettingRumble {
+  rumble_id: number
+  is_open: boolean
+  pot: number
+  bet_count: number
+  winner_id: number | null
+  // In the order of play; the odds are null and the stakes empty while betting is open
+  participants: { player_id: number; name: string; odds: number | null }[]
+  stakes: RumbleStake[]
+}
+
 export interface BettingLeaderboardEntry {
   rank: number
   player_id: number
@@ -495,6 +515,7 @@ export interface BettingOverview {
   tournament_name: string | null
   is_finished: boolean
   matches: BettingMatch[]
+  rumble: BettingRumble | null
   leaderboard: BettingLeaderboardEntry[]
 }
 
@@ -511,10 +532,20 @@ export interface MobileWinning {
   payout: number
 }
 
+export interface MobileRumbleBet {
+  pick_id: number
+  amount: number
+  // Null while the Rumble is undecided, 0 for a lost bet
+  payout: number | null
+}
+
 export interface MobileBettingResponse extends BettingOverview {
   player_id: number
   available: number
   open_stakes: number
   my_bets: MobileBet[]
   my_winnings: MobileWinning[]
+  my_rumble_bet: MobileRumbleBet | null
+  // Payout of the own system stake
+  my_rumble_winnings: number | null
 }

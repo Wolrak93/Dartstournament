@@ -1,27 +1,75 @@
-import type { BettingMatch, MobileBet, MobileBettingResponse } from '../../api/types'
+import type { MobileBettingResponse } from '../../api/types'
 import { formatOdds, formatProfit, formatStake } from '../../utils/money'
 import { opponentName, teamName } from './bettingLabels'
 
-const describeBet = (match: BettingMatch, bet: MobileBet): string => {
-  const odds = bet.side === 1 ? match.odds1 : match.odds2
-  const parts = [`gegen ${opponentName(match, bet.side)}`]
-  if (bet.payout !== null) parts.push(formatStake(bet.amount))
+/** Own bet on a match or on the Rumble. */
+interface BetRow {
+  key: string
+  title: string
+  opponent: string | null
+  odds: number | null
+  amount: number
+  payout: number | null
+}
+
+const describeBet = ({ opponent, odds, amount, payout }: BetRow): string => {
+  const parts = opponent !== null ? [`gegen ${opponent}`] : []
+  if (payout !== null) parts.push(formatStake(amount))
   parts.push(odds !== null ? `Quote ${formatOdds(odds)}` : 'Quote noch offen')
   return parts.join(' · ')
+}
+
+const betRows = (data: MobileBettingResponse): BetRow[] => {
+  const rows = data.my_bets.flatMap(({ match_id: matchId, side, amount, payout }): BetRow[] => {
+    const match = data.matches.find((candidate) => candidate.match_id === matchId)
+    if (match === undefined) return []
+    return [
+      {
+        key: `match-${matchId}`,
+        title: teamName(match, side),
+        opponent: opponentName(match, side),
+        odds: side === 1 ? match.odds1 : match.odds2,
+        amount,
+        payout,
+      },
+    ]
+  })
+  const bet = data.my_rumble_bet
+  const pick = data.rumble?.participants.find((player) => player.player_id === bet?.pick_id)
+  if (bet !== null && pick !== undefined) {
+    rows.push({
+      key: 'rumble',
+      title: `Rumble-Sieger: ${pick.name}`,
+      opponent: null,
+      odds: pick.odds,
+      amount: bet.amount,
+      payout: bet.payout,
+    })
+  }
+  return rows
+}
+
+const winningRows = (data: MobileBettingResponse) => {
+  const rows = data.my_winnings.map(({ match_id: matchId, payout }) => {
+    const match = data.matches.find((candidate) => candidate.match_id === matchId)
+    const title = match !== undefined ? `${match.team1_name} – ${match.team2_name}` : ''
+    return { key: `match-${matchId}`, title, payout }
+  })
+  if (data.my_rumble_winnings !== null) {
+    rows.push({ key: 'rumble', title: 'Rumble', payout: data.my_rumble_winnings })
+  }
+  return rows
 }
 
 const profitClass = (profit: number): string =>
   profit < 0 ? 'my-bet-value my-bet-value--loss' : 'my-bet-value my-bet-value--win'
 
 export default function MyBets({ data }: { data: MobileBettingResponse }) {
-  const matches = new Map(data.matches.map((match) => [match.match_id, match]))
-  const rows = data.my_bets.flatMap((bet) => {
-    const match = matches.get(bet.match_id)
-    return match !== undefined ? [{ bet, match }] : []
-  })
-  const open = rows.filter(({ bet }) => bet.payout === null)
+  const rows = betRows(data)
+  const open = rows.filter(({ payout }) => payout === null)
   // Latest result first
-  const settled = rows.filter(({ bet }) => bet.payout !== null).reverse()
+  const settled = rows.filter(({ payout }) => payout !== null).reverse()
+  const winnings = winningRows(data)
 
   return (
     <>
@@ -29,13 +77,13 @@ export default function MyBets({ data }: { data: MobileBettingResponse }) {
         <h2 className="mobile-heading">{`Offen · ${formatStake(data.open_stakes)} gesetzt`}</h2>
         {open.length === 0 && <p className="mobile-hint">Du hast gerade keine offenen Wetten.</p>}
         <ul className="mobile-list">
-          {open.map(({ bet, match }) => (
-            <li key={bet.match_id} className="mobile-row">
+          {open.map((row) => (
+            <li key={row.key} className="mobile-row">
               <span>
-                <strong>{teamName(match, bet.side)}</strong>
-                <small className="my-bet-details">{describeBet(match, bet)}</small>
+                <strong>{row.title}</strong>
+                <small className="my-bet-details">{describeBet(row)}</small>
               </span>
-              <span className="my-bet-value">{formatStake(bet.amount)}</span>
+              <span className="my-bet-value">{formatStake(row.amount)}</span>
             </li>
           ))}
         </ul>
@@ -45,13 +93,13 @@ export default function MyBets({ data }: { data: MobileBettingResponse }) {
         <section>
           <h2 className="mobile-heading">Abgerechnet</h2>
           <ul className="mobile-list">
-            {settled.map(({ bet, match }) => {
-              const profit = (bet.payout ?? 0) - bet.amount
+            {settled.map((row) => {
+              const profit = (row.payout ?? 0) - row.amount
               return (
-                <li key={bet.match_id} className="mobile-row">
+                <li key={row.key} className="mobile-row">
                   <span>
-                    <strong>{teamName(match, bet.side)}</strong>
-                    <small className="my-bet-details">{describeBet(match, bet)}</small>
+                    <strong>{row.title}</strong>
+                    <small className="my-bet-details">{describeBet(row)}</small>
                   </span>
                   <span className={profitClass(profit)}>{formatProfit(profit)}</span>
                 </li>
@@ -61,19 +109,16 @@ export default function MyBets({ data }: { data: MobileBettingResponse }) {
         </section>
       )}
 
-      {data.my_winnings.length > 0 && (
+      {winnings.length > 0 && (
         <section>
           <h2 className="mobile-heading">Einnahmen aus eigenen Siegen</h2>
           <ul className="mobile-list">
-            {data.my_winnings.map(({ match_id: matchId, payout }) => {
-              const match = matches.get(matchId)
-              return (
-                <li key={matchId} className="mobile-row">
-                  <span>{match !== undefined && `${match.team1_name} – ${match.team2_name}`}</span>
-                  <span className={profitClass(payout)}>{formatProfit(payout)}</span>
-                </li>
-              )
-            })}
+            {winnings.map(({ key, title, payout }) => (
+              <li key={key} className="mobile-row">
+                <span>{title}</span>
+                <span className={profitClass(payout)}>{formatProfit(payout)}</span>
+              </li>
+            ))}
           </ul>
         </section>
       )}

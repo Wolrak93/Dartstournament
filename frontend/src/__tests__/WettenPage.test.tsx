@@ -1,15 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { getMobileBetting, placeBet, withdrawBet } from '../api/client'
+import {
+  getMobileBetting,
+  placeBet,
+  placeRumbleBet,
+  withdrawBet,
+  withdrawRumbleBet,
+} from '../api/client'
+import type { MobileBettingResponse } from '../api/types'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import WettenPage from '../mobile/screens/WettenPage'
-import { makeBettingMatch, makeClosedMatch, makeMobileBetting } from './bettingFixtures'
+import {
+  makeBettingMatch,
+  makeBettingRumble,
+  makeClosedMatch,
+  makeClosedRumble,
+  makeMobileBetting,
+} from './bettingFixtures'
 
 vi.mock('../api/client', () => ({
   getMobileBetting: vi.fn(),
   placeBet: vi.fn(),
+  placeRumbleBet: vi.fn(),
   withdrawBet: vi.fn(),
+  withdrawRumbleBet: vi.fn(),
 }))
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: vi.fn() }))
 
@@ -29,6 +44,8 @@ describe('WettenPage', () => {
     )
     vi.mocked(placeBet).mockResolvedValue(undefined)
     vi.mocked(withdrawBet).mockResolvedValue(undefined)
+    vi.mocked(placeRumbleBet).mockResolvedValue(undefined)
+    vi.mocked(withdrawRumbleBet).mockResolvedValue(undefined)
   })
 
   it('shows balance and pot, but no odds before closing', async () => {
@@ -187,5 +204,126 @@ describe('WettenPage', () => {
       '🥉Lars1.020,00 ¥$',
       '4.BenGast950,00 ¥$',
     ])
+  })
+
+  describe('Rumble', () => {
+    const show = (overrides: Partial<MobileBettingResponse>) => {
+      vi.mocked(getMobileBetting).mockResolvedValue(makeMobileBetting(overrides))
+      return render(<WettenPage />)
+    }
+
+    it('bets on a participant of the Rumble', async () => {
+      show({ rumble: makeBettingRumble() })
+      expect(await screen.findByText('Topf 150 ¥$')).toBeInTheDocument()
+      expect(screen.queryByText(/kein Match/)).not.toBeInTheDocument()
+      await user.click(button('Cem'))
+      await user.click(button('+50'))
+      await user.click(button('50 ¥$ auf Cem setzen'))
+      expect(placeRumbleBet).toHaveBeenCalledWith(1, 7, 50)
+      await waitFor(() => expect(screen.queryByLabelText('Einsatz in ¥$')).not.toBeInTheDocument())
+    })
+
+    it('lets a participant bet on themselves', async () => {
+      show({ player_id: 7, rumble: makeBettingRumble() })
+      await user.click(await screen.findByRole('button', { name: 'Cem (du)' }))
+      await user.click(button('+10'))
+      await user.click(button('10 ¥$ auf Cem setzen'))
+      expect(placeRumbleBet).toHaveBeenCalledWith(1, 7, 10)
+    })
+
+    it('offers all eleven names', async () => {
+      const names = Array.from({ length: 11 }, (_, index) => `Spieler ${index + 1}`)
+      const participants = names.map((name, index) => ({ player_id: index + 20, name, odds: null }))
+      show({ rumble: makeBettingRumble({ participants }) })
+      await screen.findByText('Topf 150 ¥$')
+      names.forEach((name) => expect(button(name)).toBeEnabled())
+    })
+
+    it('expands only one card at a time', async () => {
+      show({ rumble: makeBettingRumble(), matches: [makeBettingMatch()] })
+      await user.click(await screen.findByRole('button', { name: 'Mike' }))
+      await user.click(button('+50'))
+      await user.click(button('Cem'))
+      expect(screen.getByLabelText('Einsatz in ¥$')).toHaveValue('')
+      expect(button('Mike')).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('changes and withdraws the bet', async () => {
+      show({
+        available: 0,
+        rumble: makeBettingRumble(),
+        my_rumble_bet: { pick_id: 7, amount: 50, payout: null },
+      })
+      expect(await screen.findByText('50 ¥$ auf Cem')).toBeInTheDocument()
+      await user.click(button('Ändern'))
+      await user.click(button('All-in'))
+      await user.click(button('Jens W'))
+      await user.click(button('50 ¥$ auf Jens W setzen'))
+      expect(placeRumbleBet).toHaveBeenCalledWith(1, 8, 50)
+
+      await user.click(await screen.findByRole('button', { name: 'Ändern' }))
+      await user.click(button('Wette zurückziehen'))
+      expect(withdrawRumbleBet).toHaveBeenCalledWith(1)
+    })
+
+    it('explains when the Rumble starts while a bet is being entered', async () => {
+      const { rerender } = show({ rumble: makeBettingRumble() })
+      await user.click(await screen.findByRole('button', { name: 'Cem' }))
+      vi.mocked(getMobileBetting).mockResolvedValue(
+        makeMobileBetting({ rumble: makeClosedRumble() }),
+      )
+      event = { type: 'betting_update', data: {} }
+      rerender(<WettenPage />)
+      expect(
+        await screen.findByText('Zu spät: Die Wetten für den Rumble sind geschlossen.'),
+      ).toBeInTheDocument()
+      expect(screen.queryByLabelText('Einsatz in ¥$')).not.toBeInTheDocument()
+    })
+
+    it('shows odds and bets after the start', async () => {
+      show({ player_id: 1, rumble: makeClosedRumble() })
+      const running = await screen.findByRole('region', { name: 'Laufende Matches' })
+      // Lowest odds first
+      const rows = within(running).getAllByRole('listitem')
+      expect(rows.map((row) => row.textContent)).toEqual([
+        'Cem2,00Anna 100 · 🎁 50',
+        'Lars (du)3,00Lars (du) 50 · 🎁 50',
+        'Jens W6,00🎁 50',
+      ])
+    })
+
+    it('hides a decided Rumble', async () => {
+      show({ rumble: makeClosedRumble({ winner_id: 7 }) })
+      await screen.findByText('875,00 ¥$')
+      expect(screen.queryByText(/Rumble/)).not.toBeInTheDocument()
+    })
+
+    it('lists the open bet in "Meine"', async () => {
+      show({
+        rumble: makeBettingRumble(),
+        open_stakes: 100,
+        my_rumble_bet: { pick_id: 7, amount: 100, payout: null },
+      })
+      await screen.findByText('875,00 ¥$')
+      await openTab('Meine')
+      expect(screen.getByText('Rumble-Sieger: Cem')).toBeInTheDocument()
+      expect(screen.getByText('Quote noch offen')).toBeInTheDocument()
+      expect(screen.queryByText('Abgerechnet')).not.toBeInTheDocument()
+    })
+
+    it('lists the settled bet and the own winnings', async () => {
+      show({
+        rumble: makeClosedRumble({ winner_id: 7 }),
+        my_rumble_bet: { pick_id: 7, amount: 100, payout: 200 },
+        my_rumble_winnings: 99.5,
+      })
+      await screen.findByText('875,00 ¥$')
+      await openTab('Meine')
+      expect(screen.getByText('Rumble-Sieger: Cem')).toBeInTheDocument()
+      expect(screen.getByText('100 ¥$ · Quote 2,00')).toBeInTheDocument()
+      expect(screen.getByText('+100,00 ¥$')).toBeInTheDocument()
+      expect(screen.getByText('Rumble')).toBeInTheDocument()
+      expect(screen.getByText('+99,50 ¥$')).toBeInTheDocument()
+    })
   })
 })

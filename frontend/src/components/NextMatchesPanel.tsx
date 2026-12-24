@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { getNextMatches, getRumble, playerPhotoUrl } from '../api/client'
-import type { BettingMatch, MatchRead, Player, RumbleState } from '../api/types'
+import type { BettingMatch, BettingRumble, MatchRead, Player, RumbleState } from '../api/types'
 import { useBetting } from '../hooks/useBetting'
 import type { WsEvent } from '../hooks/useWebSocket'
 import { formatStake } from '../utils/money'
@@ -64,6 +64,16 @@ function PlayerSlot({ id, playerMap }: PlayerSlotProps) {
   )
 }
 
+/** Size of the pot, as long as bets can still be placed. */
+function Pot({ betting }: { betting?: BettingMatch | BettingRumble | null }) {
+  if (!betting?.is_open) return null
+  return (
+    <span className="nm-pot">
+      {`Topf ${formatStake(betting.pot)} · ${betting.bet_count} ${betting.bet_count === 1 ? 'Wette' : 'Wetten'}`}
+    </span>
+  )
+}
+
 interface MatchCardProps {
   match: MatchRead
   playerMap: Record<number, Player>
@@ -80,11 +90,7 @@ function MatchCard({ match, playerMap, betting }: MatchCardProps) {
         <span className="nm-round-label" data-testid="nm-round-label">
           {roundLabel(match)}
         </span>
-        {betting?.is_open && (
-          <span className="nm-pot">
-            {`Topf ${formatStake(betting.pot)} · ${betting.bet_count} ${betting.bet_count === 1 ? 'Wette' : 'Wetten'}`}
-          </span>
-        )}
+        <Pot betting={betting} />
       </div>
 
       <div className="nm-matchup">
@@ -117,7 +123,12 @@ function MatchCard({ match, playerMap, betting }: MatchCardProps) {
   )
 }
 
-function RumbleEntry({ rumble }: { rumble: RumbleState }) {
+interface RumbleEntryProps {
+  rumble: RumbleState
+  betting?: BettingRumble | null
+}
+
+function RumbleEntry({ rumble, betting }: RumbleEntryProps) {
   const isActive = rumble.status === 'in_progress'
   return (
     <div className={`nm-card${isActive ? ' nm-card--active' : ''}`}>
@@ -125,6 +136,7 @@ function RumbleEntry({ rumble }: { rumble: RumbleState }) {
         <span className="nm-round-label" data-testid="nm-round-label">
           Rumble
         </span>
+        <Pot betting={betting} />
       </div>
       <RumbleCard state={rumble} />
       <div className="nm-card-footer">
@@ -204,7 +216,7 @@ export default function NextMatchesPanel({
         {beforeRumble.map(renderMatch)}
         {openRumble !== null && (
           <li key="rumble">
-            <RumbleEntry rumble={openRumble} />
+            <RumbleEntry rumble={openRumble} betting={overview?.rumble} />
           </li>
         )}
         {afterRumble.map(renderMatch)}
