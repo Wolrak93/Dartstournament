@@ -272,7 +272,7 @@ it('sends every dart to the laptop')               // sendPendingDarts(1, 4, [{ 
 it('does not send an empty list after confirming') // it would close the leg overlay on the laptop
 it('deletes the last dart')
 it('updates the checkout after every dart')
-it('keeps the darts and shows the error when offline')  // recordVisit rejects, same total_visits
+it('keeps the darts and shows the error when offline')  // refereeRecordVisit rejects, same total_visits
 it('drops the darts when the score changed')       // total_visits differs after reload
 it('ignores a second tap while saving')            // one call
 it('corrects the last visit')                      // refereeUndoVisit(1, total_visits); hidden at 0 visits

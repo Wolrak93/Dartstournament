@@ -114,6 +114,9 @@ Tasks:
 - [x] Development setup: frontend tests on Node.js 25+, ignore `user_input/`, document the dev dependencies
 - [x] Distinguish both players named Jens: rename "Jens" to "Jens W", add "Jens T"
 - [x] Phone access: correct the firewall instructions, add hints for the tournament day
+- [ ] Phone referee: the role in the backend (first volunteer, Joachim can always take over, no guests)
+- [ ] Phone referee: bull throw and score entry on the phone
+- [ ] Phone referee: the laptop follows the phone (display, sounds, popups)
 - [ ] Full test suite (pytest for backend, Vitest for frontend)
 - [ ] End-to-end tournament simulation for each player count (9–13)
 - [ ] Edge cases: all-bets-on-one-side, handicap extremes, bust on last visit
