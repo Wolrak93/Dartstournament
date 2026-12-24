@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useTournament } from '../contexts/TournamentContext'
+import { useOpenRefereedMatch } from '../hooks/useOpenRefereedMatch'
 import { useWebSocket } from '../hooks/useWebSocket'
 import { getLightning, getPlayers, playerPhotoUrl } from '../api/client'
 import type { LightningMatchRead, Player } from '../api/types'
@@ -53,7 +54,8 @@ export default function LightningScreen() {
     loadLightning()
   }, [loadLightning])
 
-  const { lastEvent } = useWebSocket('tournament', tournamentId ?? 0)
+  const openRefereedMatch = useOpenRefereedMatch()
+  const { lastEvent } = useWebSocket('tournament', tournamentId ?? 0, openRefereedMatch)
 
   useEffect(() => {
     if (lastEvent?.type === 'bracket_update' || lastEvent?.type === 'standings_update') {

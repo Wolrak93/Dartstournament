@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   getMatch,
@@ -9,7 +9,9 @@ import {
 } from '../api/client'
 import type { BullThrowResponse, MatchRead, Player, RoundType } from '../api/types'
 import OddsBar from '../components/OddsBar'
+import RefereeBar from '../components/RefereeBar'
 import { useBetting } from '../hooks/useBetting'
+import { useWebSocket } from '../hooks/useWebSocket'
 import './BullThrowScreen.css'
 
 type Phase = 'select' | 'tie' | 'result'
@@ -42,12 +44,45 @@ export default function BullThrowScreen() {
   // The bull throw closes betting, so its result is the moment to reload.
   const betting = useBetting(match?.tournament_id ?? null, result)
 
+  // Also follows a referee who records the bull throw on the phone.
+  const showMatch = useCallback(
+    (matchData: MatchRead) => {
+      setMatch(matchData)
+      const starterId = matchData.starting_player_id
+      if (matchData.status === 'bull_throw' && starterId !== null) {
+        setResult({ starting_player_id: starterId, play_order: [starterId] })
+        setPhase('result')
+      } else if (matchData.status !== 'pending') {
+        navigate(`/score/${matchData.id}`, { replace: true })
+      }
+    },
+    [navigate],
+  )
+
+  function reloadMatch() {
+    getMatch(Number(matchId))
+      .then(showMatch)
+      // The next event or reconnect loads again.
+      .catch(() => undefined)
+  }
+
+  useWebSocket('match', Number(matchId), (event) => {
+    if (event.type === 'referee_update') {
+      setSelectedWinner(null)
+      setSelectedOpponent(null)
+      setDoublesStep(1)
+      reloadMatch()
+    } else if (event.type === 'match_state') {
+      reloadMatch()
+    }
+  })
+
   useEffect(() => {
     if (!matchId) return
     const id = parseInt(matchId, 10)
     Promise.all([getMatch(id), getPlayers()])
       .then(([matchData, playerList]) => {
-        setMatch(matchData)
+        showMatch(matchData)
         setPlayerMap(new Map(playerList.map((p) => [p.id, p])))
       })
       .catch((err: unknown) => {
@@ -56,7 +91,7 @@ export default function BullThrowScreen() {
       .finally(() => {
         setLoading(false)
       })
-  }, [matchId])
+  }, [matchId, showMatch])
 
   if (loading) {
     return <div className="bull-loading">Lade...</div>
@@ -71,6 +106,13 @@ export default function BullThrowScreen() {
   }
 
   const isDoubles = match.player3_id != null
+  const refereeBar = match.referee_id != null && (
+    <RefereeBar
+      matchId={match.id}
+      refereeName={playerMap.get(match.referee_id)?.name ?? '—'}
+      onReleased={reloadMatch}
+    />
+  )
 
   const team1: number[] = [match.player1_id, match.player3_id].filter(
     (id): id is number => id != null,
@@ -234,7 +276,27 @@ export default function BullThrowScreen() {
       <h1 className="bull-title">Bull Throw</h1>
       <p className="bull-round">{roundLabel(match.round_type, match.round_number)}</p>
 
-      {phase !== 'result' && (
+      {phase !== 'result' && refereeBar && (
+        <>
+          <p className="bull-instruction">Der Bull-Wurf wird am Handy eingetragen.</p>
+          <div className={`bull-players${isDoubles ? ' bull-players--doubles' : ''}`}>
+            <div className="bull-team">
+              {team1.map((pid) => (
+                <PlayerCard key={pid} player={playerMap.get(pid)} isStarter={false} />
+              ))}
+            </div>
+            <div className="bull-vs">VS</div>
+            <div className="bull-team">
+              {team2.map((pid) => (
+                <PlayerCard key={pid} player={playerMap.get(pid)} isStarter={false} />
+              ))}
+            </div>
+          </div>
+          {refereeBar}
+        </>
+      )}
+
+      {phase !== 'result' && !refereeBar && (
         <>
           <p
             className={`bull-instruction${phase === 'tie' ? ' bull-instruction--tie' : ''}`}
@@ -337,9 +399,11 @@ export default function BullThrowScreen() {
               ))}
             </div>
           </div>
-          <button className="bull-btn bull-btn--primary" onClick={() => void handleContinue()}>
-            Weiter
-          </button>
+          {refereeBar || (
+            <button className="bull-btn bull-btn--primary" onClick={() => void handleContinue()}>
+              Weiter
+            </button>
+          )}
         </div>
       )}
 

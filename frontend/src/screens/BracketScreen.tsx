@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useTournament } from '../contexts/TournamentContext'
+import { useOpenRefereedMatch } from '../hooks/useOpenRefereedMatch'
 import { useWebSocket } from '../hooks/useWebSocket'
 import { getKOBracket, getPlayers, playerPhotoUrl, startNextKORound } from '../api/client'
 import type { KOBracketResponse, KOMatchupRead, Player } from '../api/types'
@@ -121,7 +122,8 @@ export default function BracketScreen() {
     loadBracket()
   }, [loadBracket])
 
-  const { lastEvent } = useWebSocket('tournament', tournamentId ?? 0)
+  const openRefereedMatch = useOpenRefereedMatch()
+  const { lastEvent } = useWebSocket('tournament', tournamentId ?? 0, openRefereedMatch)
 
   useEffect(() => {
     // standings_update is also sent when a KO match finishes

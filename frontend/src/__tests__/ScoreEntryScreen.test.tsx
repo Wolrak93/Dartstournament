@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -21,6 +21,7 @@ vi.mock('../api/client', () => ({
   getMatchVisits: vi.fn(),
   undoLastVisit: vi.fn(),
   recordVisit: vi.fn(),
+  endRefereeRole: vi.fn(),
 }))
 
 vi.mock('../hooks/useWebSocket', () => ({
@@ -32,6 +33,7 @@ vi.mock('../hooks/useAudio', () => ({
 }))
 
 import {
+  endRefereeRole,
   getMatch,
   getPlayers,
   getMatchState,
@@ -39,7 +41,8 @@ import {
   recordVisit,
   undoLastVisit,
 } from '../api/client'
-import { useWebSocket } from '../hooks/useWebSocket'
+import { useAudio } from '../hooks/useAudio'
+import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -144,10 +147,21 @@ async function waitForLoaded() {
 // Tests
 // ---------------------------------------------------------------------------
 
+const audio = { playScore: vi.fn(), playBust: vi.fn(), playWin: vi.fn(), playGameOn: vi.fn() }
+
+let onEvent: ((event: WsEvent) => void) | undefined
+/** Delivers an event of the match channel. */
+const emit = (type: string, data: object = {}) =>
+  act(async () => onEvent?.({ type, data: { match_id: 1, ...data } }))
+
 describe('ScoreEntryScreen', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    vi.mocked(useWebSocket).mockReturnValue({ lastEvent: null, isConnected: false })
+    vi.mocked(useAudio).mockReturnValue(audio)
+    vi.mocked(useWebSocket).mockImplementation((_channel, _id, callback) => {
+      onEvent = callback
+      return { lastEvent: null, isConnected: true }
+    })
     vi.mocked(getMatch).mockResolvedValue(makeMatch())
     vi.mocked(getPlayers).mockResolvedValue([makePlayer(10, 'Lars'), makePlayer(20, 'Mike')])
     vi.mocked(getMatchState).mockResolvedValue(makeMatchState())
@@ -421,33 +435,10 @@ describe('ScoreEntryScreen', () => {
   })
 
   it('re-fetches match state on WebSocket score_update to update checkout suggestion', async () => {
-    const { rerender } = renderScoreEntry()
-    await waitFor(() => expect(getMatchState).toHaveBeenCalledTimes(1))
-
-    vi.mocked(useWebSocket).mockReturnValue({
-      lastEvent: {
-        type: 'score_update',
-        data: {
-          player_id: 10,
-          is_bust: false,
-          remaining_after: 170,
-          match_finished: false,
-          winner_id: null,
-        },
-      },
-      isConnected: true,
-    })
-
-    rerender(
-      <MemoryRouter initialEntries={['/score/1']}>
-        <TournamentProvider>
-          <Routes>
-            <Route path="/score/:matchId" element={<ScoreEntryScreen />} />
-            <Route path="/standings" element={<div>Standings</div>} />
-          </Routes>
-        </TournamentProvider>
-      </MemoryRouter>,
-    )
+    renderScoreEntry()
+    await waitForLoaded()
+    expect(getMatchState).toHaveBeenCalledTimes(1)
+    await emit('score_update', { source: 'laptop', player_id: 10, special_events: [] })
 
     await waitFor(() => {
       // Called at least twice: initial load + after WS event
@@ -562,7 +553,7 @@ describe('ScoreEntryScreen', () => {
       personalState({ checkout_plan: null, checkout_suggestion: null }),
     )
     const user = userEvent.setup()
-    const { rerender } = renderScoreEntry()
+    renderScoreEntry()
     await waitForLoaded()
     await user.click(screen.getByRole('button', { name: '20' }))
     expect(screen.getByText('D10', { selector: '.score-checkout' })).toBeInTheDocument()
@@ -570,19 +561,7 @@ describe('ScoreEntryScreen', () => {
     vi.mocked(getMatchState).mockResolvedValue(
       personalState({ checkout_plan: { 2: { 20: '4 D8' }, 1: {} } }),
     )
-    vi.mocked(useWebSocket).mockReturnValue({
-      lastEvent: { type: 'checkout_update', data: { match_id: 1 } },
-      isConnected: true,
-    })
-    rerender(
-      <MemoryRouter initialEntries={['/score/1']}>
-        <TournamentProvider>
-          <Routes>
-            <Route path="/score/:matchId" element={<ScoreEntryScreen />} />
-          </Routes>
-        </TournamentProvider>
-      </MemoryRouter>,
-    )
+    await emit('checkout_update')
     expect(await screen.findByText('4 D8')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Dart 1: 20' })).toBeInTheDocument()
   })
@@ -814,6 +793,213 @@ describe('ScoreEntryScreen', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Match nicht gefunden')
     })
+  })
+
+  // ---- referee on the phone --------------------------------------------------------
+
+  describe('with a referee on the phone', () => {
+    const REFEREE = { referee_id: 7, referee_name: 'Lena' }
+    const serve = (state: Partial<MatchStateResponse>, match: Partial<MatchRead> = {}) => {
+      vi.mocked(getMatchState).mockResolvedValue(makeMatchState({ ...REFEREE, ...state }))
+      vi.mocked(getMatch).mockResolvedValue(
+        makeMatch({
+          referee_id: 7,
+          ...(state.status !== undefined && { status: state.status }),
+          ...match,
+        }),
+      )
+    }
+    const visit = (overrides: object = {}) => ({
+      source: 'phone',
+      player_id: 10,
+      total: 60,
+      is_bust: false,
+      leg_finished: false,
+      match_finished: false,
+      winner_id: null,
+      special_events: [],
+      ...overrides,
+    })
+    const T20 = { label: 'T20', value: 60 }
+    const renderWithReferee = async () => {
+      renderScoreEntry()
+      await screen.findByText('Schiedsrichter: Lena')
+    }
+
+    beforeEach(() => serve({}))
+
+    it('replaces the entry with the referee', async () => {
+      vi.mocked(getMatchVisits).mockResolvedValue([
+        {
+          visit_id: 1, player_id: 20, visit_number: 1,
+          dart1: 1, dart2: 1, dart3: 1, total: 3, is_bust: false,
+        },
+      ])
+      await renderWithReferee()
+      expect(screen.queryByRole('button', { name: 'DEL' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /rückgängig/ })).not.toBeInTheDocument()
+    })
+
+    it('shows the darts of the phone with score and checkout', async () => {
+      serve({ remaining_p1: 100 })
+      await renderWithReferee()
+      await emit('darts_pending', { darts: [T20] })
+      expect(screen.getByText('T20')).toBeInTheDocument()
+      expect(screen.getByText('(40)')).toBeInTheDocument()
+      expect(screen.getByText('D20', { selector: '.score-checkout' })).toBeInTheDocument()
+      await emit('darts_pending', { darts: [] })
+      expect(screen.queryByText('(40)')).not.toBeInTheDocument()
+    })
+
+    it('announces a visit once and shows the new score', async () => {
+      await renderWithReferee()
+      await emit('darts_pending', { darts: [T20] })
+      serve({ remaining_p1: 241, current_player_id: 20, total_visits: 1 })
+      await emit('score_update', visit())
+      expect(await screen.findByText('241')).toBeInTheDocument()
+      expect(screen.queryByText('T20')).not.toBeInTheDocument()
+      expect(audio.playScore).toHaveBeenCalledTimes(1)
+      expect(audio.playScore).toHaveBeenCalledWith(60)
+    })
+
+    it('announces a bust', async () => {
+      await renderWithReferee()
+      await emit('score_update', visit({ is_bust: true, total: 0 }))
+      expect(audio.playBust).toHaveBeenCalledTimes(1)
+      expect(audio.playScore).not.toHaveBeenCalled()
+    })
+
+    it('shows all popups of a visit one after the other', async () => {
+      await renderWithReferee()
+      await emit(
+        'score_update',
+        visit({
+          special_events: [
+            { event_type: 'tripel', bonus_value: 3, count: 1, tournament_count: 4 },
+            { event_type: 'tripel_20', bonus_value: 17, count: 1, tournament_count: 2 },
+          ],
+        }),
+      )
+      expect(screen.getByText('Tripel')).toBeInTheDocument()
+      expect(await screen.findByText('Tripel 20', {}, { timeout: 3000 })).toBeInTheDocument()
+    })
+
+    it('does not lose events that arrive together', async () => {
+      await renderWithReferee()
+      serve({ status: 'finished', remaining_p1: 0 }, { winner_id: 10 })
+      await act(async () => {
+        const data = visit({ leg_finished: true, match_finished: true, winner_id: 10 })
+        onEvent?.({ type: 'score_update', data })
+        onEvent?.({ type: 'match_finished', data: { match_id: 1, winner_id: 10 } })
+      })
+      expect(await screen.findByText('Sieger: Lars')).toBeInTheDocument()
+      expect(audio.playWin).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows the end of a leg until the phone starts the next one', async () => {
+      const final = { round_type: 'ko', legs_to_win: 2 } as const
+      serve(final, final)
+      await renderWithReferee()
+      audio.playGameOn.mockClear()
+      serve({ ...final, current_leg: 2, legs_p1: 1, current_player_id: 20 }, final)
+      await emit('score_update', visit({ leg_finished: true }))
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByText('Leg 1 gewonnen: Lars')).toBeInTheDocument()
+      expect(within(dialog).queryByRole('button', { name: /Leg 2 starten|korrigieren/ })).toBeNull()
+
+      await emit('darts_pending', { darts: [] })
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(audio.playGameOn).toHaveBeenCalledTimes(1)
+    })
+
+    it('reopens the match after a correction', async () => {
+      serve({ status: 'finished' }, { winner_id: 10 })
+      renderScoreEntry()
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).queryByRole('button', { name: /korrigieren/ })).toBeNull()
+      serve({ remaining_p1: 60 })
+      await emit('visit_undone')
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(screen.getByText('60')).toBeInTheDocument()
+    })
+
+    it('catches up on a missed correction after reconnecting', async () => {
+      serve({ status: 'finished' }, { winner_id: 10 })
+      renderScoreEntry()
+      await screen.findByRole('dialog')
+      serve({ remaining_p1: 60 })
+      await emit('match_state', { status: 'in_progress' })
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('returns to the entry after taking over', async () => {
+      await renderWithReferee()
+      await emit('darts_pending', { darts: [T20] })
+      vi.mocked(endRefereeRole).mockResolvedValue()
+      serve({ referee_id: null, referee_name: null }, { referee_id: null })
+      await userEvent.click(screen.getByRole('button', { name: 'Eingabe übernehmen' }))
+      expect(endRefereeRole).toHaveBeenCalledWith(1)
+      await waitForLoaded()
+      expect(screen.getByLabelText('Dart 1: leer')).toBeInTheDocument()
+      expect(screen.queryByText('(241)')).not.toBeInTheDocument()
+    })
+
+    it('drops half-entered darts of the laptop when somebody volunteers', async () => {
+      serve({ referee_id: null, referee_name: null }, { referee_id: null })
+      renderScoreEntry()
+      await waitForLoaded()
+      await userEvent.click(screen.getByRole('button', { name: 'T20' }))
+      expect(screen.getByText('(241)')).toBeInTheDocument()
+      serve({})
+      await emit('referee_update', { ...REFEREE, released_by: null })
+      await screen.findByText('Schiedsrichter: Lena')
+      await waitFor(() => expect(screen.queryByText('(241)')).not.toBeInTheDocument())
+
+      serve({ referee_id: null, referee_name: null }, { referee_id: null })
+      await emit('referee_update', { referee_id: null, referee_name: null, released_by: 'phone' })
+      await waitForLoaded()
+      expect(screen.queryByText('(241)')).not.toBeInTheDocument()
+    })
+
+    it('returns to the overview after "Fertig" on the phone', async () => {
+      serve({ status: 'finished' }, { winner_id: 10 })
+      renderScoreEntry()
+      await screen.findByRole('dialog')
+      await emit('referee_update', { referee_id: null, referee_name: null, released_by: 'phone' })
+      expect(await screen.findByText('Standings')).toBeInTheDocument()
+    })
+
+    it('stays on the result after taking over', async () => {
+      serve({ status: 'finished' }, { winner_id: 10 })
+      renderScoreEntry()
+      const dialog = await screen.findByRole('dialog')
+      vi.mocked(endRefereeRole).mockResolvedValue()
+      serve({ status: 'finished', referee_id: null, referee_name: null }, { winner_id: 10 })
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Eingabe übernehmen' }))
+      await emit('referee_update', { referee_id: null, referee_name: null, released_by: 'laptop' })
+      expect(await screen.findByRole('button', { name: /korrigieren/ })).toBeInTheDocument()
+      expect(screen.queryByText('Standings')).not.toBeInTheDocument()
+    })
+  })
+
+  it('announces an own visit only once', async () => {
+    const special = { event_type: 'tripel', bonus_value: 3, count: 1, tournament_count: 1 }
+    vi.mocked(recordVisit).mockResolvedValue(makeVisitResponse({ special_events: [special] }))
+    renderScoreEntry()
+    await waitForLoaded()
+    await userEvent.click(screen.getByRole('button', { name: 'T20' }))
+    await userEvent.click(screen.getByRole('button', { name: '✓' }))
+    await emit('score_update', {
+      source: 'laptop', player_id: 10, total: 60, is_bust: false, leg_finished: false,
+      match_finished: false, winner_id: null, special_events: [special],
+    })
+    expect(audio.playScore).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByText('Tripel')).not.toBeInTheDocument(), {
+      timeout: 2500,
+    })
+    // A second popup would follow immediately.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 100)))
+    expect(screen.queryByText('Tripel')).not.toBeInTheDocument()
   })
 })
 
