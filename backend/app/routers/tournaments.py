@@ -21,6 +21,7 @@ from app.repositories.match_repo import (
     list_matches_by_tournament,
 )
 from app.repositories.player_repo import get_player_by_id
+from app.repositories.rumble_repo import clone_rumble
 from app.repositories.special_event_repo import list_events_by_visit
 from app.repositories.tournament_player_repo import (
     add_player_to_tournament,
@@ -262,6 +263,9 @@ async def clone_tournament(
                 )
                 db.add(new_event)
             await db.flush()
+
+    # 6. Rumble with its order and visits
+    await clone_rumble(db, tournament_id, new_tournament.id)
 
     await db.commit()
     await db.refresh(new_tournament)

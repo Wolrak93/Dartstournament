@@ -27,6 +27,18 @@ Event protocol (all messages are JSON objects with a "type" field):
   {"type": "darts_pending","data": {match_id, darts}}
                                       — entered on the phone, not confirmed yet
 
+  Server → Client (rumble channel)
+  --------------------------------
+  {"type": "rumble_state",   "data": {rumble_id}}
+                                      — on connect and after the start
+  {"type": "rumble_visit",   "data": {rumble_id, source, player_id, total, is_bust,
+                                      remaining_after, new_target, has_failed,
+                                      is_checkout, eliminated_ids, winner_id,
+                                      special_events}}
+  {"type": "visit_undone",   "data": {rumble_id}}
+  {"type": "checkout_update","data": {rumble_id}}
+  referee_update and darts_pending as above, with rumble_id instead of match_id
+
   Server → Client (tournament channel)
   -------------------------------------
   {"type": "standings_update", "data": {"tournament_id": <id>}}
@@ -37,6 +49,11 @@ Event protocol (all messages are JSON objects with a "type" field):
   {"type": "referee_update",   "data": {"tournament_id": <id>, "match_id": <id>}}
   {"type": "match_opened",     "data": {"tournament_id": <id>, "match_id": <id>}}
                                       — bull throw recorded on a phone
+  {"type": "rumble_update",    "data": {"tournament_id": <id>, "rumble_id": <id>}}
+                                      — start, elimination or undo
+  {"type": "rumble_opened",    "data": {"tournament_id": <id>, "rumble_id": <id>}}
+                                      — the Rumble was started on a phone
+  referee_update with rumble_id instead of match_id for the Rumble
   {"type": "pong"}
 """
 
@@ -48,6 +65,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.models.rumble import Rumble
 from app.repositories.match_repo import get_match_by_id
 from app.repositories.tournament_repo import get_tournament_by_id
 from app.websocket import manager
@@ -113,6 +131,46 @@ async def ws_match(
         logger.exception("Unexpected error in ws_match handler (match_id=%d)", match_id)
     finally:
         manager.disconnect_match(match_id, websocket)
+
+
+# ---------------------------------------------------------------------------
+# WS /ws/rumble/{rumble_id}
+# ---------------------------------------------------------------------------
+
+
+@router.websocket("/ws/rumble/{rumble_id}")
+async def ws_rumble(
+    rumble_id: int, websocket: WebSocket, db: AsyncSession = Depends(get_db)
+) -> None:
+    """Subscribe to real-time updates of a Rumble.
+
+    The first message makes the client load the state via REST, also after a
+    reconnect.
+    """
+    if await db.get(Rumble, rumble_id) is None:
+        await websocket.close(code=4004)
+        return
+
+    # An open page must not occupy a pooled connection: the pool has only 15.
+    await db.close()
+
+    await manager.connect_rumble(rumble_id, websocket)
+    try:
+        await websocket.send_json(
+            {"type": "rumble_state", "data": {"rumble_id": rumble_id}}
+        )
+        while True:
+            data = await websocket.receive_json()
+            if isinstance(data, dict) and data.get("type") == "ping":
+                await websocket.send_json({"type": "pong"})
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        logger.exception(
+            "Unexpected error in ws_rumble handler (rumble_id=%d)", rumble_id
+        )
+    finally:
+        manager.disconnect_rumble(rumble_id, websocket)
 
 
 # ---------------------------------------------------------------------------
