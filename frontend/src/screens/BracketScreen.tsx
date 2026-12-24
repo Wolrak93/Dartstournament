@@ -2,9 +2,10 @@ import { useEffect, useState, useCallback } from 'react'
 import { useTournament } from '../contexts/TournamentContext'
 import { useOpenRefereedMatch } from '../hooks/useOpenRefereedMatch'
 import { useWebSocket } from '../hooks/useWebSocket'
-import { getKOBracket, getPlayers, playerPhotoUrl, startNextKORound } from '../api/client'
-import type { KOBracketResponse, KOMatchupRead, Player } from '../api/types'
+import { getKOBracket, getPlayers, getRumble, playerPhotoUrl, startNextKORound } from '../api/client'
+import type { KOBracketResponse, KOMatchupRead, Player, RumbleState } from '../api/types'
 import NavBar from '../components/NavBar'
+import RumbleCard from '../components/RumbleCard'
 import './overview.css'
 import './BracketScreen.css'
 
@@ -86,7 +87,7 @@ function nextRoundLabel(bracket: KOBracketResponse | null): string | null {
     return allFinished(bracket.quarter_finals) ? 'Halbfinale starten' : null
   }
   if (bracket.final === null && allFinished(bracket.semi_finals)) {
-    return 'Finale & Spiel um Platz 3 starten'
+    return 'Finale & Rumble starten'
   }
   return null
 }
@@ -94,6 +95,7 @@ function nextRoundLabel(bracket: KOBracketResponse | null): string | null {
 export default function BracketScreen() {
   const { tournamentId } = useTournament()
   const [bracket, setBracket] = useState<KOBracketResponse | null>(null)
+  const [rumble, setRumble] = useState<RumbleState | null>(null)
   const [bracketNotStarted, setBracketNotStarted] = useState(false)
   const [playerMap, setPlayerMap] = useState<Record<number, Player>>({})
   const [error, setError] = useState<string | null>(null)
@@ -111,12 +113,20 @@ export default function BracketScreen() {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Fehler beim Laden'))
   }, [])
 
+  const loadRumble = useCallback(() => {
+    if (tournamentId === null) return
+    getRumble(tournamentId)
+      .then(setRumble)
+      .catch(() => undefined) // keeps the last known state
+  }, [tournamentId])
+
   const loadBracket = useCallback(() => {
     if (tournamentId === null) return
     getKOBracket(tournamentId)
       .then(data => { setBracket(data); setBracketNotStarted(false) })
       .catch(() => { setBracketNotStarted(true) })
-  }, [tournamentId])
+    loadRumble()
+  }, [tournamentId, loadRumble])
 
   useEffect(() => {
     loadBracket()
@@ -127,7 +137,11 @@ export default function BracketScreen() {
 
   useEffect(() => {
     // standings_update is also sent when a KO match finishes
-    if (lastEvent?.type === 'bracket_update' || lastEvent?.type === 'standings_update') {
+    if (
+      lastEvent?.type === 'bracket_update' ||
+      lastEvent?.type === 'standings_update' ||
+      lastEvent?.type === 'rumble_update'
+    ) {
       loadBracket()
     }
   }, [lastEvent, loadBracket])
@@ -137,7 +151,7 @@ export default function BracketScreen() {
     setStarting(true)
     setError(null)
     startNextKORound(tournamentId)
-      .then(setBracket)
+      .then(data => { setBracket(data); loadRumble() })
       .catch((err: unknown) =>
         setError(err instanceof Error ? err.message : 'Fehler beim Starten der nächsten Runde'),
       )
@@ -216,11 +230,26 @@ export default function BracketScreen() {
               ) : (
                 <TbdMatch label="Final" />
               )}
-              <h2 className="bracket-round-label bracket-round-label--third">3. Platz</h2>
-              {bracket?.third_place !== null && bracket?.third_place !== undefined ? (
-                <BracketMatch match={bracket.third_place} playerMap={playerMap} />
+              {/* Older tournaments have a third-place match instead of the Rumble. */}
+              {bracket?.third_place != null ? (
+                <>
+                  <h2 className="bracket-round-label bracket-round-label--third">3. Platz</h2>
+                  <BracketMatch match={bracket.third_place} playerMap={playerMap} />
+                </>
               ) : (
-                <TbdMatch label="3rd" />
+                <>
+                  <h2 className="bracket-round-label bracket-round-label--third">Rumble</h2>
+                  <div
+                    className={`bracket-match${rumble === null ? ' bracket-match--tbd' : ''}`}
+                    data-testid="bracket-match"
+                  >
+                    {rumble !== null ? (
+                      <RumbleCard state={rumble} />
+                    ) : (
+                      <p className="rumble-card">Alle außer den Finalisten</p>
+                    )}
+                  </div>
+                </>
               )}
             </div>
           </div>}

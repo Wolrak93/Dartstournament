@@ -25,6 +25,7 @@ vi.mock('../api/client', () => ({
   getPlayers: vi.fn(),
   getKOBracket: vi.fn(),
   getNextMatches: vi.fn(),
+  getRumble: vi.fn(),
   startNextKORound: vi.fn(),
 }))
 
@@ -32,8 +33,9 @@ vi.mock('../hooks/useWebSocket', () => ({
   useWebSocket: vi.fn(() => ({ lastEvent: null, isConnected: false })),
 }))
 
-import { getPlayers, getKOBracket, getNextMatches, startNextKORound } from '../api/client'
+import { getPlayers, getKOBracket, getNextMatches, getRumble, startNextKORound } from '../api/client'
 import { useWebSocket } from '../hooks/useWebSocket'
+import { makeFinishedRumble, makeRumble, makeRumblePlayer } from './rumbleFixtures'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -106,6 +108,7 @@ describe('BracketScreen', () => {
     vi.mocked(getPlayers).mockResolvedValue(MOCK_PLAYERS)
     vi.mocked(getKOBracket).mockResolvedValue(makeFullBracket())
     vi.mocked(getNextMatches).mockResolvedValue([])
+    vi.mocked(getRumble).mockResolvedValue(null)
   })
 
   it('renders all 8 bracket slots (4 QF + 2 SF + Final + 3rd place)', async () => {
@@ -159,7 +162,7 @@ describe('BracketScreen', () => {
     })
   })
 
-  it('shows TBD placeholders for SF/Final/3rd when not yet determined', async () => {
+  it('shows placeholders for SF/Final/Rumble when not yet determined', async () => {
     const bracket = makeFullBracket()
     bracket.semi_finals = []
     bracket.final = null
@@ -169,10 +172,11 @@ describe('BracketScreen', () => {
     renderBracket()
 
     await waitFor(() => expect(screen.getAllByTestId('bracket-match')).toHaveLength(8))
-    // TBD text should appear for the 4 unfilled slots (SF×2, Final, 3rd)
+    expect(screen.getByRole('heading', { name: 'Rumble' })).toBeInTheDocument()
+    // TBD text should appear for the 3 unfilled matches (SF×2, Final)
     const tbdElements = screen.getAllByText('TBD')
     // Each TbdMatch renders 2 × "TBD" (player1 + player2)
-    expect(tbdElements.length).toBeGreaterThanOrEqual(4)
+    expect(tbdElements).toHaveLength(6)
   })
 
   it('re-fetches bracket on bracket_update WebSocket event', async () => {
@@ -238,12 +242,49 @@ describe('BracketScreen', () => {
     expect(screen.getAllByText('Alice')).toHaveLength(2)
   })
 
-  it('offers final and third-place match after the semi-finals', async () => {
+  it('labels the button "Finale & Rumble starten"', async () => {
     vi.mocked(getKOBracket).mockResolvedValue(makeBracketAfter('sf'))
     renderBracket()
     expect(
-      await screen.findByRole('button', { name: 'Finale & Spiel um Platz 3 starten' }),
+      await screen.findByRole('button', { name: 'Finale & Rumble starten' }),
     ).toBeInTheDocument()
+  })
+
+  it.each([
+    ['before the start', makeRumble({ status: 'pending' }), '4 Spieler'],
+    [
+      'while it is running',
+      makeRumble({
+        hurdle: 60,
+        players: [1, 2, 3, 4].map((id) =>
+          makeRumblePlayer({ player_id: id, out_position: id === 4 ? 1 : null }),
+        ),
+      }),
+      '3 noch dabei · Hürde 60',
+    ],
+    ['after the end', makeFinishedRumble(), 'Rumble-Sieger: Cem'],
+  ])('shows the Rumble at the place of the third-place match %s', async (_when, rumble, text) => {
+    vi.mocked(getKOBracket).mockResolvedValue({ ...makeFullBracket(), third_place: null })
+    vi.mocked(getRumble).mockResolvedValue(rumble)
+    renderBracket()
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Rumble' })).toBeInTheDocument()
+    expect(screen.queryByText('3. Platz')).not.toBeInTheDocument()
+  })
+
+  it('still shows an older third-place match', async () => {
+    renderBracket()
+    expect(await screen.findByRole('heading', { name: '3. Platz' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Rumble' })).not.toBeInTheDocument()
+  })
+
+  it('reloads the Rumble when it changes', async () => {
+    vi.mocked(useWebSocket).mockReturnValue({
+      lastEvent: { type: 'rumble_update', data: { tournament_id: 1, rumble_id: 1 } },
+      isConnected: true,
+    })
+    renderBracket()
+    await waitFor(() => expect(getRumble).toHaveBeenCalledTimes(2))
   })
 
   it('shows an error and keeps the button when starting fails', async () => {

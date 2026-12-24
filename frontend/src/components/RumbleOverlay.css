@@ -1,0 +1,77 @@
+.rumble-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5rem;
+  padding: 2rem;
+  text-align: center;
+}
+
+.rumble-overlay--out {
+  background: rgba(70, 8, 14, 0.96);
+}
+
+.rumble-overlay--winner {
+  background: rgba(0, 0, 30, 0.96);
+}
+
+.rumble-overlay h2 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(3rem, 8vw, 8rem);
+  font-weight: 900;
+  line-height: 1;
+}
+
+.rumble-overlay--winner h2 {
+  color: #ff9800;
+  font-size: clamp(2.5rem, 6vw, 6rem);
+}
+
+.rumble-overlay ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.5rem 2.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rumble-overlay li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  color: #fff;
+  font-size: 1.8rem;
+  font-weight: 700;
+}
+
+.rumble-overlay img {
+  width: 9rem;
+  height: 9rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.rumble-overlay--out img {
+  filter: grayscale(1);
+}
+
+.rumble-overlay--winner img {
+  width: 18rem;
+  height: 18rem;
+}
+
+.rumble-overlay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}

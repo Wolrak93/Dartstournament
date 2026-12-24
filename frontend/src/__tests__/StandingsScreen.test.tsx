@@ -24,6 +24,7 @@ vi.mock('../api/client', () => ({
   getPlayers: vi.fn(),
   getStandings: vi.fn(),
   getNextMatches: vi.fn(),
+  getRumble: vi.fn(() => Promise.resolve(null)),
   getTournamentById: vi.fn(),
   triggerNextRound: vi.fn(),
   startKOPhase: vi.fn(),

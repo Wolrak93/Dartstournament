@@ -97,7 +97,7 @@ describe('SpielePage', () => {
     localStorage.clear()
     setToken('t', 7, 'Lena')
     vi.mocked(useWebSocket).mockImplementation((channel) => ({
-      lastEvent: events[channel],
+      lastEvent: channel === 'rumble' ? null : events[channel],
       isConnected: true,
     }))
     vi.mocked(getMobileMatches).mockResolvedValue(makeMatches())

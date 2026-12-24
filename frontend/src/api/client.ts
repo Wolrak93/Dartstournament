@@ -25,6 +25,8 @@ import type {
   MobileBettingResponse,
   BetSide,
   PendingDart,
+  RumbleState,
+  RumbleVisitResult,
 } from './types'
 
 import { getToken } from '../mobile/mobileAuth'
@@ -138,7 +140,7 @@ export const getTournamentById = (tournamentId: number): Promise<TournamentDetai
 export const startKOPhase = (tournamentId: number): Promise<KOBracketResponse> =>
   apiPost<KOBracketResponse>(`/tournaments/${tournamentId}/ko/start`)
 
-// Creates the semi-finals, or afterwards the third-place match and the final.
+// Creates the semi-finals, or afterwards the final and the Rumble.
 export const startNextKORound = (tournamentId: number): Promise<KOBracketResponse> =>
   apiPost<KOBracketResponse>(`/tournaments/${tournamentId}/ko/next-round`)
 
@@ -190,6 +192,28 @@ export const undoLastVisit = (matchId: number): Promise<{ undone_visit_id: numbe
 // Ends the role of the referee on the phone, so that the laptop can enter again.
 export const endRefereeRole = (matchId: number): Promise<void> =>
   apiDeleteNoContent(`/matches/${matchId}/referee`)
+
+// null: tournaments before the last round, and older ones with a third-place match
+export const getRumble = (tournamentId: number): Promise<RumbleState | null> =>
+  apiGet<RumbleState | null>(`/tournaments/${tournamentId}/rumble`)
+
+export const getRumbleState = (rumbleId: number): Promise<RumbleState> =>
+  apiGet<RumbleState>(`/rumbles/${rumbleId}/state`)
+
+export const startRumble = (rumbleId: number): Promise<RumbleState> =>
+  apiPost<RumbleState>(`/rumbles/${rumbleId}/start`)
+
+export const recordRumbleVisit = (
+  rumbleId: number,
+  body: VisitRequest,
+): Promise<RumbleVisitResult> =>
+  apiPost<RumbleVisitResult, VisitRequest>(`/rumbles/${rumbleId}/visits`, body)
+
+export const undoRumbleVisit = (rumbleId: number, knownVisits: number): Promise<void> =>
+  apiDeleteNoContent(`/rumbles/${rumbleId}/visits/last?known_visits=${knownVisits}`)
+
+export const endRumbleRefereeRole = (rumbleId: number): Promise<void> =>
+  apiDeleteNoContent(`/rumbles/${rumbleId}/referee`)
 
 export const deleteTournament = (tournamentId: number): Promise<void> =>
   apiDeleteNoContent(`/tournaments/${tournamentId}`)

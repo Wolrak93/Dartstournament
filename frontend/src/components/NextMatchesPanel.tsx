@@ -1,10 +1,11 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
-import { getNextMatches, playerPhotoUrl } from '../api/client'
-import type { BettingMatch, MatchRead, Player } from '../api/types'
+import { getNextMatches, getRumble, playerPhotoUrl } from '../api/client'
+import type { BettingMatch, MatchRead, Player, RumbleState } from '../api/types'
 import { useBetting } from '../hooks/useBetting'
 import type { WsEvent } from '../hooks/useWebSocket'
 import { formatStake } from '../utils/money'
+import RumbleCard from './RumbleCard'
 import './NextMatchesPanel.css'
 
 interface NextMatchesPanelProps {
@@ -20,7 +21,8 @@ const ROUND_LABELS: Record<string, string> = {
 }
 
 function roundLabel(match: MatchRead): string {
-  // Round 3 holds the third-place match and the final (the only match with legs).
+  // Round 3 holds the final, the only match with legs. Older tournaments have a
+  // third-place match as well.
   if (match.round_type === 'ko' && match.round_number === 3) {
     return match.legs_to_win > 1 ? 'Finale' : 'Spiel um Platz 3'
   }
@@ -75,7 +77,9 @@ function MatchCard({ match, playerMap, betting }: MatchCardProps) {
   return (
     <div className={`nm-card${isActive ? ' nm-card--active' : ''}`}>
       <div className="nm-card-header">
-        <span className="nm-round-label">{roundLabel(match)}</span>
+        <span className="nm-round-label" data-testid="nm-round-label">
+          {roundLabel(match)}
+        </span>
         {betting?.is_open && (
           <span className="nm-pot">
             {`Topf ${formatStake(betting.pot)} · ${betting.bet_count} ${betting.bet_count === 1 ? 'Wette' : 'Wetten'}`}
@@ -113,18 +117,44 @@ function MatchCard({ match, playerMap, betting }: MatchCardProps) {
   )
 }
 
+function RumbleEntry({ rumble }: { rumble: RumbleState }) {
+  const isActive = rumble.status === 'in_progress'
+  return (
+    <div className={`nm-card${isActive ? ' nm-card--active' : ''}`}>
+      <div className="nm-card-header">
+        <span className="nm-round-label" data-testid="nm-round-label">
+          Rumble
+        </span>
+      </div>
+      <RumbleCard state={rumble} />
+      <div className="nm-card-footer">
+        <Link
+          to={`/rumble/${rumble.rumble_id}`}
+          className={`nm-start-btn${isActive ? ' nm-start-btn--active' : ''}`}
+        >
+          {isActive ? 'Fortsetzen' : 'Starten'}
+        </Link>
+      </div>
+    </div>
+  )
+}
+
 export default function NextMatchesPanel({
   tournamentId,
   playerMap,
   lastWsEvent,
 }: NextMatchesPanelProps) {
   const [matches, setMatches] = useState<MatchRead[]>([])
+  const [rumble, setRumble] = useState<RumbleState | null>(null)
   const overview = useBetting(tournamentId, lastWsEvent)
 
   const loadMatches = useCallback(() => {
     getNextMatches(tournamentId)
       .then(setMatches)
       .catch(() => setMatches([]))
+    getRumble(tournamentId)
+      .then(setRumble)
+      .catch(() => undefined) // keeps the last known state
   }, [tournamentId])
 
   useEffect(() => {
@@ -135,13 +165,16 @@ export default function NextMatchesPanel({
     if (
       lastWsEvent?.type === 'standings_update' ||
       lastWsEvent?.type === 'bracket_update' ||
-      lastWsEvent?.type === 'match_finished'
+      lastWsEvent?.type === 'match_finished' ||
+      lastWsEvent?.type === 'rumble_update'
     ) {
       loadMatches()
     }
   }, [lastWsEvent, loadMatches])
 
-  if (matches.length === 0) {
+  const openRumble = rumble !== null && rumble.status !== 'finished' ? rumble : null
+
+  if (matches.length === 0 && openRumble === null) {
     return (
       <div className="nm-panel">
         <h2 className="nm-title">Nächste Matches</h2>
@@ -150,19 +183,31 @@ export default function NextMatchesPanel({
     )
   }
 
+  // The Rumble is meant to be played right before the final.
+  const isFinal = (match: MatchRead) => match.round_type === 'ko' && match.round_number === 3
+  const beforeRumble = matches.filter((match) => !isFinal(match))
+  const afterRumble = matches.filter(isFinal)
+  const renderMatch = (match: MatchRead) => (
+    <li key={match.id}>
+      <MatchCard
+        match={match}
+        playerMap={playerMap}
+        betting={overview?.matches.find((entry) => entry.match_id === match.id)}
+      />
+    </li>
+  )
+
   return (
     <div className="nm-panel">
       <h2 className="nm-title">Nächste Matches</h2>
       <ul className="nm-list">
-        {matches.map(match => (
-          <li key={match.id}>
-            <MatchCard
-              match={match}
-              playerMap={playerMap}
-              betting={overview?.matches.find((entry) => entry.match_id === match.id)}
-            />
+        {beforeRumble.map(renderMatch)}
+        {openRumble !== null && (
+          <li key="rumble">
+            <RumbleEntry rumble={openRumble} />
           </li>
-        ))}
+        )}
+        {afterRumble.map(renderMatch)}
       </ul>
     </div>
   )
