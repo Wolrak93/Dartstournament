@@ -21,7 +21,7 @@ from app.repositories.match_repo import (
     list_matches_by_tournament,
 )
 from app.repositories.player_repo import get_player_by_id
-from app.repositories.rumble_repo import clone_rumble
+from app.repositories.rumble_repo import clone_rumble, create_rumble
 from app.repositories.special_event_repo import list_events_by_visit
 from app.repositories.tournament_player_repo import (
     add_player_to_tournament,
@@ -110,7 +110,7 @@ class KOBracketResponse(BaseModel):
     quarter_finals: list[KOMatchupRead]
     semi_finals: list[KOMatchupRead]
     final: KOMatchupRead | None
-    third_place: KOMatchupRead | None
+    third_place: KOMatchupRead | None  # only in tournaments from before the Rumble
     lightning_player_ids: list[int]
 
 
@@ -138,13 +138,13 @@ def _ko_stage_from_round(round_number: int, total_rounds: int) -> str:
     Convention used when persisting KO matches:
       round 1 = qf (quarter-finals)
       round 2 = sf (semi-finals)
-      round 3 = third_place first, then final (played in this order)
+      round 3 = final; in older tournaments the third-place match comes before it
     """
     if round_number == 1:
         return "qf"
     if round_number == 2:
         return "sf"
-    return "final"  # round 3: final and third_place both stored here
+    return "final"
 
 
 async def _get_tournament_or_404(db: AsyncSession, tournament_id: int):
@@ -805,10 +805,11 @@ async def start_next_ko_round(
     tournament_id: int,
     db: AsyncSession = Depends(get_db),
 ) -> KOBracketResponse:
-    """Create the semi-finals, or afterwards the third-place match and the final.
+    """Create the semi-finals, or afterwards the final and the Rumble.
 
     Requires all KO matches of the current round to be finished.  Open Lightning
-    matches do not block.  Every eliminated player gets a new Lightning match.
+    matches do not block.  During the semi-finals, every eliminated player gets a new
+    Lightning match; during the final, they all play the Rumble.
     """
     from app.services.ko import (
         KOBracket,
@@ -867,21 +868,25 @@ async def start_next_ko_round(
             results,
             champ_counts,
         )
-        # Creation order = playing order: the final comes last.
-        new_matchups = [bracket.third_place_match, bracket.final_match]
+        new_matchups = [bracket.final_match]
 
     next_round = current_round + 1
     still_in_ko = {pid for mu in new_matchups for pid in (mu.player1_id, mu.player2_id)}
-    lightning_matchups = pair_eliminated_players(
-        [tp.player_id for tp in tp_rows if tp.player_id not in still_in_ko],
-        [
-            (m.player1_id, m.player2_id)
-            for m in all_matches
-            if m.round_type == RoundType.lightning
-        ],
-        round_number=next_round,
-    )
-    await persist_lightning_match_records(db, tournament_id, lightning_matchups)
+    eliminated = [tp.player_id for tp in tp_rows if tp.player_id not in still_in_ko]
+    if current_round == 1:
+        lightning_matchups = pair_eliminated_players(
+            eliminated,
+            [
+                (m.player1_id, m.player2_id)
+                for m in all_matches
+                if m.round_type == RoundType.lightning
+            ],
+            round_number=next_round,
+        )
+        # Creation order = playing order: Lightning matches come first.
+        await persist_lightning_match_records(db, tournament_id, lightning_matchups)
+    else:
+        await create_rumble(db, tournament_id, eliminated)
     await persist_ko_match_records(db, tournament_id, new_matchups, next_round)
     await db.commit()
 
@@ -923,11 +928,11 @@ async def get_ko_bracket(
     qf = [_to_read(m, "qf") for m in ko_matches if m.round_number == 1]
     sf = [_to_read(m, "sf") for m in ko_matches if m.round_number == 2]
     r3 = [m for m in ko_matches if m.round_number == 3]
-    # The third-place match is created first, because it is played first.
+    # Older tournaments have a third-place match, which was created before the final.
     third = _to_read(r3[0], "third_place") if len(r3) == 2 else None
-    final = _to_read(r3[1], "final") if len(r3) == 2 else None
+    final = _to_read(r3[-1], "final") if r3 else None
     if final is not None:
-        final.legs_p1, final.legs_p2 = await get_leg_score(db, r3[1])
+        final.legs_p1, final.legs_p2 = await get_leg_score(db, r3[-1])
 
     # Reconstruct qualified players from QF participants
     qualified: list[QualifiedPlayerRead] = []

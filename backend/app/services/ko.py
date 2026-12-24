@@ -54,7 +54,7 @@ class QualifiedPlayer:
 class KOMatchup:
     """One match in the KO bracket, before DB insertion."""
 
-    stage: str  # "qf" | "sf" | "final" | "third_place"
+    stage: str  # "qf" | "sf" | "final"
     match_index: int  # 0-based within the stage
     player1_id: int
     player2_id: int
@@ -75,7 +75,6 @@ class KOBracket:
     qf_matches: list[KOMatchup]  # always 4 (generated at bracket creation)
     sf_matches: list[KOMatchup] = field(default_factory=list)  # 2, after QF
     final_match: KOMatchup | None = None
-    third_place_match: KOMatchup | None = None
     lightning_player_ids: list[int] = field(default_factory=list)  # eliminated
 
 
@@ -353,7 +352,7 @@ def advance_after_sf(
     """Advance the bracket after all SF results are known.
 
     SF winners play the Final (first to 2 legs).
-    SF losers play the 3rd-place match.
+    Everybody else plays the Rumble, see rumble.py.
 
     Args:
         bracket: The current KOBracket (with sf_matches populated).
@@ -361,7 +360,7 @@ def advance_after_sf(
         championship_counts: player_id → championship count (for handicap).
 
     Returns:
-        New KOBracket with final_match and third_place_match set.
+        New KOBracket with final_match set.
 
     Raises:
         ValueError: if the bracket has the wrong number of SF matches or if
@@ -373,12 +372,10 @@ def advance_after_sf(
         )
 
     finalists: list[int] = []
-    third_place_players: list[int] = []
 
     for match in bracket.sf_matches:
-        winner_id, loser_id = _resolve_match(match, sf_results)
+        winner_id, _ = _resolve_match(match, sf_results)
         finalists.append(winner_id)
-        third_place_players.append(loser_id)
 
     # Final — first to 2 legs
     f_s1, f_s2 = _compute_starting_scores(
@@ -395,26 +392,11 @@ def advance_after_sf(
         legs_to_win=2,
     )
 
-    # 3rd-place match
-    tp_s1, tp_s2 = _compute_starting_scores(
-        championship_counts.get(third_place_players[0], 0),
-        championship_counts.get(third_place_players[1], 0),
-    )
-    third_place_match = KOMatchup(
-        stage="third_place",
-        match_index=0,
-        player1_id=third_place_players[0],
-        player2_id=third_place_players[1],
-        starting_score_p1=tp_s1,
-        starting_score_p2=tp_s2,
-    )
-
     return KOBracket(
         seeding=bracket.seeding,
         qf_matches=bracket.qf_matches,
         sf_matches=bracket.sf_matches,
         final_match=final_match,
-        third_place_match=third_place_match,
         lightning_player_ids=list(bracket.lightning_player_ids),
     )
 

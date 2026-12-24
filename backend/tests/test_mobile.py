@@ -347,7 +347,6 @@ def test_mobile_bracket_shows_open_slots_for_later_rounds(client: TestClient):
     assert [(r["label"], len(r["matches"])) for r in rounds] == [
         ("Viertelfinale", 4),
         ("Halbfinale", 2),
-        ("Spiel um Platz 3", 1),
         ("Finale", 1),
     ]
     assert rounds[0]["matches"][0]["winner_name"] == "P1"
@@ -357,8 +356,20 @@ def test_mobile_bracket_shows_open_slots_for_later_rounds(client: TestClient):
     assert open_slot["is_completed"] is False
 
 
+def test_final_is_labelled_correctly(client: TestClient):
+    """The Rumble is no match, so the final is the only match of round 3."""
+    matches = [_match("ko", 1, 1, 2), _match("ko", 3, 1, 2, winner=2)]
+    _seed_tournament(client, [{}] * 4, matches)
+    rounds = _get_as_p1(client, "/mobile/bracket")["ko_rounds"]
+    assert [r["label"] for r in rounds] == ["Viertelfinale", "Halbfinale", "Finale"]
+    main = client.get("/tournaments/1/ko/bracket").json()
+    assert main["third_place"] is None
+    assert rounds[-1]["matches"][0]["match_id"] == main["final"]["match_id"]
+    assert rounds[-1]["matches"][0]["winner_name"] == "P2"
+
+
 def test_mobile_bracket_final_matches_main_screen(client: TestClient):
-    """Round 3 holds the third-place match first, then the final."""
+    """In older tournaments, the third-place match comes before the final."""
     _seed_tournament(
         client,
         [{}] * 4,

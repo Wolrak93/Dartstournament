@@ -258,14 +258,16 @@ def _ko_stages(ko_matches: list[Match]) -> list[tuple[str, list[Match], int]]:
     """Label, matches and number of slots of every KO stage, in playing order.
 
     Same mapping as GET /tournaments/{id}/ko/bracket:
-    round 1 = QF, round 2 = SF, round 3 = third-place match followed by the final.
+    round 1 = QF, round 2 = SF, round 3 = final. In older tournaments, round 3 starts
+    with a third-place match.
     """
     round3 = [m for m in ko_matches if m.round_number == 3]
+    third_place = [("Spiel um Platz 3", round3[:1], 1)] if len(round3) == 2 else []
     return [
         ("Viertelfinale", [m for m in ko_matches if m.round_number == 1], 4),
         ("Halbfinale", [m for m in ko_matches if m.round_number == 2], 2),
-        ("Spiel um Platz 3", round3[:1], 1),
-        ("Finale", round3[1:2], 1),
+        *third_place,
+        ("Finale", round3[-1:], 1),
     ]
 
 
