@@ -1,4 +1,4 @@
-from sqlalchemy import JSON, Boolean, ForeignKey, Integer
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -49,3 +49,24 @@ class RumbleVisit(Base):
     )
     # Three times {score, band, number, bounce, robin_hood}
     darts: Mapped[list[dict]] = mapped_column(JSON, nullable=False)
+
+
+class RumbleBet(Base):
+    """Bet of one person on the winner of the Rumble, see app/services/betting.py."""
+
+    __tablename__ = "rumble_bets"
+    __table_args__ = (UniqueConstraint("rumble_id", "player_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rumble_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("rumbles.id"), nullable=False
+    )
+    # The person who bets (participant, finalist or spectator)
+    player_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("players.id"), nullable=False
+    )
+    # The participant they bet on
+    pick_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("players.id"), nullable=False
+    )
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)  # whole ¥$
