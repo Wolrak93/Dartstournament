@@ -355,7 +355,8 @@ def _swiss_pair_singles(
     - Primary:   fewest prior byes (so the same player is not skipped twice)
     - Secondary: lowest current ranking (weakest player sits out)
 
-    The remaining even-sized pool is then paired greedily top-down.
+    The remaining even-sized pool is then paired top-down: everybody gets the closest
+    opponent they have not met yet, as long as this leaves a match for all the others.
     """
     sorted_players = sorted(
         state.player_ids,
@@ -364,8 +365,6 @@ def _swiss_pair_singles(
     )
 
     round_num = state.current_round  # already incremented by caller
-    pairings: list[MatchPairing] = []
-    used: set[int] = set()
 
     # With an odd number of players, proactively pick the bye player so
     # that the player who has already had the most byes is never chosen.
@@ -377,39 +376,35 @@ def _swiss_pair_singles(
                 state.standings[pid].sort_key,   # tiebreak: lowest ranked sits out
             ),
         )
-        used.add(bye_player)
+        sorted_players.remove(bye_player)
         state.bye_counts[bye_player] = state.bye_counts.get(bye_player, 0) + 1
 
-    for pid in sorted_players:
-        if pid in used:
-            continue
-        # Find best available opponent (closest in points, not yet played)
-        for opp in sorted_players:
-            if opp == pid or opp in used:
-                continue
-            if not state.have_played(pid, opp):
-                pairings.append(
-                    MatchPairing(round_number=round_num, team1=[pid], team2=[opp])
-                )
-                used.add(pid)
-                used.add(opp)
-                break
-
-    return pairings
+    opponents = {
+        pid: {opp for opp in sorted_players if state.have_played(pid, opp)}
+        for pid in sorted_players
+    }
+    pairs = _find_new_pairs(sorted_players, opponents)
+    if pairs is None:
+        # Impossible in 4 rounds: at least 8 players with at most 3 former opponents
+        pairs = [sorted_players[i : i + 2] for i in range(0, len(sorted_players), 2)]
+    return [
+        MatchPairing(round_number=round_num, team1=[a], team2=[b]) for a, b in pairs
+    ]
 
 
-def _find_partner_pairs(
+def _find_new_pairs(
     players: list[int],
-    partner_history: dict[int, set[int]],
+    history: dict[int, set[int]],
 ) -> list[list[int]] | None:
-    """Find a perfect partner matching with no repeat partnerships.
+    """Pair up all players (as partners or as opponents) without a repeated pair.
 
     Uses backtracking so it finds a valid solution whenever one exists,
-    unlike a greedy approach that can reach dead-ends.
+    unlike a greedy approach that can reach dead-ends. Everybody gets the first
+    possible player of the list, in the order of the list.
 
     Args:
-        players:        Even-sized list of player IDs to be paired up.
-        partner_history: Current partnership history (player → set of prior partners).
+        players: Even-sized list of player IDs to be paired up.
+        history: Former pairs (player → set of players they were paired with).
 
     Returns:
         List of [a, b] pairs forming a perfect matching, or None when no
@@ -420,9 +415,9 @@ def _find_partner_pairs(
     first = players[0]
     for i in range(1, len(players)):
         candidate = players[i]
-        if candidate not in partner_history.get(first, set()):
+        if candidate not in history.get(first, set()):
             remaining = [players[j] for j in range(1, len(players)) if j != i]
-            sub = _find_partner_pairs(remaining, partner_history)
+            sub = _find_new_pairs(remaining, history)
             if sub is not None:
                 return [[first, candidate]] + sub
     return None
@@ -485,7 +480,7 @@ def _swiss_pair_doubles(state: SwissState) -> list[MatchPairing]:
     # Step 3 still ensures teams of similar strength face each other.
     # ------------------------------------------------------------------
     random.shuffle(active)
-    partner_pairs = _find_partner_pairs(active, state.partner_history)
+    partner_pairs = _find_new_pairs(active, state.partner_history)
     if partner_pairs is None:
         # All valid pairings exhausted — pair consecutively as a last resort
         partner_pairs = [
