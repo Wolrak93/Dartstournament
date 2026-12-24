@@ -122,7 +122,7 @@ Tasks:
 - [x] Rumble: storage and API
 - [x] Rumble: main screen, created together with the final
 - [x] Rumble: phone (referee, live status, profile)
-- [ ] Rumble: bets (everybody may bet on every participant)
+- [x] Rumble: bets (everybody may bet on every participant)
 - [ ] Full test suite (pytest for backend, Vitest for frontend)
 - [ ] End-to-end tournament simulation for each player count (9–13)
 - [ ] Edge cases: all-bets-on-one-side, handicap extremes, bust on last visit
