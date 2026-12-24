@@ -119,7 +119,7 @@ Tasks:
 - [x] Phone referee: bull throw and score entry on the phone
 - [x] Phone referee: the laptop follows the phone (display, sounds, popups)
 - [x] Rumble: rules (replaces the third-place match; hurdle, finish mode, eliminations)
-- [ ] Rumble: storage and API
+- [x] Rumble: storage and API
 - [ ] Rumble: main screen, created together with the final
 - [ ] Rumble: phone (referee, live status, profile)
 - [ ] Rumble: bets (everybody may bet on every participant)
