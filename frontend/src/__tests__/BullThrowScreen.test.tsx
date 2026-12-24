@@ -265,4 +265,71 @@ describe('BullThrowScreen', () => {
     renderBullThrow()
     expect(await screen.findByText('Score Screen')).toBeInTheDocument()
   })
+
+  it('shows why the bull throw was refused and allows another try', async () => {
+    vi.mocked(getMatch).mockResolvedValue(makeMatch())
+    vi.mocked(getPlayers).mockResolvedValue([makePlayer(10, 'Lars'), makePlayer(20, 'Mike')])
+    vi.mocked(recordBullThrow).mockRejectedValue(new Error('Die Eingabe läuft am Handy.'))
+    renderBullThrow()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Lars' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Auswerten' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Die Eingabe läuft am Handy.')
+    expect(screen.getByRole('button', { name: 'Auswerten' })).toBeEnabled()
+  })
+
+  describe('in doubles', () => {
+    // Lars and Henrik play against Mike and Jonas.
+    beforeEach(() => {
+      vi.mocked(getMatch).mockResolvedValue(makeMatch({ player3_id: 30, player4_id: 40 }))
+      vi.mocked(getPlayers).mockResolvedValue([
+        makePlayer(10, 'Lars'),
+        makePlayer(20, 'Mike'),
+        makePlayer(30, 'Henrik'),
+        makePlayer(40, 'Jonas'),
+      ])
+      vi.mocked(recordBullThrow).mockResolvedValue(makeBullResult(40, [40, 30, 20, 10]))
+    })
+
+    const card = (name: string) => screen.findByRole('button', { name: new RegExp(name) })
+    const submit = () => screen.getByRole('button', { name: 'Auswerten' })
+
+    it('asks for the best player and then for the best opponent', async () => {
+      renderBullThrow()
+      await userEvent.click(await card('Jonas'))
+      expect(submit()).toBeDisabled()
+      expect(await card('Mike')).toBeDisabled()
+
+      await userEvent.click(await card('Henrik'))
+      await userEvent.click(submit())
+      expect(recordBullThrow).toHaveBeenCalledExactlyOnceWith(1, {
+        best_player_id: 40,
+        best_opponent_id: 30,
+      })
+      expect(await screen.findByText('Jonas wirft zuerst!')).toBeInTheDocument()
+    })
+
+    it('allows to correct the opponent', async () => {
+      renderBullThrow()
+      await userEvent.click(await card('Jonas'))
+      await userEvent.click(await card('Henrik'))
+      await userEvent.click(await card('Lars'))
+      await userEvent.click(submit())
+      expect(recordBullThrow).toHaveBeenCalledExactlyOnceWith(1, {
+        best_player_id: 40,
+        best_opponent_id: 10,
+      })
+    })
+
+    it('starts over after a tie', async () => {
+      renderBullThrow()
+      await userEvent.click(await card('Jonas'))
+      await userEvent.click(await card('Henrik'))
+      await userEvent.click(screen.getByRole('button', { name: 'Unentschieden' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Neu auswählen' }))
+      expect(screen.getByText(/^Schritt 1/)).toBeInTheDocument()
+      expect(submit()).toBeDisabled()
+      expect(await card('Mike')).toBeEnabled()
+    })
+  })
 })
