@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { lockAdmin } from '../admin/adminAuth'
+import ChangePinDialog from '../admin/ChangePinDialog'
 import { getTournaments, cloneTournament, deleteTournament } from '../api/client'
 import type { Tournament, TournamentStatus } from '../api/types'
 import { useTournament } from '../contexts/TournamentContext'
@@ -52,6 +54,7 @@ export default function HomeScreen() {
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [isChangingPin, setIsChangingPin] = useState(false)
 
   useEffect(() => {
     getTournaments()
@@ -98,6 +101,15 @@ export default function HomeScreen() {
 
   return (
     <main className="home-screen">
+      <div className="home-admin">
+        <button type="button" onClick={() => setIsChangingPin(true)}>
+          PIN ändern
+        </button>
+        <button type="button" onClick={lockAdmin}>
+          Sperren
+        </button>
+      </div>
+
       <h1 className="home-title">Backsberger Open</h1>
 
       <button
@@ -174,6 +186,8 @@ export default function HomeScreen() {
           </ul>
         </section>
       )}
+
+      {isChangingPin && <ChangePinDialog onClose={() => setIsChangingPin(false)} />}
 
       {confirmDeleteId !== null && (
         <div className="delete-modal-overlay" onClick={() => setConfirmDeleteId(null)}>

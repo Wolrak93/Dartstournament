@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as client from '../api/client'
+import { getAdminToken, onAdminLock, setAdminToken } from '../admin/adminAuth'
 import { clearToken, setToken } from '../mobile/mobileAuth'
 import type { VisitRequest } from '../api/types'
 
@@ -16,10 +17,12 @@ describe('API client', () => {
     fetchMock.mockImplementation(async () => json({}))
     vi.stubGlobal('fetch', fetchMock)
     setToken('secret')
+    setAdminToken('admin-secret')
   })
   afterEach(() => {
     vi.unstubAllGlobals()
     clearToken()
+    localStorage.clear()
   })
 
   // [request, method, path, body]
@@ -39,6 +42,20 @@ describe('API client', () => {
     [() => client.endRefereeRole(3), 'DELETE', '/matches/3/referee'],
     [() => client.undoRumbleVisit(4, 7), 'DELETE', '/rumbles/4/visits/last?known_visits=7'],
     [() => client.closeBetting(3), 'POST', '/matches/3/close-betting'],
+  ]
+
+  const newTournament = { player_ids: [1, 2], mode: 'swiss' as const }
+  const admin: [() => Promise<unknown>, string, string, unknown?][] = [
+    [() => client.getAdminStatus(), 'GET', '/admin/status'],
+    [
+      () => client.changeAdminPin('1234', '5678'),
+      'PUT',
+      '/admin/pin',
+      { current_pin: '1234', new_pin: '5678' },
+    ],
+    [() => client.createTournament(newTournament), 'POST', '/tournaments', newTournament],
+    [() => client.startTournament(2), 'POST', '/tournaments/2/start'],
+    [() => client.cloneTournament(2), 'POST', '/tournaments/2/clone'],
     [() => client.deleteTournament(2), 'DELETE', '/tournaments/2'],
   ]
 
@@ -89,8 +106,33 @@ describe('API client', () => {
     expect(sent()).toEqual({ method, path, body, token: 'Bearer secret', contentType })
   })
 
+  it.each(admin)('sends admin request %# with its token', async (request, method, path, body) => {
+    await request()
+    const contentType = body === undefined ? null : 'application/json'
+    expect(sent()).toEqual({ method, path, body, token: 'Bearer admin-secret', contentType })
+  })
+
+  it('locks the start page only if the admin token is refused', async () => {
+    const listener = vi.fn()
+    const stop = onAdminLock(listener)
+    const refuse = (code: string) =>
+      fetchMock.mockImplementation(async () => json({ detail: 'Nein.', code }, 401))
+
+    refuse('wrong_pin')
+    await expect(client.changeAdminPin('1234', '5678')).rejects.toThrow('Nein.')
+    expect(getAdminToken()).toBe('admin-secret')
+    expect(listener).not.toHaveBeenCalled()
+
+    refuse('admin_required')
+    await expect(client.deleteTournament(2)).rejects.toThrow('Nein.')
+    expect(getAdminToken()).toBeNull()
+    expect(listener).toHaveBeenCalledOnce()
+    stop()
+  })
+
   it.each([
     ['GET', () => client.getPlayers()],
+    ['DELETE of the start page', () => client.deleteTournament(2)],
     ['POST', () => client.startMatch(3)],
     ['DELETE', () => client.undoLastVisit(3)],
     ['DELETE without content', () => client.endRefereeRole(3)],

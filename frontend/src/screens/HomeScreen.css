@@ -16,6 +16,28 @@
   margin: 0;
 }
 
+/* ----- Admin PIN ----- */
+
+.home-admin {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.home-admin button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: none;
+  background: none;
+  color: #9ca3af;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.home-admin button:hover {
+  color: #f3f4f6;
+}
+
 /* ----- New tournament button ----- */
 
 .home-new-btn {

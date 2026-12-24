@@ -12,6 +12,7 @@ import app.models  # noqa: F401
 from app.database import init_db
 from app.exceptions import AppError
 from app.routers import (
+    admin,
     betting,
     matches,
     mobile,
@@ -71,6 +72,7 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
 # Routers
 # ---------------------------------------------------------------------------
 
+app.include_router(admin.router)
 app.include_router(players.router)
 app.include_router(tournaments.router)
 app.include_router(matches.router)

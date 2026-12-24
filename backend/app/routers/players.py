@@ -12,6 +12,7 @@ from app.repositories.player_repo import (
     get_player_by_id,
     list_all_players,
 )
+from app.routers.admin import require_admin
 from app.schemas.player import PlayerCreate, PlayerRead
 
 router = APIRouter(prefix="/players", tags=["players"])
@@ -23,7 +24,12 @@ async def list_players(db: AsyncSession = Depends(get_db)) -> list[PlayerRead]:
     return [PlayerRead.model_validate(p) for p in players]
 
 
-@router.post("", response_model=PlayerRead, status_code=201)
+@router.post(
+    "",
+    response_model=PlayerRead,
+    status_code=201,
+    dependencies=[Depends(require_admin)],
+)
 async def create_new_player(
     body: PlayerCreate,
     db: AsyncSession = Depends(get_db),

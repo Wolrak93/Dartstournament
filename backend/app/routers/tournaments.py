@@ -35,6 +35,7 @@ from app.repositories.tournament_repo import (
     update_tournament_status,
 )
 from app.repositories.visit_repo import list_visits_by_match
+from app.routers.admin import require_admin
 from app.schemas.match import MatchRead
 from app.schemas.tournament import TournamentPlayerRead, TournamentRead
 from app.services.handicap import compute_doubles_handicap, compute_singles_handicap
@@ -168,7 +169,9 @@ async def list_tournaments(
     return [TournamentRead.model_validate(t) for t in tournaments]
 
 
-@router.delete("/{tournament_id}", status_code=204)
+@router.delete(
+    "/{tournament_id}", status_code=204, dependencies=[Depends(require_admin)]
+)
 async def delete_tournament_endpoint(
     tournament_id: int,
     db: AsyncSession = Depends(get_db),
@@ -178,7 +181,12 @@ async def delete_tournament_endpoint(
     await db.commit()
 
 
-@router.post("/{tournament_id}/clone", response_model=TournamentRead, status_code=201)
+@router.post(
+    "/{tournament_id}/clone",
+    response_model=TournamentRead,
+    status_code=201,
+    dependencies=[Depends(require_admin)],
+)
 async def clone_tournament(
     tournament_id: int,
     db: AsyncSession = Depends(get_db),
@@ -273,7 +281,12 @@ async def clone_tournament(
     return TournamentRead.model_validate(new_tournament)
 
 
-@router.post("", response_model=TournamentRead, status_code=201)
+@router.post(
+    "",
+    response_model=TournamentRead,
+    status_code=201,
+    dependencies=[Depends(require_admin)],
+)
 async def create_new_tournament(
     body: TournamentCreateRequest,
     db: AsyncSession = Depends(get_db),
@@ -327,7 +340,12 @@ async def get_tournament(
     )
 
 
-@router.post("/{tournament_id}/start", response_model=list[MatchRead], status_code=201)
+@router.post(
+    "/{tournament_id}/start",
+    response_model=list[MatchRead],
+    status_code=201,
+    dependencies=[Depends(require_admin)],
+)
 async def start_tournament(
     tournament_id: int,
     db: AsyncSession = Depends(get_db),
