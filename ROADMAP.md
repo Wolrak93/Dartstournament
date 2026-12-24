@@ -123,7 +123,8 @@ Tasks:
 - [x] Rumble: main screen, created together with the final
 - [x] Rumble: phone (referee, live status, profile)
 - [x] Rumble: bets (everybody may bet on every participant)
-- [ ] Full test suite (pytest for backend, Vitest for frontend): close the gaps found by a coverage run — checkout tables, wrong requests to the API, broadcasts with a lost phone, home and Lightning screen, bull throw in doubles, API client, reconnect
+- [x] Full test suite (pytest for backend, Vitest for frontend): close the gaps found by a coverage run — checkout tables, wrong requests to the API, broadcasts with a lost phone, home and Lightning screen, bull throw in doubles, API client, reconnect
+- [ ] Main screen keeps the tournament after a reload; link to the home page in the navigation bar
 - [x] End-to-end tournament simulation for each player count (9–13) and both modes: through the API from the draw to the last payout, checked against independently calculated results; fix what it finds
 - [x] Swiss with 10 players: exactly 6 matches per player (7 full rounds and an 8th with one match for the four who miss one), never the same partner twice
 - [x] Ask before the KO phase is started while Swiss rounds are missing
@@ -154,6 +155,7 @@ Tasks:
 | KO qualification | 6 via regular points, 2 via bonus points (no double-qualifying) |
 | Rumble | Replaces the third-place match, always played; everybody except the finalists; the winner is the "Rumble-Sieger", not third |
 | Handicap doubles | Sum of 4 pairwise comparisons, divided by 4 |
+| Championship titles | Never counted automatically; the titles for the handicap are maintained by hand |
 | System auto-bet | 10 ¥$ (Vorrunde, Lightning), 50 ¥$ (KO) per player per match, 50 ¥$ per participant of the Rumble; not from player budget; the winning players receive its share of the pot |
 | Bets on the Rumble | One bet per person on the winner, until "Rumble starten"; everybody may bet on every participant, also on themselves |
 | Betting accounts | Fresh 1000 ¥$ per tournament; no loans when broke |
