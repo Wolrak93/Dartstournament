@@ -32,7 +32,7 @@ The Rumble replaces the third-place match. Everybody except the two finalists pl
 ### Hurdle
 
 - The hurdle is the highest number set by a player who is currently in finish mode, or 26 if there is none.
-- In setup mode, a visit that scores more than the hurdle puts the player into finish mode. The score of this visit becomes the player's number and the new hurdle. Any other visit changes nothing.
+- In setup mode, a visit that scores more than the hurdle puts the player into finish mode. The score of this visit becomes the player's number and the new hurdle. Any other visit changes nothing. A visit in setup mode is never a bust.
 - When the holder of the highest number leaves the finish mode, whether by a checkout or by failing, the hurdle falls to the next highest number, or to 26.
 - Two players in finish mode never have the same number, because a new number is always higher than all current ones.
 
@@ -83,7 +83,7 @@ There is no limit on the number of rounds. The game can end with the first check
 | Lightning matches of the last round | Dropped, because these players are in the Rumble | Call |
 | Semi-final losers | "Im Halbfinale verloren" | Call |
 | Order of play | The Rumble is listed before the final, but this is not enforced | Call |
-| Averages | Rumble visits do not count, because the setup mode distorts them | Call |
+| Statistics | The Rumble does not count towards averages, wins and losses, because the setup mode distorts them | Call |
 | Special events | Popups and tournament counters as in KO matches, no bonus points | Call |
 | Older tournaments | Keep and show their third-place match | Call |
 
@@ -95,6 +95,7 @@ There is no limit on the number of rounds. The game can end with the first check
 - Lightning matches of earlier rounds that are still open do not block anything, as before.
 - The tournament is finished when the final and the Rumble are finished. Undoing the last visit of either one reopens it.
 - Tournaments whose third-place match already exists are played and shown as before, without a Rumble.
+- The code currently recognises the final as the second match of the last KO round. With the final as the only match of that round, every such place has to be adapted, on the main screen and on the phone.
 
 ---
 
@@ -104,7 +105,7 @@ There is no limit on the number of rounds. The game can end with the first check
 - The Rumble is entered on the main screen or by a phone referee, with the same dart entry, announcements, popups and checkout suggestions (personal ones included) as a normal match. Suggestions are only shown in finish mode.
 - Events that depend on the remaining score (170 Rest, Kack-Rest, Bogey, Bust, finishes) only occur in finish mode.
 - The referee rules stay: guests and participants cannot take the role, Joachim can at any time. The remaining volunteers are therefore the finalists. The limit of one unfinished game per referee includes the Rumble.
-- "Letzten Wurf korrigieren" takes back one visit with everything it caused, including eliminations and the end of the game. It can be repeated.
+- "Letzten Wurf korrigieren" takes back one visit with everything it caused, including eliminations and the end of the game. It can be repeated. Betting stays closed even if all visits are taken back.
 - As with normal matches, repeated or late requests from the phone are rejected.
 
 ---
