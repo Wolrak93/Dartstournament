@@ -20,6 +20,7 @@ from app.auth import create_mobile_token
 from app.database import Base, get_db
 from app.main import app
 from app.repositories.rumble_repo import create_rumble
+from app.websocket import ConnectionManager
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -486,3 +487,38 @@ def test_ws_tournament_receives_matches_update_after_reopen(client):
         while "pong" not in types:
             types.append(ws.receive_json()["type"])
         assert "matches_update" in types
+
+
+# ---------------------------------------------------------------------------
+# Lost connections
+# ---------------------------------------------------------------------------
+
+
+class _Phone:
+    """WebSocket of a phone; a lost one fails while sending."""
+
+    def __init__(self, is_lost: bool = False) -> None:
+        self.is_lost = is_lost
+        self.attempts = 0
+
+    async def accept(self) -> None:
+        pass
+
+    async def send_json(self, message: dict) -> None:
+        self.attempts += 1
+        if self.is_lost:
+            raise RuntimeError("connection lost")
+
+
+@pytest.mark.parametrize("channel", ["match", "rumble", "tournament"])
+async def test_ws_lost_phone_does_not_stop_the_others(channel: str):
+    manager = ConnectionManager()
+    phones = [_Phone(), _Phone(is_lost=True), _Phone()]
+    for phone in phones:
+        await getattr(manager, f"connect_{channel}")(1, phone)
+
+    for _ in range(2):
+        await getattr(manager, f"broadcast_{channel}")(1, {"type": "test"})
+
+    # The lost phone is removed after the first attempt.
+    assert [phone.attempts for phone in phones] == [2, 1, 2]

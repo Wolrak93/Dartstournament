@@ -54,4 +54,39 @@ describe('useWebSocket', () => {
     expect(older).not.toHaveBeenCalled()
     expect(newer).toHaveBeenCalledTimes(1)
   })
+
+  describe('after a lost connection', () => {
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+
+    it('connects again after 3 seconds and receives events', () => {
+      const { result } = renderHook(() => useWebSocket('match', 1))
+      act(() => FakeWebSocket.instances[0].onopen?.())
+      expect(result.current.isConnected).toBe(true)
+
+      act(() => FakeWebSocket.instances[0].onclose?.())
+      expect(result.current.isConnected).toBe(false)
+      act(() => vi.advanceTimersByTime(2999))
+      expect(FakeWebSocket.instances).toHaveLength(1)
+      act(() => vi.advanceTimersByTime(1))
+      expect(FakeWebSocket.instances).toHaveLength(2)
+
+      act(() => {
+        FakeWebSocket.instances[1].onopen?.()
+        FakeWebSocket.instances[1].receive({ type: 'match_state', data: {} })
+      })
+      expect(result.current).toEqual({
+        lastEvent: { type: 'match_state', data: {} },
+        isConnected: true,
+      })
+    })
+
+    it('stays closed after the page has been left', () => {
+      const { unmount } = renderHook(() => useWebSocket('match', 1))
+      act(() => FakeWebSocket.instances[0].onclose?.())
+      unmount()
+      act(() => vi.advanceTimersByTime(10_000))
+      expect(FakeWebSocket.instances).toHaveLength(1)
+    })
+  })
 })
