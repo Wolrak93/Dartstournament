@@ -1,0 +1,211 @@
+.dart-selector {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  background: #111120;
+  border-top: 1px solid #2a2a4a;
+  overflow: hidden;
+}
+
+/* Dart slots row */
+
+.dart-slots {
+  display: flex;
+  flex-direction: row;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: #0d0d1a;
+  border-bottom: 1px solid #2a2a4a;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+.dart-slot {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.4rem 0.3rem;
+  background: #1a1a2e;
+  border: 2px solid #2a2a4a;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+  font-size: 0.75rem;
+  min-height: 3.8rem;
+  touch-action: manipulation;
+}
+
+.dart-slot:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.dart-slot--active {
+  border-color: #4fc3f7;
+  background: #1a2a3a;
+}
+
+.dart-slot--filled {
+  border-color: #555;
+}
+
+.dart-slot--active.dart-slot--filled {
+  border-color: #4fc3f7;
+}
+
+.dart-slot-number {
+  font-size: 0.65rem;
+  color: #666;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.dart-slot-value {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #e0e0ff;
+  line-height: 1.1;
+}
+
+.dart-slot--active .dart-slot-value {
+  color: #4fc3f7;
+}
+
+.dart-slot-pts {
+  font-size: 0.7rem;
+  color: #9b9bc8;
+  font-variant-numeric: tabular-nums;
+}
+
+/* DEL + CONFIRM buttons */
+
+.dart-slots-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.dart-btn {
+  padding: 0.4rem 1rem;
+  font-size: 1rem;
+  font-weight: 700;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.1s;
+  flex: 1 1 0;
+  min-width: 5rem;
+}
+
+.dart-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.dart-btn--del {
+  background: #3a2a1a;
+  color: #ff9800;
+}
+
+.dart-btn--del:hover:not(:disabled) {
+  background: #5a3a1a;
+}
+
+.dart-btn--confirm {
+  background: #1a4a2a;
+  color: #66bb6a;
+  font-size: 1.4rem;
+}
+
+.dart-btn--confirm:hover:not(:disabled) {
+  background: #1a6a2a;
+}
+
+/* Field grid */
+
+.dart-field-grid {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.4rem 0.5rem;
+  overflow-y: auto;
+}
+
+.dart-field-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+}
+
+.dart-field-btn {
+  flex: 1 1 0;
+  min-width: 2.2rem;
+  height: 2.6rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background 0.08s,
+    transform 0.05s;
+  user-select: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dart-field-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.dart-field-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+/* Singles row — neutral grey */
+.dart-field-row--singles .dart-field-btn {
+  background: #2a2a42;
+  color: #e0e0ff;
+}
+
+.dart-field-row--singles .dart-field-btn:hover:not(:disabled) {
+  background: #3a3a5a;
+}
+
+/* Doubles row — green tint */
+.dart-field-row--doubles .dart-field-btn {
+  background: #1a3a2a;
+  color: #a5d6a7;
+}
+
+.dart-field-row--doubles .dart-field-btn:hover:not(:disabled) {
+  background: #1a5a3a;
+}
+
+/* Triples row — blue tint */
+.dart-field-row--triples .dart-field-btn {
+  background: #1a2a4a;
+  color: #90caf9;
+}
+
+.dart-field-row--triples .dart-field-btn:hover:not(:disabled) {
+  background: #1a3a6a;
+}
+
+/* Spacer — keeps triple row aligned with single/double rows (no triple bull) */
+.dart-field-btn--spacer {
+  visibility: hidden;
+  pointer-events: none;
+  cursor: default;
+}

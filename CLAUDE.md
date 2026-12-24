@@ -32,7 +32,7 @@ Players/guests access a mobile web interface on their phones.
   (example: Average of 100 = 1 extra point, equivalent to one win)
 
 ### KO-Turnier
-- Quarter-finals, Semi-finals, 3rd-place match, Final
+- Quarter-finals, Semi-finals, Rumble, Final
 - 501 points, Double-Out; Single-Out after 25 visits
 - Final: 2 legs
 - Walk-on music + player photo for each match
@@ -42,8 +42,23 @@ Players/guests access a mobile web interface on their phones.
 
 ### Nebenrunde (Lightning Round)
 - Anyone eliminated after Vorrunde or in KO goes here
-- Each KO round should produce a parallel Lightning Round match if possible
+- Each KO round should produce a parallel Lightning Round match if possible,
+  except the final: these players are in the Rumble
 - 301 points, Single-Out
+
+### Rumble
+- Replaces the third-place match; always played, listed before the final
+- Everybody except the two finalists plays on one board, in a random order
+- Setup mode: score more than the hurdle (highest number in finish mode, else 26)
+  to enter finish mode with this score as the own number
+- Finish mode: three visits to take the own number to 0, Double-Out; otherwise
+  back to setup mode
+- A checkout makes the player safe until their next visit and eliminates the first
+  group that is not empty: all unsafe players in setup mode; the lowest number in
+  finish mode; the safe player with the lowest last checkout
+- The last player is the "Rumble-Sieger"; there is no third place
+- No handicap, bull throw or walk-on; does not count towards averages, wins or losses
+- Older tournaments keep their third-place match
 
 ## MATCH MECHANICS
 

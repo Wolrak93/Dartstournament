@@ -1,4 +1,4 @@
-"""API tests for the KO phase: quarter-finals → semi-finals → final + Lightning."""
+"""API tests for the KO phase: quarter-finals → semi-finals → final + Rumble."""
 
 from __future__ import annotations
 
@@ -13,6 +13,8 @@ import app.models  # noqa: F401
 from app.auth import create_mobile_token
 from app.database import Base, get_db
 from app.main import app
+from app.models.match import Match
+from app.repositories.rumble_repo import delete_tournament_rumble
 from app.services.lightning import pair_eliminated_players
 
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
@@ -97,6 +99,70 @@ def _players(match: dict) -> set[int]:
     return {match["player1_id"], match["player2_id"]}
 
 
+def _rumble(client: TestClient, tournament_id: int) -> dict | None:
+    return client.get(f"/tournaments/{tournament_id}/rumble").json()
+
+
+def _finish_rumble(client: TestClient, tournament_id: int) -> int:
+    """The first player gets 40 and checks out, all others miss; returns the winner."""
+    rumble = _rumble(client, tournament_id)
+    url = f"/rumbles/{rumble['rumble_id']}"
+    assert client.post(f"{url}/start").status_code == 200
+    order = [p["player_id"] for p in rumble["players"]]
+    for index, player_id in enumerate([*order, order[0]]):
+        double_20 = {"dart1": 40, "dart_bands": ["double", "miss", "miss"]}
+        body = {"player_id": player_id, "dart1": 0, "dart2": 0, "dart3": 0}
+        if index in (0, len(order)):
+            body |= double_20
+        assert client.post(f"{url}/visits", json=body).status_code == 201
+    return order[0]
+
+
+def _play_to_the_last_round(client: TestClient, tournament_id: int) -> dict:
+    """Quarter-finals and semi-finals; returns the bracket."""
+    for stage in ("quarter_finals", "semi_finals"):
+        for match in _bracket(client, tournament_id)[stage]:
+            _finish(client, match)
+        assert _next_round(client, tournament_id).status_code == 201
+    return _bracket(client, tournament_id)
+
+
+def _make_legacy(client: TestClient, tournament_id: int) -> dict:
+    """Replace the Rumble by a third-place match, as in older tournaments.
+
+    The third-place match was created before the final. Returns the bracket.
+    """
+    bracket = _bracket(client, tournament_id)
+    losers = [
+        pid
+        for m in bracket["semi_finals"]
+        for pid in sorted(_players(m) - {m["winner_id"]})
+    ]
+
+    async def change() -> None:
+        async for db in app.dependency_overrides[get_db]():
+            await delete_tournament_rumble(db, tournament_id)
+            first = await db.get(Match, bracket["final"]["match_id"])
+            db.add(
+                Match(
+                    tournament_id=tournament_id,
+                    round_type=first.round_type,
+                    round_number=3,
+                    player1_id=first.player1_id,
+                    player2_id=first.player2_id,
+                    starting_score_p1=501,
+                    starting_score_p2=501,
+                    legs_to_win=2,
+                )
+            )
+            first.player1_id, first.player2_id = losers
+            first.legs_to_win = 1
+            await db.commit()
+
+    asyncio.run(change())
+    return _bracket(client, tournament_id)
+
+
 # ---------------------------------------------------------------------------
 # KO progression
 # ---------------------------------------------------------------------------
@@ -121,18 +187,56 @@ def test_full_ko_phase(client: TestClient, count: int):
     assert r.status_code == 201
     body = r.json()
     assert _players(body["final"]) == set(sf_winners)
-    assert _players(body["third_place"]) == set(qf_winners) - set(sf_winners)
+    assert body["third_place"] is None
     assert body["final"]["starting_score_p1"] == 501
 
-    # Every eliminated player has one Lightning match per KO round (odd: one sits out).
+    # Everybody except the finalists plays the Rumble.
+    rumble = _rumble(client, tournament_id)
+    assert rumble["status"] == "pending"
+    participants = {p["player_id"] for p in rumble["players"]}
+    assert len(rumble["players"]) == len(participants) == count - 2
+    assert not participants & set(sf_winners)
+
+    # Every player eliminated in the quarter-finals or before has one Lightning match
+    # during the semi-finals (odd: one sits out). The last round has none.
     lightning = _lightning(client, tournament_id)
-    for round_number, playing in ((2, set(qf_winners)), (3, set(qf_winners))):
-        matches = [m for m in lightning if m["round_number"] == round_number]
-        participants = [pid for m in matches for pid in sorted(_players(m))]
-        assert len(participants) == len(set(participants)) == (count - 4) // 2 * 2
-        assert not playing & set(participants)
+    assert {m["round_number"] for m in lightning} <= {1, 2}
+    matches = [m for m in lightning if m["round_number"] == 2]
+    participants = [pid for m in matches for pid in sorted(_players(m))]
+    assert len(participants) == len(set(participants)) == (count - 4) // 2 * 2
+    assert not set(qf_winners) & set(participants)
     pairings = Counter(frozenset(_players(m)) for m in lightning)
     assert max(pairings.values()) == 1  # no rematches
+
+
+def test_older_tournament_keeps_the_third_place_match(client: TestClient):
+    tournament_id = _start_ko(client)
+    _play_to_the_last_round(client, tournament_id)
+    bracket = _make_legacy(client, tournament_id)
+    third_place, final = bracket["third_place"], bracket["final"]
+    assert third_place["match_id"] < final["match_id"]
+    assert (final["legs_p1"], third_place["legs_p1"]) == (0, None)
+    assert _rumble(client, tournament_id) is None
+
+    token = create_mobile_token(player_id=1, name="P")
+    headers = {"Authorization": f"Bearer {token}"}
+    rounds = client.get("/mobile/bracket", headers=headers).json()["ko_rounds"]
+    assert [(r["label"], r["matches"][0]["match_id"]) for r in rounds[2:]] == [
+        ("Spiel um Platz 3", third_place["match_id"]),
+        ("Finale", final["match_id"]),
+    ]
+    assert _standing(client, third_place["player1_id"]) == "Im Spiel um Platz 3"
+
+    def status() -> str:
+        return client.get(f"/tournaments/{tournament_id}").json()["status"]
+
+    _finish(client, third_place)
+    assert status() == "ko"
+    _finish(client, final)
+    assert status() == "finished"
+    assert _standing(client, third_place["player1_id"]) == "Platz 3"
+    assert _standing(client, third_place["player2_id"]) == "Platz 4"
+    assert _standing(client, final["player1_id"]) == "Turniersieg"
 
 
 def test_next_round_requires_finished_matches(client: TestClient):
@@ -235,10 +339,10 @@ def test_lightning_is_queued_before_ko_in_every_round(client: TestClient, mode: 
         step = "ko/start" if mode == "fixed" else "next-round"
         assert client.post(f"/tournaments/{tournament_id}/{step}").status_code == 201
 
-    for _ in range(3):
+    for expected in ({"lightning", "ko"}, {"lightning", "ko"}, {"ko"}):
         queue = client.get(f"/tournaments/{tournament_id}/matches/next").json()
         types = [m["round_type"] for m in queue]
-        assert set(types) == {"lightning", "ko"}
+        assert set(types) == expected
         assert types == sorted(types, reverse=True)  # "lightning" before "ko"
         for match in queue:
             _finish(client, match)
@@ -357,16 +461,15 @@ def test_profile_standing_follows_the_ko_phase(client: TestClient):
     assert _standing(client, semi_finals[0]["player2_id"]) == "Im Halbfinale verloren"
 
     last_round = _next_round(client, tournament_id).json()
-    third_place, final = last_round["third_place"], last_round["final"]
+    final = last_round["final"]
+    semi_final_loser = semi_finals[0]["player2_id"]
     assert _standing(client, final["player1_id"]) == "Im Finale"
-    assert _standing(client, third_place["player1_id"]) == "Im Spiel um Platz 3"
+    assert _standing(client, semi_final_loser) == "Im Halbfinale verloren"
 
-    _finish(client, third_place)
     _finish(client, final)
     assert _standing(client, final["player1_id"]) == "Turniersieg"
     assert _standing(client, final["player2_id"]) == "Platz 2"
-    assert _standing(client, third_place["player1_id"]) == "Platz 3"
-    assert _standing(client, third_place["player2_id"]) == "Platz 4"
+    assert _standing(client, semi_final_loser) == "Im Halbfinale verloren"
     assert _standing(client, loser) == "Im Viertelfinale verloren"
     assert _standing(client, not_qualified) == "In der Nebenrunde"
 

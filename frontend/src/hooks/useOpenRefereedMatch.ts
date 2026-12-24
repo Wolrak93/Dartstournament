@@ -4,15 +4,19 @@ import type { WsEvent } from './useWebSocket'
 
 /**
  * Event handler for the overview pages: opens a match as soon as its referee has
- * recorded the bull throw on the phone, so that nobody has to walk to the laptop.
+ * recorded the bull throw on the phone, and the Rumble as soon as it is started there, so that nobody has to walk to the laptop.
  */
 export function useOpenRefereedMatch(): (event: WsEvent) => void {
   const navigate = useNavigate()
   return useCallback(
     (event) => {
-      if (event.type !== 'match_opened') return
-      const { match_id: matchId } = event.data as { match_id: number }
-      navigate(`/bull-throw/${matchId}`)
+      if (event.type === 'match_opened') {
+        const { match_id: matchId } = event.data as { match_id: number }
+        navigate(`/bull-throw/${matchId}`)
+      } else if (event.type === 'rumble_opened') {
+        const { rumble_id: rumbleId } = event.data as { rumble_id: number }
+        navigate(`/rumble/${rumbleId}`)
+      }
     },
     [navigate],
   )

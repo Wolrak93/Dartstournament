@@ -2,16 +2,18 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import NextMatchesPanel from '../components/NextMatchesPanel'
-import type { MatchRead } from '../api/types'
+import type { MatchRead, RumbleState } from '../api/types'
 
 vi.mock('../api/client', () => ({
   getBetting: vi.fn(),
   getNextMatches: vi.fn(),
+  getRumble: vi.fn(),
   playerPhotoUrl: (path: string) => `http://localhost:8000/static/${path}`,
 }))
 
-import { getBetting, getNextMatches } from '../api/client'
+import { getBetting, getNextMatches, getRumble } from '../api/client'
 import { makeBettingMatch, makeClosedMatch, makeOverview } from './bettingFixtures'
+import { makeFinishedRumble, makeRumble } from './rumbleFixtures'
 
 function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
   return {
@@ -34,7 +36,12 @@ function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
   }
 }
 
-function renderPanel(matches: MatchRead[], overview = makeOverview()) {
+function renderPanel(
+  matches: MatchRead[],
+  overview = makeOverview(),
+  rumble: RumbleState | null = null,
+) {
+  vi.mocked(getRumble).mockResolvedValue(rumble)
   vi.mocked(getBetting).mockResolvedValue(overview)
   vi.mocked(getNextMatches).mockResolvedValue(matches)
   return render(
@@ -93,6 +100,31 @@ describe('NextMatchesPanel — matchLink routing', () => {
 
     const link = await screen.findByRole('link', { name: /fortsetzen/i })
     expect(link).toHaveAttribute('href', '/score/3')
+  })
+})
+
+describe('NextMatchesPanel — Rumble', () => {
+  const final = makeMatch({ id: 8, round_type: 'ko', round_number: 3, legs_to_win: 2 })
+  const lightning = makeMatch({ id: 6, round_type: 'lightning', round_number: 2 })
+  const labels = () => screen.getAllByTestId('nm-round-label').map((el) => el.textContent)
+
+  it('lists the Rumble before the final', async () => {
+    renderPanel([lightning, final], makeOverview(), makeRumble({ status: 'pending' }))
+    expect(await screen.findByText('4 Spieler')).toBeInTheDocument()
+    expect(labels()).toEqual(['Lightning · Runde 2', 'Rumble', 'Finale'])
+    expect(screen.getAllByRole('link', { name: 'Starten' })[1]).toHaveAttribute('href', '/rumble/1')
+  })
+
+  it('goes on with a running Rumble, also without other matches', async () => {
+    renderPanel([], makeOverview(), makeRumble())
+    const link = await screen.findByRole('link', { name: 'Fortsetzen' })
+    expect(link).toHaveAttribute('href', '/rumble/1')
+  })
+
+  it('leaves out a finished Rumble', async () => {
+    renderPanel([final], makeOverview(), makeFinishedRumble())
+    expect(await screen.findByText('Finale')).toBeInTheDocument()
+    expect(labels()).toEqual(['Finale'])
   })
 })
 

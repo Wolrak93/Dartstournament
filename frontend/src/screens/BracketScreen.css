@@ -103,3 +103,14 @@
   font-size: 1.1rem;
   font-weight: 700;
 }
+
+.bracket-match .rumble-card {
+  margin: 0;
+  padding: 0.4rem 0.5rem;
+  color: #d1d5db;
+  font-weight: 600;
+}
+
+.bracket-match .rumble-card--finished {
+  color: #34d399;
+}

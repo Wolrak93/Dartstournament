@@ -149,6 +149,7 @@ Tasks:
 | Betting odds | Blind pari-mutuel; total pot visible, split hidden until close |
 | Betting currency | ¥$ (Backsberger Taler), 1000 ¥$ start |
 | KO qualification | 6 via regular points, 2 via bonus points (no double-qualifying) |
+| Rumble | Replaces the third-place match, always played; everybody except the finalists; the winner is the "Rumble-Sieger", not third |
 | Handicap doubles | Sum of 4 pairwise comparisons, divided by 4 |
 | System auto-bet | 10 ¥$ (Vorrunde, Lightning), 50 ¥$ (KO) per player per match; not from player budget; the winning players receive its share of the pot |
 | Betting accounts | Fresh 1000 ¥$ per tournament; no loans when broke |

@@ -20,6 +20,7 @@ vi.mock('../api/client', () => {
     getLightning: pending,
     getNextMatches: pending,
     getPlayers: pending,
+    getRumble: pending,
     getStandings: pending,
     getTournamentById: pending,
     startKOPhase: pending,
@@ -45,18 +46,31 @@ describe('opening a refereed match', () => {
     })
   })
 
-  it.each(SCREENS)('leaves the %s screen after the bull throw on a phone', (_name, Screen) => {
+  function renderOverview(Screen: ComponentType) {
     render(
       <MemoryRouter initialEntries={['/overview']}>
         <Routes>
           <Route path="/overview" element={<Screen />} />
+          <Route path="/rumble/1" element={<p>Rumble</p>} />
           <Route path="/bull-throw/5" element={<p>Bull throw of match 5</p>} />
         </Routes>
       </MemoryRouter>,
     )
+  }
+
+  it.each(SCREENS)('leaves the %s screen after the bull throw on a phone', (_name, Screen) => {
+    renderOverview(Screen)
     act(() => onEvent?.({ type: 'referee_update', data: { tournament_id: 1, match_id: 5 } }))
     expect(screen.queryByText('Bull throw of match 5')).not.toBeInTheDocument()
     act(() => onEvent?.({ type: 'match_opened', data: { tournament_id: 1, match_id: 5 } }))
     expect(screen.getByText('Bull throw of match 5')).toBeInTheDocument()
+  })
+
+  it.each(SCREENS)('leaves the %s screen when a phone starts the Rumble', (_name, Screen) => {
+    renderOverview(Screen)
+    act(() => onEvent?.({ type: 'rumble_update', data: { tournament_id: 1, rumble_id: 1 } }))
+    expect(screen.queryByText('Rumble', { selector: 'p' })).not.toBeInTheDocument()
+    act(() => onEvent?.({ type: 'rumble_opened', data: { tournament_id: 1, rumble_id: 1 } }))
+    expect(screen.getByText('Rumble', { selector: 'p' })).toBeInTheDocument()
   })
 })

@@ -363,12 +363,11 @@ def _make_post_qf_bracket(n: int = 13) -> tuple[KOBracket, dict[int, int]]:
     return updated, champ
 
 
-def test_advance_sf_produces_final_and_third_place() -> None:
+def test_advance_sf_produces_the_final() -> None:
     bracket, champ = _make_post_qf_bracket()
     sf_results = {m.match_index: m.player1_id for m in bracket.sf_matches}
     final_bracket = advance_after_sf(bracket, sf_results, champ)
     assert final_bracket.final_match is not None
-    assert final_bracket.third_place_match is not None
 
 
 def test_advance_sf_finalists_are_sf_winners() -> None:
@@ -382,30 +381,6 @@ def test_advance_sf_finalists_are_sf_winners() -> None:
     assert finalist_ids == expected_winners
 
 
-def test_advance_sf_third_place_are_sf_losers() -> None:
-    bracket, champ = _make_post_qf_bracket()
-    sf_results = {m.match_index: m.player1_id for m in bracket.sf_matches}
-    final_bracket = advance_after_sf(bracket, sf_results, champ)
-    tp = final_bracket.third_place_match
-    assert tp is not None
-    third_ids = {tp.player1_id, tp.player2_id}
-    expected_losers = {m.player2_id for m in bracket.sf_matches}
-    assert third_ids == expected_losers
-
-
-def test_advance_sf_finalists_and_third_place_disjoint() -> None:
-    bracket, champ = _make_post_qf_bracket()
-    sf_results = {m.match_index: m.player1_id for m in bracket.sf_matches}
-    final_bracket = advance_after_sf(bracket, sf_results, champ)
-    fm = final_bracket.final_match
-    tp = final_bracket.third_place_match
-    assert fm is not None
-    assert tp is not None
-    final_ids = {fm.player1_id, fm.player2_id}
-    third_ids = {tp.player1_id, tp.player2_id}
-    assert not (final_ids & third_ids)
-
-
 def test_advance_sf_final_has_2_legs() -> None:
     bracket, champ = _make_post_qf_bracket()
     sf_results = {m.match_index: m.player1_id for m in bracket.sf_matches}
@@ -414,26 +389,16 @@ def test_advance_sf_final_has_2_legs() -> None:
     assert final_bracket.final_match.legs_to_win == 2
 
 
-def test_advance_sf_third_place_has_1_leg() -> None:
-    bracket, champ = _make_post_qf_bracket()
-    sf_results = {m.match_index: m.player1_id for m in bracket.sf_matches}
-    final_bracket = advance_after_sf(bracket, sf_results, champ)
-    assert final_bracket.third_place_match is not None
-    assert final_bracket.third_place_match.legs_to_win == 1
-
-
 def test_advance_sf_final_stage_label() -> None:
     bracket, champ = _make_post_qf_bracket()
     sf_results = {m.match_index: m.player1_id for m in bracket.sf_matches}
     final_bracket = advance_after_sf(bracket, sf_results, champ)
     assert final_bracket.final_match is not None
     assert final_bracket.final_match.stage == "final"
-    assert final_bracket.third_place_match is not None
-    assert final_bracket.third_place_match.stage == "third_place"
 
 
 def test_advance_sf_lightning_unchanged() -> None:
-    """SF losers go to 3rd-place match; the lightning pool must not change."""
+    """SF losers play the Rumble; the lightning pool must not change."""
     bracket, champ = _make_post_qf_bracket()
     lightning_before = list(bracket.lightning_player_ids)
     sf_results = {m.match_index: m.player1_id for m in bracket.sf_matches}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
+  endRefereeRole,
   getMatch,
   getPlayers,
   playerPhotoUrl,
@@ -108,8 +109,8 @@ export default function BullThrowScreen() {
   const isDoubles = match.player3_id != null
   const refereeBar = match.referee_id != null && (
     <RefereeBar
-      matchId={match.id}
       refereeName={playerMap.get(match.referee_id)?.name ?? '—'}
+      onTakeOver={() => endRefereeRole(match.id)}
       onReleased={reloadMatch}
     />
   )

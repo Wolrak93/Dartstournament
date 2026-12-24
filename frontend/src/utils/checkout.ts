@@ -106,7 +106,10 @@ export function getSingleOutCheckout(
  * @param pending   - darts already entered, but not confirmed
  */
 export function currentCheckoutText(
-  state: MatchStateResponse,
+  state: Pick<
+    MatchStateResponse,
+    'checkout_suggestion' | 'checkout_plan' | 'single_out_mode'
+  >,
   remaining: number,
   pending: { total: number; count: number },
 ): string | null {

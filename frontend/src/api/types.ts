@@ -117,7 +117,7 @@ export interface KOBracketResponse {
   quarter_finals: KOMatchupRead[]
   semi_finals: KOMatchupRead[]
   final: KOMatchupRead | null
-  third_place: KOMatchupRead | null
+  third_place: KOMatchupRead | null // only in tournaments from before the Rumble
   lightning_player_ids: number[]
 }
 
@@ -150,7 +150,7 @@ export interface VisitRequest {
   bounce_flags: boolean[]
   robin_hood_flags: boolean[]
   dart_bands: string[]
-  // Visits of the match the sender knows; the server rejects a different number
+  // Visits of the game the sender knows; the server rejects a different number
   known_visits?: number
 }
 
@@ -232,6 +232,53 @@ export interface MatchStateResponse {
   // Referee on a phone; null: the match is entered on the laptop
   referee_id: number | null
   referee_name: string | null
+}
+
+// ---------------------------------------------------------------------------
+// Rumble
+// ---------------------------------------------------------------------------
+
+export interface RumblePlayer {
+  player_id: number
+  name: string
+  // Own number and remaining score; null in setup mode
+  target: number | null
+  remaining: number | null
+  visits_left: number
+  is_safe: boolean
+  // 1 = first out; players who are out together share it
+  out_position: number | null
+}
+
+export interface RumbleState {
+  rumble_id: number
+  tournament_id: number
+  status: MatchStatus
+  hurdle: number
+  current_player_id: number | null
+  winner_id: number | null
+  players: RumblePlayer[] // in the order of play
+  total_visits: number
+  single_out_mode: boolean
+  // Only in finish mode; the plan as in MatchStateResponse
+  checkout_suggestion: CheckoutSuggestion | null
+  checkout_plan: Record<number, Record<number, string>> | null
+  // Referee on a phone; null: the Rumble is entered on the laptop
+  referee_id: number | null
+  referee_name: string | null
+}
+
+export interface RumbleVisitResult {
+  player_id: number
+  total: number
+  is_bust: boolean
+  remaining_after: number | null
+  new_target: number | null // set if the visit led into finish mode
+  has_failed: boolean
+  is_checkout: boolean
+  eliminated_ids: number[]
+  winner_id: number | null
+  special_events: SpecialEventItem[]
 }
 
 // ---------------------------------------------------------------------------

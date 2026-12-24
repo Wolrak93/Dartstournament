@@ -2,6 +2,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { TournamentProvider } from './contexts/TournamentContext'
 import BullThrowScreen from './screens/BullThrowScreen'
 import ScoreEntryScreen from './screens/ScoreEntryScreen'
+import RumbleScreen from './screens/RumbleScreen'
 import HomeScreen from './screens/HomeScreen'
 import SetupScreen from './screens/SetupScreen'
 import StandingsScreen from './screens/StandingsScreen'
@@ -28,6 +29,7 @@ const router = createBrowserRouter([
   { path: '/setup', element: <SetupScreen /> },
   { path: '/bull-throw/:matchId', element: <BullThrowScreen /> },
   { path: '/score/:matchId', element: <ScoreEntryScreen /> },
+  { path: '/rumble/:rumbleId', element: <RumbleScreen /> },
   { path: '/walkon/:matchId', element: <WalkOnScreen /> },
   { path: '/standings', element: <StandingsScreen /> },
   { path: '/next-matches', element: <NextMatchesScreen /> },
