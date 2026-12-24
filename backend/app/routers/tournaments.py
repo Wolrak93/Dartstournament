@@ -45,7 +45,7 @@ from app.services.vorrunde import (
     generate_fixed_draw,
     generate_swiss_round,
     is_doubles_mode,
-    target_matches_per_player,
+    swiss_round_count,
 )
 from app.websocket import manager
 
@@ -511,8 +511,8 @@ async def start_next_swiss_round(
     doubles = is_doubles_mode(len(player_ids))
     base_score = VORRUNDE_BASE_SCORE
 
-    # If all target Vorrunde rounds are done, start the KO phase instead
-    if current_round >= target_matches_per_player(len(player_ids)):
+    # If all Vorrunde rounds are done, start the KO phase instead
+    if current_round >= swiss_round_count(len(player_ids)):
         await start_ko_phase(tournament_id, db)
         return []
 

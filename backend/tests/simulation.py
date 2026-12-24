@@ -364,13 +364,7 @@ class Simulation:
         assert max(partners.values(), default=1) == 1, "partners must rotate"
         assert max(opponents.values(), default=1) == 1, "pairing played twice"
         assert set(games) == set(self.players)
-        if not is_doubles:
-            allowed = {3, 4}
-        elif self.mode == "swiss" and count == 10:
-            allowed = {4, 5}  # two of ten players sit out in each of the six rounds
-        else:
-            allowed = {6}
-        assert set(games.values()) <= allowed, games
+        assert set(games.values()) <= ({6} if is_doubles else {3, 4}), games
 
     def _check_standings(self) -> list[int]:
         """Compare both tables with the own calculation; returns seeds 1 to 8."""
