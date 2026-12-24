@@ -1,8 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import StandingsScreen from '../screens/StandingsScreen'
-import type { StandingEntry, Player } from '../api/types'
+import type { KOBracketResponse, StandingEntry, Player } from '../api/types'
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -34,7 +35,13 @@ vi.mock('../hooks/useWebSocket', () => ({
   useWebSocket: vi.fn(() => ({ lastEvent: null, isConnected: false })),
 }))
 
-import { getPlayers, getStandings, getNextMatches, getTournamentById } from '../api/client'
+import {
+  getPlayers,
+  getStandings,
+  getNextMatches,
+  getTournamentById,
+  startKOPhase,
+} from '../api/client'
 import { useWebSocket } from '../hooks/useWebSocket'
 
 // ---------------------------------------------------------------------------
@@ -86,6 +93,7 @@ describe('StandingsScreen', () => {
       mode: 'fixed',
       status: 'vorrunde',
       player_count: 9,
+      swiss_rounds_left: 0,
     })
   })
 
@@ -164,10 +172,66 @@ describe('StandingsScreen', () => {
       mode: 'fixed',
       status: 'ko',
       player_count: 9,
+      swiss_rounds_left: 0,
     })
     renderStandings()
     await waitFor(() => expect(screen.getByText('Player 1')).toBeInTheDocument())
     await waitFor(() => expect(getTournamentById).toHaveBeenCalledTimes(2))
     expect(screen.queryByRole('button', { name: /KO-Runde/i })).not.toBeInTheDocument()
+  })
+
+  describe('KO start in Swiss mode', () => {
+    const KO_START = 'KO-Runde & Nebenrunde starten'
+    const NEXT_ROUND = 'Nächste Swiss Runde starten'
+
+    function renderSwiss(roundsLeft: number) {
+      vi.mocked(getTournamentById).mockResolvedValue({
+        id: 1,
+        mode: 'swiss',
+        status: 'vorrunde',
+        player_count: 9,
+        swiss_rounds_left: roundsLeft,
+      })
+      vi.mocked(startKOPhase).mockResolvedValue({} as KOBracketResponse)
+      renderStandings()
+    }
+
+    it.each([
+      [1, /es fehlt noch 1 Swiss-Runde\./i],
+      [2, /es fehlen noch 2 Swiss-Runden\./i],
+    ])('asks first while %i rounds are missing', async (roundsLeft, text) => {
+      renderSwiss(roundsLeft)
+      await userEvent.click(await screen.findByRole('button', { name: KO_START }))
+
+      expect(screen.getByRole('alertdialog')).toHaveTextContent(text)
+      expect(startKOPhase).not.toHaveBeenCalled()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Trotzdem starten' }))
+      expect(startKOPhase).toHaveBeenCalledExactlyOnceWith(1)
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+
+    it.each(['button', 'Escape'])('can be cancelled with the %s', async (way) => {
+      renderSwiss(2)
+      await userEvent.click(await screen.findByRole('button', { name: KO_START }))
+      expect(screen.getByRole('button', { name: 'Abbrechen' })).toHaveFocus()
+
+      if (way === 'button') {
+        await userEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+      } else {
+        await userEvent.keyboard('{Escape}')
+      }
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      expect(startKOPhase).not.toHaveBeenCalled()
+    })
+
+    it('starts at once after the last round and offers no further round', async () => {
+      renderSwiss(0)
+      const start = await screen.findByRole('button', { name: KO_START })
+      expect(screen.queryByRole('button', { name: NEXT_ROUND })).not.toBeInTheDocument()
+
+      await userEvent.click(start)
+      expect(startKOPhase).toHaveBeenCalledExactlyOnceWith(1)
+    })
   })
 })

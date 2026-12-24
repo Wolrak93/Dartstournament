@@ -71,6 +71,7 @@ class TournamentDetailRead(BaseModel):
     player_count: int
     mode: TournamentMode
     status: TournamentStatus
+    swiss_rounds_left: int  # rounds not created yet; 0 with a fixed draw
     players: list[TournamentPlayerRead]
 
 
@@ -305,11 +306,23 @@ async def get_tournament(
 ) -> TournamentDetailRead:
     tournament = await _get_tournament_or_404(db, tournament_id)
     players = await list_tournament_players(db, tournament_id)
+    swiss_rounds_left = 0
+    if tournament.mode == TournamentMode.swiss and tournament.status in (
+        TournamentStatus.pending,
+        TournamentStatus.vorrunde,
+    ):
+        created = {
+            m.round_number
+            for m in await list_matches_by_tournament(db, tournament_id)
+            if m.round_type == RoundType.vorrunde
+        }
+        swiss_rounds_left = swiss_round_count(tournament.player_count) - len(created)
     return TournamentDetailRead(
         id=tournament.id,
         player_count=tournament.player_count,
         mode=tournament.mode,
         status=tournament.status,
+        swiss_rounds_left=swiss_rounds_left,
         players=[TournamentPlayerRead.model_validate(tp) for tp in players],
     )
 

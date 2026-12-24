@@ -290,10 +290,16 @@ class Simulation:
         self.id = self._call("POST", "/tournaments", body)["id"]
         self.url = f"/tournaments/{self.id}"
         self._call("POST", f"{self.url}/start")
+        rounds = {10: 8, 12: 6}.get(len(self.players), 4)
+        rounds_left = rounds - 1 if self.mode == "swiss" else 0
+        assert self._get(self.url)["swiss_rounds_left"] == rounds_left
         self._play_open_matches()
         if self.mode == "swiss":
             while self._call("POST", f"{self.url}/next-round"):
+                rounds_left -= 1
+                assert self._get(self.url)["swiss_rounds_left"] == rounds_left
                 self._play_open_matches()
+            assert rounds_left == 0
         else:
             self._call("POST", f"{self.url}/ko/start")
         self._check_schedule()

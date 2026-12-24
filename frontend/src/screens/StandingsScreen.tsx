@@ -12,6 +12,7 @@ import {
   startKOPhase,
 } from '../api/client'
 import type { StandingEntry, Player, TournamentMode, TournamentStatus } from '../api/types'
+import ConfirmDialog from '../components/ConfirmDialog'
 import NavBar from '../components/NavBar'
 import './overview.css'
 import './StandingsScreen.css'
@@ -26,6 +27,8 @@ export default function StandingsScreen() {
   const [hasPendingMatches, setHasPendingMatches] = useState(true)
   const [tournamentMode, setTournamentMode] = useState<TournamentMode | null>(null)
   const [tournamentStatus, setTournamentStatus] = useState<TournamentStatus | null>(null)
+  const [swissRoundsLeft, setSwissRoundsLeft] = useState(0)
+  const [isConfirmingKO, setIsConfirmingKO] = useState(false)
 
   useEffect(() => {
     getPlayers()
@@ -39,12 +42,13 @@ export default function StandingsScreen() {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Fehler beim Laden'))
   }, [])
 
-  useEffect(() => {
+  const loadTournament = useCallback(() => {
     if (tournamentId === null) return
     getTournamentById(tournamentId)
       .then(t => {
         setTournamentMode(t.mode)
         setTournamentStatus(t.status)
+        setSwissRoundsLeft(t.swiss_rounds_left)
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Fehler beim Laden'))
   }, [tournamentId])
@@ -66,19 +70,21 @@ export default function StandingsScreen() {
   }, [tournamentId])
 
   useEffect(() => {
+    loadTournament()
     loadStandings()
     loadPendingMatches()
-  }, [loadStandings, loadPendingMatches])
+  }, [loadTournament, loadStandings, loadPendingMatches])
 
   const openRefereedMatch = useOpenRefereedMatch()
   const { lastEvent } = useWebSocket('tournament', tournamentId ?? 0, openRefereedMatch)
 
   useEffect(() => {
     if (lastEvent?.type === 'standings_update') {
+      loadTournament()
       loadStandings()
       loadPendingMatches()
     }
-  }, [lastEvent, loadStandings, loadPendingMatches])
+  }, [lastEvent, loadTournament, loadStandings, loadPendingMatches])
 
   const handleNextRound = useCallback(() => {
     if (tournamentId === null) return
@@ -100,6 +106,7 @@ export default function StandingsScreen() {
 
   const handleStartKO = useCallback(() => {
     if (tournamentId === null) return
+    setIsConfirmingKO(false)
     setNextRoundLoading(true)
     setError(null)
     startKOPhase(tournamentId)
@@ -185,16 +192,18 @@ export default function StandingsScreen() {
           )}
           {vorrundeDone && tournamentMode === 'swiss' && (
             <div className="standings-actions">
+              {swissRoundsLeft > 0 && (
+                <button
+                  className="btn-next-round"
+                  onClick={handleNextRound}
+                  disabled={nextRoundLoading}
+                >
+                  {nextRoundLoading ? 'Wird geladen…' : 'Nächste Swiss Runde starten'}
+                </button>
+              )}
               <button
                 className="btn-next-round"
-                onClick={handleNextRound}
-                disabled={nextRoundLoading}
-              >
-                {nextRoundLoading ? 'Wird geladen…' : 'Nächste Swiss Runde starten'}
-              </button>
-              <button
-                className="btn-next-round"
-                onClick={handleStartKO}
+                onClick={swissRoundsLeft > 0 ? () => setIsConfirmingKO(true) : handleStartKO}
                 disabled={nextRoundLoading}
               >
                 {nextRoundLoading ? 'Wird geladen…' : 'KO-Runde & Nebenrunde starten'}
@@ -203,6 +212,19 @@ export default function StandingsScreen() {
           )}
         </section>
       </div>
+      {isConfirmingKO && (
+        <ConfirmDialog
+          title="Vorrunde jetzt beenden?"
+          confirmLabel="Trotzdem starten"
+          onConfirm={handleStartKO}
+          onCancel={() => setIsConfirmingKO(false)}
+        >
+          {swissRoundsLeft === 1
+            ? 'Es fehlt noch 1 Swiss-Runde. '
+            : `Es fehlen noch ${swissRoundsLeft} Swiss-Runden. `}
+          Nach dem Start der KO-Runde geht es nicht mehr zurück in die Vorrunde.
+        </ConfirmDialog>
+      )}
     </div>
   )
 }
