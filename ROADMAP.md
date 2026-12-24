@@ -151,7 +151,8 @@ Tasks:
 | KO qualification | 6 via regular points, 2 via bonus points (no double-qualifying) |
 | Rumble | Replaces the third-place match, always played; everybody except the finalists; the winner is the "Rumble-Sieger", not third |
 | Handicap doubles | Sum of 4 pairwise comparisons, divided by 4 |
-| System auto-bet | 10 ¥$ (Vorrunde, Lightning), 50 ¥$ (KO) per player per match; not from player budget; the winning players receive its share of the pot |
+| System auto-bet | 10 ¥$ (Vorrunde, Lightning), 50 ¥$ (KO) per player per match, 50 ¥$ per participant of the Rumble; not from player budget; the winning players receive its share of the pot |
+| Bets on the Rumble | One bet per person on the winner, until "Rumble starten"; everybody may bet on every participant, also on themselves |
 | Betting accounts | Fresh 1000 ¥$ per tournament; no loans when broke |
 | Checkout profiles | Optimised for the fewest visits per leg; calculated in the backend, only the profile values are stored |
 
