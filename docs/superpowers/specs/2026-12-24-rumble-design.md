@@ -102,7 +102,7 @@ There is no limit on the number of rounds. The game can end with the first check
 ## Entry
 
 - "Rumble starten" begins the game with the first player of the order. There is no bull throw and no walk-on.
-- The Rumble is entered on the main screen or by a phone referee, with the same dart entry, announcements, popups and checkout suggestions (personal ones included) as a normal match. Suggestions are only shown in finish mode.
+- The Rumble is entered on the main screen or by a phone referee, with the same dart entry, announcements, popups and checkout suggestions (personal ones included) as a normal match. Suggestions are only shown in finish mode. In the third visit the standard checkouts apply to everybody, because personal suggestions may lay up for a visit that never comes.
 - Events that depend on the remaining score (170 Rest, Kack-Rest, Bogey, Bust, finishes) only occur in finish mode.
 - The referee rules stay: guests and participants cannot take the role, Joachim can at any time. The remaining volunteers are therefore the finalists. The limit of one unfinished game per referee includes the Rumble.
 - "Letzten Wurf korrigieren" takes back one visit with everything it caused, including eliminations and the end of the game. It can be repeated. Betting stays closed even if all visits are taken back.

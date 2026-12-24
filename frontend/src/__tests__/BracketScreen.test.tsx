@@ -267,7 +267,8 @@ describe('BracketScreen', () => {
     vi.mocked(getKOBracket).mockResolvedValue({ ...makeFullBracket(), third_place: null })
     vi.mocked(getRumble).mockResolvedValue(rumble)
     renderBracket()
-    expect(await screen.findByText(text)).toBeInTheDocument()
+    // Also after the end: the last visit can still be corrected there.
+    expect(await screen.findByRole('link', { name: text })).toHaveAttribute('href', '/rumble/1')
     expect(screen.getByRole('heading', { name: 'Rumble' })).toBeInTheDocument()
     expect(screen.queryByText('3. Platz')).not.toBeInTheDocument()
   })

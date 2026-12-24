@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import { useTournament } from '../contexts/TournamentContext'
 import { useOpenRefereedMatch } from '../hooks/useOpenRefereedMatch'
 import { useWebSocket } from '../hooks/useWebSocket'
@@ -244,7 +245,9 @@ export default function BracketScreen() {
                     data-testid="bracket-match"
                   >
                     {rumble !== null ? (
-                      <RumbleCard state={rumble} />
+                      <Link to={`/rumble/${rumble.rumble_id}`} className="bracket-rumble-link">
+                        <RumbleCard state={rumble} />
+                      </Link>
                     ) : (
                       <p className="rumble-card">Alle außer den Finalisten</p>
                     )}

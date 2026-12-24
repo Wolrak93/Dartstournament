@@ -104,13 +104,22 @@ async def _personal_suggestions(
 
 
 async def suggest_checkout(
-    db: AsyncSession, player_id: int, remaining: int, single_out: bool
+    db: AsyncSession,
+    player_id: int,
+    remaining: int,
+    single_out: bool,
+    *,
+    is_last_visit: bool = False,
 ) -> tuple[CheckoutSuggestionResponse | None, dict[int, dict[int, str]] | None]:
     """Suggestion for three darts, and the personal plan for the rest of the visit.
 
-    The plan is None if the player has no throw profile.
+    The plan is None if the player has no throw profile. In the last visit of a limited
+    number, the standard tables apply to everybody: personal suggestions minimise the
+    visits of a whole leg, so they may set up a finish for a visit that never comes.
     """
-    personal = await _personal_suggestions(db, player_id, remaining, single_out)
+    personal = None
+    if not is_last_visit:
+        personal = await _personal_suggestions(db, player_id, remaining, single_out)
     if personal is not None:
         first = personal.first
         if first is None:
