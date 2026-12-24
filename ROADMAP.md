@@ -121,7 +121,7 @@ Tasks:
 - [x] Rumble: rules (replaces the third-place match; hurdle, finish mode, eliminations)
 - [x] Rumble: storage and API
 - [x] Rumble: main screen, created together with the final
-- [ ] Rumble: phone (referee, live status, profile)
+- [x] Rumble: phone (referee, live status, profile)
 - [ ] Rumble: bets (everybody may bet on every participant)
 - [ ] Full test suite (pytest for backend, Vitest for frontend)
 - [ ] End-to-end tournament simulation for each player count (9–13)
