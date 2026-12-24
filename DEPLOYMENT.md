@@ -127,6 +127,19 @@ from other devices. Set `VITE_API_URL` only if the backend runs elsewhere.
 
 Main screen: `http://localhost:5173`
 
+### Admin PIN
+
+The start page, "Neues Turnier" and the player management are protected by an admin PIN.
+The first visitor sets it, so open the start page right after the installation. The
+browser then stays unlocked for 24 hours; "Sperren" ends that at once.
+
+A forgotten PIN can be removed on the PC. The start page then asks for a new one:
+
+```bash
+cd backend
+uv run python scripts/reset_admin_pin.py
+```
+
 ## Phone Access (Same Network)
 
 1. Start the frontend so that it accepts connections from the network:
@@ -171,7 +184,8 @@ instead.
   "Eingabe übernehmen" on the main screen brings the entry back to the PC.
 - After reloading the main screen, click once on the page. Otherwise the browser blocks
   the sounds.
-- Everyone in the network can open the whole app, including the main screen.
+- Everyone in the network can open the screens of a running tournament, including the
+  score entry. Only the start page needs the admin PIN.
 
 ## Remote Access (Cloudflare Tunnel)
 
@@ -183,5 +197,6 @@ cloudflared tunnel --url http://localhost:5173
 
 Open the printed `https://….trycloudflare.com` address on the phone and append
 `/mobile/login`. API calls and WebSockets go through the same tunnel. The URL is
-public: anyone who knows it can reach the whole app, including the main screen.
+public: anyone who knows it can reach the app, including the screens of a running
+tournament. Set the admin PIN before starting the tunnel.
 Do not run a tunnel on a company PC without approval from IT.

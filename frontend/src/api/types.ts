@@ -5,6 +5,15 @@ export type TournamentStatus = 'pending' | 'vorrunde' | 'ko' | 'finished'
 export type MatchStatus = 'pending' | 'bull_throw' | 'in_progress' | 'finished'
 export type RoundType = 'vorrunde' | 'ko' | 'lightning'
 
+export interface AdminStatus {
+  configured: boolean
+  unlocked: boolean
+}
+
+export interface AdminToken {
+  token: string
+}
+
 export interface Player {
   id: number
   name: string

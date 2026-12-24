@@ -1,4 +1,6 @@
 import type {
+  AdminStatus,
+  AdminToken,
   Player,
   Tournament,
   TournamentDetail,
@@ -29,6 +31,7 @@ import type {
   RumbleVisitResult,
 } from './types'
 
+import { getAdminToken, lockAdmin } from '../admin/adminAuth'
 import { getToken } from '../mobile/mobileAuth'
 
 // Defaults to the same-origin /api prefix, which Vite proxies to the backend
@@ -118,6 +121,48 @@ async function apiSendAuth(
   }
 }
 
+// Requests of the start page. Without a valid admin token the PIN page comes back.
+async function apiAdmin<T>(
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const token = getAdminToken()
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: {
+      ...(token !== null && { Authorization: `Bearer ${token}` }),
+      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (!response.ok) {
+    const err = (await response.json().catch(() => ({ detail: response.statusText }))) as {
+      detail?: string
+      code?: string
+    }
+    if (err.code === 'admin_required') lockAdmin()
+    throw new Error(err.detail ?? response.statusText)
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+// ---------------------------------------------------------------------------
+// Admin PIN
+// ---------------------------------------------------------------------------
+
+export const getAdminStatus = (): Promise<AdminStatus> =>
+  apiAdmin<AdminStatus>('GET', '/admin/status')
+
+export const setFirstAdminPin = (pin: string): Promise<AdminToken> =>
+  apiPost<AdminToken>('/admin/setup', { pin })
+
+export const adminLogin = (pin: string): Promise<AdminToken> =>
+  apiPost<AdminToken>('/admin/login', { pin })
+
+export const changeAdminPin = (currentPin: string, newPin: string): Promise<AdminToken> =>
+  apiAdmin<AdminToken>('PUT', '/admin/pin', { current_pin: currentPin, new_pin: newPin })
+
 // ---------------------------------------------------------------------------
 // Player endpoints
 // ---------------------------------------------------------------------------
@@ -145,13 +190,13 @@ export const startNextKORound = (tournamentId: number): Promise<KOBracketRespons
   apiPost<KOBracketResponse>(`/tournaments/${tournamentId}/ko/next-round`)
 
 export const createTournament = (body: TournamentCreateRequest): Promise<Tournament> =>
-  apiPost<Tournament, TournamentCreateRequest>('/tournaments', body)
+  apiAdmin<Tournament>('POST', '/tournaments', body)
 
 export const cloneTournament = (tournamentId: number): Promise<Tournament> =>
-  apiPost<Tournament>(`/tournaments/${tournamentId}/clone`)
+  apiAdmin<Tournament>('POST', `/tournaments/${tournamentId}/clone`)
 
 export const startTournament = (tournamentId: number): Promise<unknown> =>
-  apiPost<unknown>(`/tournaments/${tournamentId}/start`)
+  apiAdmin<unknown>('POST', `/tournaments/${tournamentId}/start`)
 
 export const recordBullThrow = (
   matchId: number,
@@ -216,7 +261,7 @@ export const endRumbleRefereeRole = (rumbleId: number): Promise<void> =>
   apiDeleteNoContent(`/rumbles/${rumbleId}/referee`)
 
 export const deleteTournament = (tournamentId: number): Promise<void> =>
-  apiDeleteNoContent(`/tournaments/${tournamentId}`)
+  apiAdmin<void>('DELETE', `/tournaments/${tournamentId}`)
 
 // ---------------------------------------------------------------------------
 // Mobile endpoints

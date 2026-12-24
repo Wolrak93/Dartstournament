@@ -1,5 +1,6 @@
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { TournamentProvider } from './contexts/TournamentContext'
+import AdminGuard from './admin/AdminGuard'
 import BullThrowScreen from './screens/BullThrowScreen'
 import ScoreEntryScreen from './screens/ScoreEntryScreen'
 import RumbleScreen from './screens/RumbleScreen'
@@ -26,8 +27,13 @@ import RefereePage from './mobile/referee/RefereePage'
 import RumbleRefereePage from './mobile/referee/RumbleRefereePage'
 
 const router = createBrowserRouter([
-  { path: '/', element: <HomeScreen /> },
-  { path: '/setup', element: <SetupScreen /> },
+  {
+    element: <AdminGuard />,
+    children: [
+      { path: '/', element: <HomeScreen /> },
+      { path: '/setup', element: <SetupScreen /> },
+    ],
+  },
   { path: '/bull-throw/:matchId', element: <BullThrowScreen /> },
   { path: '/score/:matchId', element: <ScoreEntryScreen /> },
   { path: '/rumble/:rumbleId', element: <RumbleScreen /> },
