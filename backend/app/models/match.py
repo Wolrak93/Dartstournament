@@ -72,6 +72,10 @@ class Match(Base):
     betting_closed: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="0"
     )
+    # Referee on the phone; None: the match is entered on the laptop.
+    referee_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("players.id"), nullable=True
+    )
 
     # Relationships
     tournament: Mapped["Tournament"] = relationship(  # noqa: F821

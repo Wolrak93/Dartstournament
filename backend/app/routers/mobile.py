@@ -15,6 +15,7 @@ from app.models.player import Player
 from app.models.special_event import EventType, SpecialEvent
 from app.models.tournament import Tournament, TournamentPlayer
 from app.repositories.player_repo import list_all_players
+from app.repositories.tournament_player_repo import list_tournament_players
 from app.routers.tournaments import get_standings
 from app.schemas.mobile import (
     MobileBracketMatch,
@@ -36,9 +37,11 @@ from app.schemas.mobile import (
 )
 from app.services.ko import TOTAL_KO_SPOTS
 from app.services.match import get_leg_score
+from app.services.referee import claim_error
 
 router = APIRouter(prefix="/mobile", tags=["mobile"])
 _bearer = HTTPBearer()
+_optional_bearer = HTTPBearer(auto_error=False)
 
 
 async def get_active_tournament(db: AsyncSession) -> Tournament | None:
@@ -65,6 +68,16 @@ async def get_current_player(
     if player is None:
         raise HTTPException(status_code=401, detail="Player not found")
     return player
+
+
+async def get_optional_player(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_optional_bearer),
+    db: AsyncSession = Depends(get_db),
+) -> Player | None:
+    """Owner of the login token, or None for the laptop, which has no login."""
+    if credentials is None:
+        return None
+    return await get_current_player(credentials, db)
 
 
 @router.post("/auth/login", response_model=MobileLoginResponse)
@@ -95,7 +108,7 @@ async def mobile_register(
 
 @router.get("/matches", response_model=MobileMatchesResponse)
 async def mobile_matches(
-    _player: Player = Depends(get_current_player),
+    player: Player = Depends(get_current_player),
     db: AsyncSession = Depends(get_db),
 ):
     tournament = await get_active_tournament(db)
@@ -113,6 +126,26 @@ async def mobile_matches(
         .order_by(Match.id)
     )
     matches = matches_result.scalars().all()
+
+    participants = await list_tournament_players(db, tournament.id)
+    participant_ids = {entry.player_id for entry in participants}
+    own_role = next(
+        (
+            m
+            for m in matches
+            if m.referee_id == player.id and m.status != MatchStatus.finished
+        ),
+        None,
+    )
+
+    def referee_fields(match: Match) -> dict:
+        name = player_map.get(match.referee_id)
+        error = claim_error(match, player, participant_ids, name, own_role)
+        return {
+            "referee_id": match.referee_id,
+            "referee_name": name,
+            "can_referee": error is None and match.referee_id != player.id,
+        }
 
     live, upcoming, completed = [], [], []
     for m in matches:
@@ -132,6 +165,7 @@ async def mobile_matches(
                 player3_name=p3,
                 player4_id=m.player4_id,
                 player4_name=p4,
+                **referee_fields(m),
             ))
         elif m.status in (MatchStatus.pending, MatchStatus.bull_throw):
             upcoming.append(MobileUpcomingMatch(
@@ -141,6 +175,7 @@ async def mobile_matches(
                 player2_name=p2,
                 player3_name=p3,
                 player4_name=p4,
+                **referee_fields(m),
             ))
         elif m.status == MatchStatus.finished and m.winner_id is not None:
             team1_won = m.winner_id in (m.player1_id, m.player3_id)

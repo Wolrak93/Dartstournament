@@ -79,10 +79,19 @@ async def init_db() -> None:
                 )
         # Migration: betting closes before the match leaves the status 'pending'
         result = await conn.execute(text("PRAGMA table_info(matches)"))
-        if "betting_closed" not in [row[1] for row in result.fetchall()]:
+        columns = [row[1] for row in result.fetchall()]
+        if "betting_closed" not in columns:
             await conn.execute(
                 text(
                     "ALTER TABLE matches "
                     "ADD COLUMN betting_closed BOOLEAN NOT NULL DEFAULT 0"
+                )
+            )
+        # Migration: referee on the phone
+        if "referee_id" not in columns:
+            await conn.execute(
+                text(
+                    "ALTER TABLE matches "
+                    "ADD COLUMN referee_id INTEGER REFERENCES players(id)"
                 )
             )

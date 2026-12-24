@@ -39,6 +39,7 @@ class MatchRead(BaseModel):
     winner_id: int | None
     starting_player_id: int | None
     status: MatchStatus
+    referee_id: int | None
 
 
 class VisitCreate(BaseModel):
@@ -98,6 +99,7 @@ class VisitRequest(BaseModel):
     robin_hood_flags: True if that dart stuck in another dart (scores 0).
     dart_bands: explicit band for each dart ('single','double','triple','bull','bullseye','miss').
                 Required to distinguish ambiguous scores like D18 vs T12 (both = 36).
+    known_visits: visits of the match the sender knows; a different number is rejected.
     """
 
     player_id: int
@@ -107,6 +109,7 @@ class VisitRequest(BaseModel):
     bounce_flags: list[bool] = Field(default_factory=lambda: [False, False, False])
     robin_hood_flags: list[bool] = Field(default_factory=lambda: [False, False, False])
     dart_bands: list[str] = Field(default_factory=lambda: ["", "", ""])
+    known_visits: int | None = None
 
 
 class SpecialEventItem(BaseModel):
@@ -164,6 +167,10 @@ class MatchStateResponse(BaseModel):
     # Personal suggestions for the rest of the visit (darts left → remaining score →
     # text); None if the current player has no throw profile
     checkout_plan: dict[int, dict[int, str]] | None = None
+    total_visits: int  # whole match, all players
+    betting_closed: bool
+    referee_id: int | None  # None: the match is entered on the laptop
+    referee_name: str | None
 
 
 class FinishMatchRequest(BaseModel):

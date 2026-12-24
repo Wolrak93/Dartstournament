@@ -38,6 +38,9 @@ class MobileLiveMatch(BaseModel):
     player3_name: str | None = None
     player4_id: int | None = None
     player4_name: str | None = None
+    referee_id: int | None
+    referee_name: str | None
+    can_referee: bool  # whether the requesting person could take the role now
 
 
 class MobileUpcomingMatch(BaseModel):
@@ -47,6 +50,9 @@ class MobileUpcomingMatch(BaseModel):
     player2_name: str
     player3_name: str | None = None
     player4_name: str | None = None
+    referee_id: int | None
+    referee_name: str | None
+    can_referee: bool  # whether the requesting person could take the role now
 
 
 class MobileCompletedMatch(BaseModel):

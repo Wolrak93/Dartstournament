@@ -43,6 +43,7 @@ async def test_empty_legacy_tables_are_replaced(legacy_engine):
     }
     assert "is_spectator" in await _columns(legacy_engine, "players")
     assert "betting_closed" in await _columns(legacy_engine, "matches")
+    assert "referee_id" in await _columns(legacy_engine, "matches")
 
 
 async def test_legacy_rows_are_never_dropped(legacy_engine):
