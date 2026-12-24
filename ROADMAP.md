@@ -130,7 +130,7 @@ Tasks:
 - [x] Edge cases through the API: all bets on one side (winning and losing), extreme handicaps in singles and doubles, bust in the last Double-Out visit (Vorrunde, KO, doubles, Rumble)
 - [x] WebSocket reconnect handling (phone goes to sleep, refreshes page)
 - [x] Kack-Rest only when the score changes to 2 or 3: again for 3→2, not for staying on 2 or 3, not for 3→1
-- [ ] Performance check (latency, touch responsiveness)
+- [x] Performance check (latency, touch responsiveness)
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
