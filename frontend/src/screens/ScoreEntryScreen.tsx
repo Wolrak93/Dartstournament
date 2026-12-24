@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { getMatch, getMatchState, getMatchVisits, getPlayers, recordVisit, undoLastVisit } from '../api/client'
+import {
+  endRefereeRole,
+  getMatch,
+  getMatchState,
+  getMatchVisits,
+  getPlayers,
+  recordVisit,
+  undoLastVisit,
+} from '../api/client'
 import type {
   MatchRead,
   MatchStateResponse,
@@ -11,12 +19,13 @@ import type {
   VisitHistoryItem,
   VisitResponse,
 } from '../api/types'
+import DartFieldSelector from '../components/DartFieldSelector'
 import RefereeBar from '../components/RefereeBar'
 import { SpecialEventPopup } from '../components/SpecialEventPopup'
 import { useAudio } from '../hooks/useAudio'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import { currentCheckoutText } from '../utils/checkout'
-import { DOUBLE_ROW, SINGLE_ROW, TRIPLE_ROW, type DartField } from '../utils/dartFields'
+import { toVisitRequest, type DartField } from '../utils/dartFields'
 import './ScoreEntryScreen.css'
 
 // ---------------------------------------------------------------------------
@@ -61,170 +70,6 @@ type VisitResult = Pick<
   | 'winner_id'
   | 'special_events'
 >
-
-// ---------------------------------------------------------------------------
-// DartFieldSelector component
-// ---------------------------------------------------------------------------
-
-interface SelectedDart {
-  field: DartField
-}
-
-interface DartFieldSelectorProps {
-  onConfirm: (dart1: number, dart2: number, dart3: number, bounceFlags: boolean[], robinHoodFlags: boolean[], dartBands: string[]) => void
-  onDartsChange: (total: number, count: number) => void
-  disabled: boolean
-}
-
-function DartFieldSelector({ onConfirm, onDartsChange, disabled }: DartFieldSelectorProps) {
-  const [darts, setDarts] = useState<(SelectedDart | null)[]>([null, null, null])
-  const [activeSlot, setActiveSlot] = useState(0)
-
-  function dartTotal(d: (SelectedDart | null)[]): number {
-    return d.reduce((sum, slot) => sum + (slot?.field.value ?? 0), 0)
-  }
-
-  function selectField(field: DartField) {
-    if (disabled) return
-    setDarts((prev) => {
-      const next = [...prev]
-      next[activeSlot] = { field }
-      onDartsChange(dartTotal(next), next.filter((d) => d !== null).length)
-      return next
-    })
-    setActiveSlot((prev) => (prev < 2 ? prev + 1 : prev))
-  }
-
-  function handleSlotClick(idx: number) {
-    if (disabled) return
-    setActiveSlot(idx)
-  }
-
-  function handleDel() {
-    if (disabled) return
-    // Clear active slot; if it's empty, go back one and clear that
-    setDarts((prev) => {
-      const next = [...prev]
-      if (next[activeSlot] !== null) {
-        next[activeSlot] = null
-        onDartsChange(dartTotal(next), next.filter((d) => d !== null).length)
-        return next
-      }
-      if (activeSlot > 0) {
-        next[activeSlot - 1] = null
-        onDartsChange(dartTotal(next), next.filter((d) => d !== null).length)
-        return next
-      }
-      return next
-    })
-    setActiveSlot((prev) => {
-      if (darts[prev] !== null) return prev
-      return prev > 0 ? prev - 1 : 0
-    })
-  }
-
-  function handleConfirm() {
-    const d1 = darts[0]?.field.value ?? 0
-    const d2 = darts[1]?.field.value ?? 0
-    const d3 = darts[2]?.field.value ?? 0
-    const bounce = darts.map((d) => d?.field.isBounce ?? false)
-    const robinHood = darts.map((d) => d?.field.isRobinHood ?? false)
-    const bands = darts.map((d) => d?.field.band ?? 'miss')
-    onConfirm(d1, d2, d3, bounce, robinHood, bands)
-    // Reset after confirm
-    setDarts([null, null, null])
-    onDartsChange(0, 0)
-    setActiveSlot(0)
-  }
-
-  const hasAnyDart = darts.some((d) => d !== null)
-
-  return (
-    <div className="dart-selector" aria-label="Dart-Feld-Auswahl">
-      {/* Dart slots */}
-      <div className="dart-slots">
-        {darts.map((d, i) => (
-          <button
-            key={i}
-            type="button"
-            className={`dart-slot${i === activeSlot ? ' dart-slot--active' : ''}${d !== null ? ' dart-slot--filled' : ''}`}
-            onClick={() => handleSlotClick(i)}
-            disabled={disabled}
-            aria-label={`Dart ${i + 1}: ${d?.field.label ?? 'leer'}`}
-          >
-            <span className="dart-slot-number">Dart {i + 1}</span>
-            <span className="dart-slot-value">{d?.field.label ?? '—'}</span>
-            {d !== null && <span className="dart-slot-pts">{d.field.value} pts</span>}
-          </button>
-        ))}
-        <div className="dart-slots-actions">
-          <button
-            type="button"
-            className="dart-btn dart-btn--del"
-            onClick={handleDel}
-            disabled={disabled || !hasAnyDart}
-            aria-label="DEL"
-          >
-            DEL
-          </button>
-          <button
-            type="button"
-            className="dart-btn dart-btn--confirm"
-            onClick={handleConfirm}
-            disabled={disabled || !hasAnyDart}
-          >
-            ✓
-          </button>
-        </div>
-      </div>
-
-      {/* Field grid */}
-      <div className="dart-field-grid">
-        <div className="dart-field-row dart-field-row--singles">
-          {SINGLE_ROW.map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              className="dart-field-btn"
-              onClick={() => selectField(f)}
-              disabled={disabled}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <div className="dart-field-row dart-field-row--doubles">
-          {DOUBLE_ROW.map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              className="dart-field-btn dart-field-btn--double"
-              onClick={() => selectField(f)}
-              disabled={disabled}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <div className="dart-field-row dart-field-row--triples">
-          {TRIPLE_ROW.map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              className="dart-field-btn dart-field-btn--triple"
-              onClick={() => selectField(f)}
-              disabled={disabled}
-            >
-              {f.label}
-            </button>
-          ))}
-          {/* Spacer: no triple bull exists — keeps columns aligned with single/double rows */}
-          <div className="dart-field-btn dart-field-btn--spacer" aria-hidden="true" />
-        </div>
-      </div>
-    </div>
-  )
-}
 
 // ---------------------------------------------------------------------------
 // Main screen
@@ -505,28 +350,16 @@ export default function ScoreEntryScreen() {
   // Confirm handler
   // ---------------------------------------------------------------------------
 
-  async function handleConfirm(
-    dart1: number,
-    dart2: number,
-    dart3: number,
-    bounceFlags: boolean[],
-    robinHoodFlags: boolean[],
-    dartBands: string[],
-  ) {
+  async function handleConfirm(darts: (DartField | null)[]) {
     if (!matchId || !activePlayerId) return
 
     setSubmitting(true)
 
     try {
-      const res: VisitResponse = await recordVisit(parseInt(matchId, 10), {
-        player_id: activePlayerId,
-        dart1,
-        dart2,
-        dart3,
-        bounce_flags: bounceFlags,
-        robin_hood_flags: robinHoodFlags,
-        dart_bands: dartBands,
-      })
+      const res: VisitResponse = await recordVisit(
+        parseInt(matchId, 10),
+        toVisitRequest(darts, activePlayerId),
+      )
 
       // Populated directly from the REST response, not from the WebSocket event:
       // so it works even without a connection.
@@ -603,8 +436,8 @@ export default function ScoreEntryScreen() {
 
   const refereeBar = hasReferee && (
     <RefereeBar
-      matchId={id}
       refereeName={matchState.referee_name ?? '—'}
+      onTakeOver={() => endRefereeRole(id)}
       onReleased={() => {
         reload().catch(() => undefined)
       }}
@@ -745,7 +578,7 @@ export default function ScoreEntryScreen() {
       )}
       {!matchFinished && !hasReferee && (
         <DartFieldSelector
-          onConfirm={(d1, d2, d3, bounce, rh, bands) => void handleConfirm(d1, d2, d3, bounce, rh, bands)}
+          onConfirm={(darts) => void handleConfirm(darts)}
           onDartsChange={(total, count) => {
             setPendingDartTotal(total)
             setPendingDartCount(count)

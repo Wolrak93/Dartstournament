@@ -1,15 +1,15 @@
 import { useState } from 'react'
-import { endRefereeRole } from '../api/client'
 import './RefereeBar.css'
 
 interface RefereeBarProps {
-  matchId: number
   refereeName: string
+  /** Ends the role of the referee on the server. */
+  onTakeOver: () => Promise<void>
   onReleased: () => void
 }
 
-/** Shown on the main screen while a referee enters the match on the phone. */
-export default function RefereeBar({ matchId, refereeName, onReleased }: RefereeBarProps) {
+/** Shown on the main screen while a referee enters the game on the phone. */
+export default function RefereeBar({ refereeName, onTakeOver, onReleased }: RefereeBarProps) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -17,7 +17,7 @@ export default function RefereeBar({ matchId, refereeName, onReleased }: Referee
     setBusy(true)
     setFailed(false)
     try {
-      await endRefereeRole(matchId)
+      await onTakeOver()
       onReleased()
     } catch {
       setFailed(true)
