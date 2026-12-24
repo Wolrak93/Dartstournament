@@ -117,6 +117,11 @@ Tasks:
 - [x] Phone referee: the role in the backend (first volunteer, Joachim can always take over, no guests)
 - [x] Phone referee: bull throw and score entry on the phone
 - [ ] Phone referee: the laptop follows the phone (display, sounds, popups)
+- [ ] Rumble: rules (replaces the third-place match; hurdle, finish mode, eliminations)
+- [ ] Rumble: storage and API
+- [ ] Rumble: main screen, created together with the final
+- [ ] Rumble: phone (referee, live status, profile)
+- [ ] Rumble: bets (everybody may bet on every participant)
 - [ ] Full test suite (pytest for backend, Vitest for frontend)
 - [ ] End-to-end tournament simulation for each player count (9–13)
 - [ ] Edge cases: all-bets-on-one-side, handicap extremes, bust on last visit
