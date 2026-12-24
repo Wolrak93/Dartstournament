@@ -286,9 +286,9 @@ describe('WettenPage', () => {
       // Lowest odds first
       const rows = within(running).getAllByRole('listitem')
       expect(rows.map((row) => row.textContent)).toEqual([
-        'Cem2,00Anna 100 · 🎁 50',
-        'Lars (du)3,00Lars (du) 50 · 🎁 50',
-        'Jens W6,00🎁 50',
+        'Cem2,00Anna\u00a0100 · 🎁\u00a050',
+        'Lars (du)3,00Lars (du)\u00a050 · 🎁\u00a050',
+        'Jens W6,00🎁\u00a050',
       ])
     })
 

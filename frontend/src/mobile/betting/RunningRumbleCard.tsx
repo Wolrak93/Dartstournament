@@ -11,13 +11,14 @@ export default function RunningRumbleCard({
 }) {
   const label = (playerId: number, name: string) => (playerId === ownId ? `${name} (du)` : name)
   const favouritesFirst = [...rumble.participants].sort((a, b) => (a.odds ?? 0) - (b.odds ?? 0))
+  // Non-breaking spaces keep an amount on the same line as its name.
   const stakesOn = (pickId: number) =>
     rumble.stakes
       .filter((stake) => stake.pick_id === pickId)
       .map((stake) =>
         stake.is_system
-          ? `🎁 ${stake.amount}`
-          : `${label(stake.player_id, stake.name)} ${stake.amount}`,
+          ? `🎁\u00a0${stake.amount}`
+          : `${label(stake.player_id, stake.name)}\u00a0${stake.amount}`,
       )
       .join(' · ')
 
