@@ -296,8 +296,8 @@ def test_suggestion_only_in_finish_mode(client: TestClient):
     assert state["single_out_mode"] is False
 
 
-def _save_profile(client: TestClient, player_id: int) -> None:
-    body = {"sigma": 30, "strong_sigma": 20, "strong_fields": []}
+def _save_profile(client: TestClient, player_id: int, sigma: int = 30) -> None:
+    body = {"sigma": sigma, "strong_sigma": 20, "strong_fields": []}
     response = client.put("/mobile/throw-profile", json=body, headers=_auth(player_id))
     assert response.status_code == 204
 
@@ -307,6 +307,28 @@ def test_personal_suggestion_is_used(client: TestClient):
     order = _play_until_checkout(client, rumble_id)
     _save_profile(client, order[0])
     assert _rumble_state(client, rumble_id)["checkout_plan"] is not None
+
+
+def test_last_visit_always_goes_for_the_finish(client: TestClient):
+    """A lay-up would be good advice in a match, but here it means failing."""
+    rumble_id, _, _ = _rumble(client)
+    order = _order(client, rumble_id)
+    _save_profile(client, order[0], sigma=40)
+    _start_rumble(client, rumble_id)
+    _throw(client, rumble_id, "T20")
+    for _ in range(2 * len(order) - 1):
+        _throw(client, rumble_id)
+    state = _rumble_state(client, rumble_id)
+    assert state["players"][0]["visits_left"] == 2
+    assert not state["checkout_suggestion"]["is_finish"]
+
+    for _ in order:
+        _throw(client, rumble_id)
+    state = _rumble_state(client, rumble_id)
+    assert state["players"][0]["visits_left"] == 1
+    assert state["checkout_suggestion"]["is_finish"]
+    # The texts between the darts come from the standard table as well.
+    assert state["checkout_plan"] is None
 
 
 def test_new_profile_updates_a_running_rumble(client: TestClient, events: list):

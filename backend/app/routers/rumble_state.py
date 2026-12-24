@@ -25,7 +25,11 @@ async def build_rumble_state(
     )
     if current is not None and current.remaining is not None:
         suggestion, plan = await suggest_checkout(
-            db, current.player_id, current.remaining, single_out=False
+            db,
+            current.player_id,
+            current.remaining,
+            single_out=False,
+            is_last_visit=current.visits_left == 1,
         )
 
     return RumbleStateResponse(

@@ -104,6 +104,22 @@
   font-weight: 700;
 }
 
+/* Opens the Rumble, also to correct a finished one */
+.bracket-rumble-link {
+  display: block;
+  border-radius: 4px;
+  text-decoration: none;
+}
+
+.bracket-rumble-link:hover .rumble-card {
+  text-decoration: underline;
+}
+
+.bracket-rumble-link:focus-visible {
+  outline: 2px solid #4fc3f7;
+  outline-offset: 2px;
+}
+
 .bracket-match .rumble-card {
   margin: 0;
   padding: 0.4rem 0.5rem;
