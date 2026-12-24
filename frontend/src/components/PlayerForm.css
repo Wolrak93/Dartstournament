@@ -1,0 +1,71 @@
+/* PlayerForm — dialog for a new or an existing player */
+
+.player-form {
+  max-width: 680px;
+}
+
+.player-form__columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.player-form__photo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 220px;
+}
+
+.player-form__photo img,
+.player-form__no-photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 220px;
+  border-radius: 10px;
+  background: #2a2a3a;
+  color: #9ca3af;
+  object-fit: cover;
+}
+
+.player-form__fields {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.player-form__titles {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.player-form__titles button {
+  width: 48px;
+  padding: 0;
+  font-size: 1.3rem;
+}
+
+.player-form__titles output {
+  min-width: 2ch;
+  color: #f3f4f6;
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.player-form textarea {
+  resize: vertical;
+}
+
+.player-form input[type='file'] {
+  padding: 8px;
+  font-size: 0.85rem;
+}
+
+.player-form audio {
+  width: 100%;
+}

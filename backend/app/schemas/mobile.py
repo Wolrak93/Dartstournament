@@ -161,6 +161,8 @@ class MobileProfileResponse(BaseModel):
     name: str
     is_spectator: bool
     photo_url: str | None
+    nickname: str | None
+    fun_fact: str | None
     # Vorrunde standings; rank is None for players who do not take part
     rank: int | None
     total_points: float

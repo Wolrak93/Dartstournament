@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncConnection,
@@ -47,6 +50,31 @@ async def _drop_legacy_betting_tables(conn: AsyncConnection) -> None:
         await conn.execute(text(f"DROP TABLE {table}"))
 
 
+def load_player_profiles() -> dict[str, dict[str, str]]:
+    """Texts of the known players by name: nickname, fun_fact, best_performance."""
+    path = Path(__file__).parent / "data" / "player_profiles.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+async def _add_player_texts(conn: AsyncConnection, columns: list[str]) -> None:
+    """Fill the texts only together with a new column, so edits are never lost."""
+    for column, length in (
+        ("nickname", 50),
+        ("fun_fact", 200),
+        ("best_performance", 200),
+    ):
+        if column in columns:
+            continue
+        await conn.execute(
+            text(f"ALTER TABLE players ADD COLUMN {column} VARCHAR({length})")
+        )
+        for name, texts in load_player_profiles().items():
+            await conn.execute(
+                text(f"UPDATE players SET {column} = :value WHERE name = :name"),
+                {"value": texts[column], "name": name},
+            )
+
+
 async def init_db() -> None:
     async with engine.begin() as conn:
         await _drop_legacy_betting_tables(conn)
@@ -67,6 +95,7 @@ async def init_db() -> None:
                     "ADD COLUMN is_spectator BOOLEAN NOT NULL DEFAULT 0"
                 )
             )
+        await _add_player_texts(conn, columns)
         # Migration: legs (best of 3 in the final)
         for table, column in (("matches", "legs_to_win"), ("visits", "leg_number")):
             result = await conn.execute(text(f"PRAGMA table_info({table})"))

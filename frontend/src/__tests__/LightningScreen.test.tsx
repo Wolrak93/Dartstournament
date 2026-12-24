@@ -23,7 +23,7 @@ const PLAYERS: Player[] = ['Lars', 'Mike', 'Henrik', 'Jonas'].map((name, i) => (
   photo_path: null,
   music_path: null,
   championship_count: 0,
-  is_spectator: false,
+  nickname: null, fun_fact: null, best_performance: null, has_pin: true, is_spectator: false,
 }))
 
 const running: LightningMatchRead = {

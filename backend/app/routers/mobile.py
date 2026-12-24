@@ -14,7 +14,7 @@ from app.models.match import Match, MatchStatus, RoundType, Visit
 from app.models.player import Player
 from app.models.special_event import EventType, SpecialEvent
 from app.models.tournament import Tournament, TournamentPlayer
-from app.repositories.player_repo import list_all_players
+from app.repositories.player_repo import is_name_taken
 from app.repositories.rumble_repo import load_tournament_rumble
 from app.repositories.tournament_player_repo import list_tournament_players
 from app.routers.rumble_state import build_rumble_state
@@ -99,9 +99,7 @@ async def mobile_register(
     body: MobileRegisterRequest, db: AsyncSession = Depends(get_db)
 ):
     """Create a spectator account and log in directly."""
-    # Compared in Python: SQLite ignores the case of ASCII letters only.
-    taken = {p.name.strip().casefold() for p in await list_all_players(db)}
-    if body.name.casefold() in taken:
+    if await is_name_taken(db, body.name):
         raise conflict("Dieser Name ist schon vergeben.", "name_taken")
     player = Player(name=body.name, pin=body.pin, is_spectator=True)
     db.add(player)
@@ -497,6 +495,8 @@ async def mobile_me(
         name=current_player.name,
         is_spectator=current_player.is_spectator,
         photo_url=f"/static/{photo_path}" if photo_path else None,
+        nickname=current_player.nickname,
+        fun_fact=current_player.fun_fact,
         rank=None,
         ko_standing=None,
         total_points=0.0,

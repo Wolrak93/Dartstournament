@@ -18,6 +18,9 @@ DATABASE:          SQLite (via SQLAlchemy)
 Family darts tournament app ("Backsberger Open") for 9–13 players.
 Main screen runs in a browser on a Windows PC (a touchscreen is optional).
 Players/guests access a mobile web interface on their phones.
+The start page, "Neues Turnier" and "Spieler verwalten" need the admin PIN; the screens
+of a running tournament do not. All player data is edited by hand in "Spieler verwalten";
+titles are never counted automatically.
 
 ## TOURNAMENT STRUCTURE
 

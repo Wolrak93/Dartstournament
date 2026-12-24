@@ -1,13 +1,10 @@
 import { useNavigate } from 'react-router-dom'
 import { API_BASE, getMobileMe } from '../../api/client'
 import type { MobileProfileResponse } from '../../api/types'
-import profiles from '../../data/playerProfiles.json'
 import { clearToken } from '../mobileAuth'
 import ThrowProfileSection from '../throwProfile/ThrowProfileSection'
 import TournamentData from '../TournamentData'
 import './ProfilPage.css'
-
-const playerProfiles = profiles as Record<string, { nickname: string; funFact: string } | undefined>
 
 function TournamentStats({ me }: { me: MobileProfileResponse }) {
   if (me.rank === null) {
@@ -50,19 +47,14 @@ function TournamentStats({ me }: { me: MobileProfileResponse }) {
 }
 
 function Profile({ me }: { me: MobileProfileResponse }) {
-  const profile = playerProfiles[me.name]
   return (
     <>
       <section className="profil-person">
         {me.photo_url !== null && <img src={`${API_BASE}${me.photo_url}`} alt={me.name} />}
         <div>
           <h2 className="profil-name">{me.name}</h2>
-          {profile !== undefined && (
-            <>
-              <p className="profil-nickname">{`„${profile.nickname}“`}</p>
-              <p>{profile.funFact}</p>
-            </>
-          )}
+          {me.nickname !== null && <p className="profil-nickname">{`„${me.nickname}“`}</p>}
+          {me.fun_fact !== null && <p>{me.fun_fact}</p>}
         </div>
       </section>
       {me.tournament_id !== null && <TournamentStats me={me} />}

@@ -119,6 +119,9 @@ export default function HomeScreen() {
       >
         + Neues Turnier erstellen
       </button>
+      <button type="button" className="home-players-btn" onClick={() => navigate('/players')}>
+        Spieler verwalten
+      </button>
 
       {loadError && (
         <p className="home-error" role="alert">
