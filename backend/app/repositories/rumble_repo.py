@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.match import MatchStatus
-from app.models.rumble import Rumble, RumbleParticipant, RumbleVisit
+from app.models.rumble import Rumble, RumbleBet, RumbleParticipant, RumbleVisit
 from app.services.match import Dart, DartBand
 from app.services.rumble import RumbleState, play_rumble
 
@@ -148,7 +148,7 @@ async def clone_rumble(
 
 async def delete_tournament_rumble(db: AsyncSession, tournament_id: int) -> None:
     rumble_ids = select(Rumble.id).where(Rumble.tournament_id == tournament_id)
-    for table in (RumbleVisit, RumbleParticipant):
+    for table in (RumbleBet, RumbleVisit, RumbleParticipant):
         await db.execute(
             delete(table)
             .where(table.rumble_id.in_(rumble_ids))

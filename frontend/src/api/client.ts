@@ -335,3 +335,9 @@ export const placeBet = (matchId: number, side: BetSide, amount: number): Promis
 
 export const withdrawBet = (matchId: number): Promise<void> =>
   apiSendAuth('DELETE', `/mobile/bets/${matchId}`)
+
+export const placeRumbleBet = (rumbleId: number, pickId: number, amount: number): Promise<void> =>
+  apiSendAuth('PUT', `/mobile/rumbles/${rumbleId}/bet`, { pick_id: pickId, amount })
+
+export const withdrawRumbleBet = (rumbleId: number): Promise<void> =>
+  apiSendAuth('DELETE', `/mobile/rumbles/${rumbleId}/bet`)

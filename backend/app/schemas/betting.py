@@ -14,6 +14,11 @@ class BetRequest(BaseModel):
     amount: int = Field(..., ge=1)
 
 
+class RumbleBetRequest(BaseModel):
+    pick_id: int
+    amount: int = Field(..., ge=1)
+
+
 class BettingStake(BaseModel):
     player_id: int
     name: str
@@ -41,6 +46,30 @@ class BettingMatch(BaseModel):
     winner_side: int | None
 
 
+class RumbleStake(BaseModel):
+    player_id: int
+    name: str
+    pick_id: int
+    amount: int
+    is_system: bool  # free stake of a participant on themselves
+
+
+class RumbleParticipantOdds(BaseModel):
+    player_id: int
+    name: str
+    odds: float | None  # hidden while betting is open
+
+
+class BettingRumble(BaseModel):
+    rumble_id: int
+    is_open: bool
+    pot: int
+    bet_count: int
+    winner_id: int | None
+    participants: list[RumbleParticipantOdds]  # in the order of play
+    stakes: list[RumbleStake]  # empty while betting is open
+
+
 class LeaderboardEntry(BaseModel):
     rank: int
     player_id: int
@@ -54,6 +83,7 @@ class BettingOverview(BaseModel):
     tournament_name: str | None = None
     is_finished: bool = False
     matches: list[BettingMatch] = []
+    rumble: BettingRumble | None = None
     leaderboard: list[LeaderboardEntry] = []
 
 
@@ -71,9 +101,17 @@ class MobileWinning(BaseModel):
     payout: float
 
 
+class MobileRumbleBet(BaseModel):
+    pick_id: int
+    amount: int
+    payout: float | None  # None while undecided, 0 for a lost bet
+
+
 class MobileBettingResponse(BettingOverview):
     player_id: int
     available: float
     open_stakes: int = 0
     my_bets: list[MobileBet] = []
     my_winnings: list[MobileWinning] = []
+    my_rumble_bet: MobileRumbleBet | None = None
+    my_rumble_winnings: float | None = None  # payout of the own system stake

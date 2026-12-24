@@ -10,6 +10,7 @@ from app.exceptions import bad_request, conflict, not_found
 from app.models.match import MatchStatus
 from app.models.player import Player
 from app.models.rumble import Rumble
+from app.repositories.bet_repo import betting_lock
 from app.repositories.rumble_repo import (
     RumbleGame,
     add_rumble_visit,
@@ -25,7 +26,7 @@ from app.schemas.match import SpecialEventItem, VisitRequest
 from app.schemas.rumble import RumbleStateResponse, RumbleVisitResponse
 from app.services.referee import ensure_current, ensure_may_enter, hold_match_lock
 from app.services.tournament_status import sync_tournament_status
-from app.websocket import manager
+from app.websocket import broadcast_betting_update, manager
 
 router = APIRouter(tags=["rumble"])
 
@@ -82,13 +83,16 @@ async def start_rumble(
     if game.status != MatchStatus.pending:
         raise conflict("Der Rumble läuft schon.", "invalid_rumble_status")
 
-    game.rumble.is_started = True
-    await db.commit()
+    # The start closes betting. The lock is always taken after the match lock.
+    async with betting_lock:
+        game.rumble.is_started = True
+        await db.commit()
 
     await manager.broadcast_rumble(
         rumble_id, {"type": "rumble_state", "data": {"rumble_id": rumble_id}}
     )
     await _announce_overview(game.rumble)
+    await broadcast_betting_update(game.rumble.tournament_id)
     if player is not None:
         # The laptop may still show an overview page.
         await _announce_overview(game.rumble, "rumble_opened")
@@ -163,6 +167,8 @@ async def record_rumble_visit(
     )
     if outcome.eliminated_ids:
         await _announce_overview(rumble)
+    if state.winner_id is not None:
+        await broadcast_betting_update(rumble.tournament_id)
     return response
 
 
@@ -185,9 +191,10 @@ async def undo_last_rumble_visit(
     if not game.visits:
         raise bad_request("Es gibt keinen Wurf zum Korrigieren.", "no_visits")
 
+    was_finished = game.status == MatchStatus.finished
     await db.delete(game.visits[-1])
     await db.flush()
-    if game.status == MatchStatus.finished:
+    if was_finished:
         await sync_tournament_status(db, game.rumble.tournament_id)
     await db.commit()
 
@@ -195,3 +202,5 @@ async def undo_last_rumble_visit(
         rumble_id, {"type": "visit_undone", "data": {"rumble_id": rumble_id}}
     )
     await _announce_overview(game.rumble)
+    if was_finished:
+        await broadcast_betting_update(game.rumble.tournament_id)

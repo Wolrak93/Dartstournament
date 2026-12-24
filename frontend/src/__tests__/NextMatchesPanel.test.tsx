@@ -12,7 +12,13 @@ vi.mock('../api/client', () => ({
 }))
 
 import { getBetting, getNextMatches, getRumble } from '../api/client'
-import { makeBettingMatch, makeClosedMatch, makeOverview } from './bettingFixtures'
+import {
+  makeBettingMatch,
+  makeBettingRumble,
+  makeClosedMatch,
+  makeClosedRumble,
+  makeOverview,
+} from './bettingFixtures'
 import { makeFinishedRumble, makeRumble } from './rumbleFixtures'
 
 function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
@@ -143,5 +149,16 @@ describe('NextMatchesPanel — betting', () => {
     expect(await screen.findByText('Topf 95 ¥$ · 1 Wette')).toBeInTheDocument()
     expect(screen.getByText('Topf 130 ¥$ · 3 Wetten')).toBeInTheDocument()
     expect(screen.queryByText(/Topf 170/)).not.toBeInTheDocument()
+  })
+
+  it('shows the pot next to the Rumble until it starts', async () => {
+    const open = makeOverview({ rumble: makeBettingRumble({ pot: 450, bet_count: 1 }) })
+    const { unmount } = renderPanel([], open, makeRumble({ status: 'pending' }))
+    expect(await screen.findByText('Topf 450 ¥$ · 1 Wette')).toBeInTheDocument()
+    unmount()
+
+    renderPanel([], makeOverview({ rumble: makeClosedRumble() }), makeRumble())
+    expect(await screen.findByRole('link', { name: 'Fortsetzen' })).toBeInTheDocument()
+    expect(screen.queryByText(/Topf/)).not.toBeInTheDocument()
   })
 })

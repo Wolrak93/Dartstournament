@@ -117,15 +117,18 @@ Bonus points only apply in Vorrunde.
   - Pot distributed proportionally to winners
   - No house edge (100% redistributed)
 - Rules:
-  - Cannot bet on own matches (neither side)
+  - Cannot bet on own matches (neither side); exception: everybody may bet on every
+    participant of the Rumble, also on themselves
   - One bet per match; can change amount or pick until window closes
   - No live betting; window closes at the start of the walk-on music (KO/Lightning)
-    or with the bull throw (Vorrunde)
+    or with the bull throw (Vorrunde); for the Rumble with "Rumble starten"
   - Bets are placed on phones only; after closing, odds and all bets are public
   - Accounts start fresh with every tournament; no loans when broke
 - System auto-bets (from system budget, not player budget):
   - Vorrunde / Lightning Round: 10 ¥$ per player per match
   - KO-Runde: 50 ¥$ per player per match
+  - Rumble: 50 ¥$ per participant on themselves; a winner who has also bet on
+    themselves receives both shares
   - In doubles (2v2): 10 ¥$ per player = 40 ¥$ total per match
   - Counts as a free bet of the match players on themselves; the winning players
     receive its share of the pot
