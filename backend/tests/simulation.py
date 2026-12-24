@@ -154,7 +154,7 @@ def visit_events(visit: Visit) -> Counter[str]:
             "26_geworfen": visit.total == 26,
             "180_geworfen": visit.total == 180,
             "170_rest": visit.after == 170,
-            "kack_rest": visit.after in (2, 3),
+            "kack_rest": visit.after in (2, 3) and visit.total > 0,
             "bogey": visit.after in BOGEYS and visit.total > 0,
             "tripel": bands["triple"],
             "tripel_20": darts.count(Throw("triple", 20)),

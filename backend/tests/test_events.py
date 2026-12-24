@@ -167,6 +167,28 @@ def test_kack_rest_triggers(rest: int, score: int):
     assert EventType.KACK_REST in _event_types(events)
 
 
+def test_kack_rest_triggers_again_from_3_to_2():
+    visit = _make_visit([_single(1), _miss(), _miss()], remaining=3)
+    events = detect_events(visit, remaining_before=3)
+    assert _get(events, EventType.KACK_REST).bonus_value == 32
+
+
+@pytest.mark.parametrize("rest", [2, 3])
+def test_kack_rest_no_trigger_if_the_score_stays(rest: int):
+    visit = _make_visit([_miss(), _miss(), _miss()], remaining=rest)
+    assert not visit.is_bust
+    events = detect_events(visit, remaining_before=rest)
+    assert EventType.KACK_REST not in _event_types(events)
+
+
+def test_kack_rest_no_trigger_from_3_to_1():
+    # Only possible with Single-Out; with Double-Out it is a bust.
+    visit = _make_visit([_single(2), _miss(), _miss()], remaining=3, single_out=True)
+    assert (visit.is_bust, visit.remaining_after) == (False, 1)
+    events = detect_events(visit, remaining_before=3)
+    assert EventType.KACK_REST not in _event_types(events)
+
+
 def test_kack_rest_no_trigger_on_bust():
     # Throw enough to bust while remaining is 3 → remaining stays 3, but is_bust=True
     # In Double-Out mode, remaining=3 and score=4 → bust

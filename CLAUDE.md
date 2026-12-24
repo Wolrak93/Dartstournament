@@ -92,7 +92,7 @@ Bonus points only apply in Vorrunde.
 | 26 geworfen    | Score exactly 26 in one visit                                        | +26    |
 | 180 geworfen   | Score 180 in one visit (maximum)                                     | +1800  |
 | 170 Rest       | Leave exactly 170 remaining (Big Fish setup)                         | +170   |
-| Kack-Rest      | Leave 2 or 3 remaining; re-triggers if 3→1                          | +32    |
+| Kack-Rest      | Leave 2 or 3 remaining; again for 3→2, not if the score stays        | +32    |
 | Bogey          | Leave a bogey number [159,162,163,165,166,168,169]                   | -25    |
 | Tripel         | Hit any triple field (can trigger multiple times per visit)          | +3     |
 | Tripel 20      | Hit triple 20 (Tripel also triggers; multiple per visit)             | +17    |
