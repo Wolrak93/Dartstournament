@@ -115,7 +115,7 @@ Tasks:
 - [x] Distinguish both players named Jens: rename "Jens" to "Jens W", add "Jens T"
 - [x] Phone access: correct the firewall instructions, add hints for the tournament day
 - [x] Phone referee: the role in the backend (first volunteer, Joachim can always take over, no guests)
-- [ ] Phone referee: bull throw and score entry on the phone
+- [x] Phone referee: bull throw and score entry on the phone
 - [ ] Phone referee: the laptop follows the phone (display, sounds, popups)
 - [ ] Full test suite (pytest for backend, Vitest for frontend)
 - [ ] End-to-end tournament simulation for each player count (9–13)
