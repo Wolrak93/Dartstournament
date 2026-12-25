@@ -34,7 +34,7 @@ import type {
 } from './types'
 
 import { getAdminToken, lockAdmin } from '../admin/adminAuth'
-import { getToken } from '../mobile/mobileAuth'
+import { expireLogin, getToken } from '../mobile/mobileAuth'
 
 // Defaults to the same-origin /api prefix, which Vite proxies to the backend
 // (see vite.config.ts), so phones only need the address of the frontend.
@@ -93,11 +93,13 @@ async function apiPost<T, B = unknown>(path: string, body?: B): Promise<T> {
   return response.json() as Promise<T>
 }
 
+// Requests of the phone. Without a valid token the login page comes back.
 async function apiGetAuth<T>(path: string): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     headers: { Authorization: `Bearer ${getToken() ?? ''}` },
   })
   if (!response.ok) {
+    if (response.status === 401) expireLogin()
     const err = await response.json().catch(() => ({ detail: response.statusText }))
     throw new Error((err as { detail?: string }).detail ?? response.statusText)
   }
@@ -118,6 +120,7 @@ async function apiSendAuth(
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
   if (!response.ok) {
+    if (response.status === 401) expireLogin()
     const err = await response.json().catch(() => ({ detail: response.statusText }))
     throw new Error((err as { detail?: string }).detail ?? response.statusText)
   }
