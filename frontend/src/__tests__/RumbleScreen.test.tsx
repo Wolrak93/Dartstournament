@@ -257,6 +257,59 @@ describe('RumbleScreen', () => {
     expect(screen.getByRole('dialog', { name: 'Rumble-Sieger: Cem' })).toBeInTheDocument()
   })
 
+  describe('song of the winner', () => {
+    const last = makeRumbleVisit({ player_id: 3, is_checkout: true, eliminated_ids: [1], winner_id: 3 })
+
+    beforeEach(() => {
+      vi.mocked(getPlayers).mockResolvedValue(
+        NAMES.map((name, index) => ({ id: index + 1, name, photo_path: null, music_path: `${name}.mp3` } as Player)),
+      )
+    })
+
+    it('is played after the last checkout entered on the phone', async () => {
+      await renderScreen()
+      vi.mocked(getRumbleState).mockResolvedValue(makeFinishedRumble())
+      await emit('rumble_visit', { ...last, source: 'phone' })
+      expect(audio.playWin).toHaveBeenCalledExactlyOnceWith('Cem.mp3')
+      expect(audio.stop).not.toHaveBeenCalled()
+    })
+
+    it('is played after the last checkout entered on the main screen', async () => {
+      vi.mocked(recordRumbleVisit).mockResolvedValue(last)
+      await renderScreen()
+      await click('T20')
+      vi.mocked(getRumbleState).mockResolvedValue(makeFinishedRumble())
+      await click('✓')
+      expect(await screen.findByRole('dialog', { name: 'Rumble-Sieger: Cem' })).toBeInTheDocument()
+      expect(audio.playWin).toHaveBeenCalledExactlyOnceWith('Cem.mp3')
+    })
+
+    it('is not played after any other checkout', async () => {
+      await renderScreen()
+      await emit('rumble_visit', { ...elimination, source: 'phone' })
+      expect(audio.playWin).toHaveBeenCalledExactlyOnceWith(null)
+    })
+
+    it('stops when the last visit is corrected on the main screen', async () => {
+      vi.mocked(getRumbleState).mockResolvedValue(makeFinishedRumble())
+      await renderScreen()
+      expect(audio.playWin).not.toHaveBeenCalled()
+      vi.mocked(getRumbleState).mockResolvedValue(makeRumble())
+      await userEvent.click(screen.getByRole('button', { name: /korrigieren/ }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(audio.stop).toHaveBeenCalledTimes(1)
+    })
+
+    it.each(['visit_undone', 'rumble_state'])('stops after a correction (%s)', async (type) => {
+      await renderScreen()
+      vi.mocked(getRumbleState).mockResolvedValue(makeFinishedRumble())
+      await emit('rumble_visit', { ...last, source: 'phone' })
+      vi.mocked(getRumbleState).mockResolvedValue(makeRumble())
+      await emit(type)
+      expect(audio.stop).toHaveBeenCalledTimes(1)
+    })
+  })
+
   // ---- phone referee ----
 
   const withReferee = { referee_id: 9, referee_name: 'Lena' }

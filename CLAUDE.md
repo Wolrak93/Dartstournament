@@ -62,7 +62,8 @@ titles are never counted automatically.
 - A checkout makes the player safe until their next visit and eliminates the first
   group that is not empty: all unsafe players in setup mode; the lowest number in
   finish mode; the safe player with the lowest last checkout
-- The last player is the "Rumble-Sieger"; there is no third place
+- The last player is the "Rumble-Sieger"; there is no third place; the music of the
+  winner is played
 - No handicap, bull throw or walk-on; does not count towards averages, wins or losses
 - Older tournaments keep their third-place match
 
