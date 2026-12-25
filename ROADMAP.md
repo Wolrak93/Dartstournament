@@ -137,6 +137,7 @@ Tasks:
 - [x] Tournament names: optional name in "Neues Turnier", rename at any time on the start page; without a name the date is shown
 - [x] Start page: show the creation time of a tournament in local time instead of UTC
 - [x] Bull throw: "Reset" for a wrong selection instead of "Unentschieden" (main screen and phone); a tie is thrown again before the entry
+- [ ] Phones show the tournament that was last opened on the main screen ("Fortsetzen", new or cloned) instead of the newest one, and switch without a reload
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
@@ -161,6 +162,7 @@ Tasks:
 | Rumble | Replaces the third-place match, always played; everybody except the finalists; the winner is the "Rumble-Sieger", not third |
 | Handicap doubles | Sum of 4 pairwise comparisons, divided by 4 |
 | Admin PIN | Protects the start page, "Neues Turnier" and the player management; the screens of a running tournament stay open |
+| Tournament on the phones | The one last opened on the main screen, also if it is finished; if it is deleted, the one opened before |
 | Championship titles | Never counted automatically; the titles for the handicap are maintained by hand |
 | System auto-bet | 10 ¥$ (Vorrunde, Lightning), 50 ¥$ (KO) per player per match, 50 ¥$ per participant of the Rumble; not from player budget; the winning players receive its share of the pot |
 | Bets on the Rumble | One bet per person on the winner, until "Rumble starten"; everybody may bet on every participant, also on themselves |
