@@ -6,6 +6,7 @@ import { useWebSocket } from '../hooks/useWebSocket'
 import { getKOBracket, getPlayers, getRumble, playerPhotoUrl, startNextKORound } from '../api/client'
 import type { KOBracketResponse, KOMatchupRead, Player, RumbleState } from '../api/types'
 import NavBar from '../components/NavBar'
+import Podium from '../components/Podium'
 import RumbleCard from '../components/RumbleCard'
 import './overview.css'
 import './BracketScreen.css'
@@ -255,6 +256,9 @@ export default function BracketScreen() {
                 </>
               )}
             </div>
+            {bracket !== null && (
+              <Podium bracket={bracket} rumble={rumble} playerMap={playerMap} />
+            )}
           </div>}
         </section>
       </div>
