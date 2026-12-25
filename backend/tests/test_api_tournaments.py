@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -127,6 +129,16 @@ def test_the_name_is_trimmed_and_optional(client, sent, stored):
     renamed = client.patch(f"/tournaments/{created['id']}", json={"name": sent})
     assert (renamed.status_code, renamed.json()["name"]) == (200, stored)
     assert _listed_names(client) == [stored]
+
+
+def test_the_creation_time_says_that_it_is_utc(client):
+    """Without the time zone, a browser takes the time for local time."""
+    created = _create_tournament(client)
+    renamed = client.patch(f"/tournaments/{created['id']}", json={"name": "A"}).json()
+    copy = client.post(f"/tournaments/{created['id']}/clone").json()
+    for tournament in (created, renamed, copy, *client.get("/tournaments").json()):
+        age = datetime.now(UTC) - datetime.fromisoformat(tournament["created_at"])
+        assert abs(age.total_seconds()) < 60
 
 
 def test_a_running_tournament_can_be_renamed(client):
