@@ -134,7 +134,8 @@ Tasks:
 - [x] Performance check (latency, touch responsiveness)
 - [x] Admin PIN for the start page, "Neues Turnier" and the player management: set on the first visit, checked by the backend as well, unlocked for 24 hours
 - [x] Dark start page and player management: create and edit players by hand (name, nickname, titles, fun fact, best performance, photo, music, PIN)
-- [ ] Tournament names: optional name in "Neues Turnier", rename at any time on the start page; without a name the date is shown
+- [x] Tournament names: optional name in "Neues Turnier", rename at any time on the start page; without a name the date is shown
+- [ ] Start page: show the creation time of a tournament in local time instead of UTC
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
