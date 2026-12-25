@@ -97,6 +97,16 @@ def play_rumble(order: list[int], visits: list[list[Dart]]) -> RumbleState:
     return state
 
 
+def players_at_risk(state: RumbleState) -> list[int]:
+    """Who would be out if the current player checked out; empty in setup mode."""
+    thrower = next(
+        (p for p in state.players if p.player_id == state.current_player_id), None
+    )
+    if thrower is None or thrower.target is None:
+        return []
+    return [p.player_id for p in _hit_by_checkout(state.players, thrower)]
+
+
 def _hurdle(players: list[RumblePlayer]) -> int:
     """The highest number in finish mode, or the base hurdle."""
     return max(
@@ -188,23 +198,28 @@ def _play_finish_visit(
     )
 
 
-def _eliminate(
+def _hit_by_checkout(
     players: list[RumblePlayer], thrower: RumblePlayer
 ) -> list[RumblePlayer]:
-    """Take out the players who are hit by the checkout of the thrower."""
+    """The players who are out if the thrower checks out."""
     others = [p for p in players if p.out_position is None and p is not thrower]
     unsafe = [p for p in others if p.target is None and not p.is_safe]
     finishing = [p for p in others if p.target is not None]
 
     if unsafe:
-        eliminated = unsafe
-    elif finishing:
-        eliminated = [min(finishing, key=lambda p: p.target)]
-    else:
-        # Equal checkouts are impossible: both players were in finish mode at
-        # the same time, where all numbers are different.
-        eliminated = [min(others, key=lambda p: p.last_checkout)]
+        return unsafe
+    if finishing:
+        return [min(finishing, key=lambda p: p.target)]
+    # Equal checkouts are impossible: both players were in finish mode at
+    # the same time, where all numbers are different.
+    return [min(others, key=lambda p: p.last_checkout)]
 
+
+def _eliminate(
+    players: list[RumblePlayer], thrower: RumblePlayer
+) -> list[RumblePlayer]:
+    """Take out the players who are hit by the checkout of the thrower."""
+    eliminated = _hit_by_checkout(players, thrower)
     position = 1 + max((p.out_position or 0 for p in players), default=0)
     for player in eliminated:
         player.out_position = position

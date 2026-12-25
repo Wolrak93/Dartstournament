@@ -138,7 +138,7 @@ Bonus points only apply in Vorrunde.
 - System auto-bets (from system budget, not player budget):
   - Vorrunde / Lightning Round: 10 ¥$ per player per match
   - KO-Runde: 50 ¥$ per player per match
-  - Rumble: 50 ¥$ per participant on themselves; a winner who has also bet on
+  - Rumble: 10 ¥$ per participant on themselves; a winner who has also bet on
     themselves receives both shares
   - In doubles (2v2): 10 ¥$ per player = 40 ¥$ total per match
   - Counts as a free bet of the match players on themselves; the winning players

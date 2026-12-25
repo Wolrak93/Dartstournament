@@ -12,6 +12,7 @@ from app.services.rumble import (
     RumblePlayer,
     RumbleState,
     play_rumble,
+    players_at_risk,
 )
 
 MISS = Dart(score=0, band=DartBand.MISS)
@@ -294,7 +295,11 @@ def test_random_games_keep_the_rules():
                 visits.append(pad([D(rest // 2)]))
             else:
                 visits.append([random_dart(rng) for _ in range(3)])
+            at_risk = players_at_risk(state)
+            assert bool(at_risk) == (thrower.target is not None)
             state = play_rumble(order, visits)
+            if state.outcomes[-1].is_checkout:
+                assert list(state.outcomes[-1].eliminated_ids) == at_risk
 
             targets = [p.target for p in state.players if p.target is not None]
             assert len(targets) == len(set(targets))

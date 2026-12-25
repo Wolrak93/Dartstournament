@@ -279,6 +279,8 @@ export interface RumblePlayer {
   remaining: number | null
   visits_left: number
   is_safe: boolean
+  // 0 before the first checkout; decides who is out if all are safe
+  last_checkout: number
   // 1 = first out; players who are out together share it
   out_position: number | null
 }
@@ -291,6 +293,7 @@ export interface RumbleState {
   current_player_id: number | null
   winner_id: number | null
   players: RumblePlayer[] // in the order of play
+  at_risk_ids: number[] // out if the current player checks out; empty in setup mode
   total_visits: number
   single_out_mode: boolean
   // Only in finish mode; the plan as in MatchStateResponse

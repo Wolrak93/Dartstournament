@@ -13,6 +13,7 @@ class RumblePlayerRead(BaseModel):
     remaining: int | None  # None in setup mode
     visits_left: int
     is_safe: bool
+    last_checkout: int  # 0 before the first; decides who is out if all are safe
     out_position: int | None  # 1 = first out; players out together share it
 
 
@@ -24,6 +25,7 @@ class RumbleStateResponse(BaseModel):
     current_player_id: int | None
     winner_id: int | None
     players: list[RumblePlayerRead]  # in the order of play
+    at_risk_ids: list[int]  # out if the current player checks out
     total_visits: int
     single_out_mode: bool = False
     # Only in finish mode; the plan as in MatchStateResponse

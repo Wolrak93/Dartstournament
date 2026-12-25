@@ -50,7 +50,7 @@ async function renderScreen() {
       </Routes>
     </MemoryRouter>,
   )
-  await screen.findByText('Hürde')
+  await screen.findByRole('heading', { name: 'Rumble' })
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
@@ -167,6 +167,31 @@ describe('RumbleScreen', () => {
     expect(checkout()).not.toBeInTheDocument()
     await click('20')
     expect(checkout()).not.toBeInTheDocument()
+  })
+
+  it('shows the points that are still needed in setup mode', async () => {
+    await renderScreen()
+    expect(screen.getByLabelText('Hürde 26')).toBeInTheDocument()
+    expect(screen.getByText('noch min 27')).toBeInTheDocument()
+    await click('14')
+    expect(screen.getByText('noch min 13')).toBeInTheDocument()
+    expect(screen.getByText('14 geworfen')).toBeInTheDocument()
+    await click('12')
+    expect(screen.getByText('noch min 1')).toBeInTheDocument()
+    await click('1')
+    expect(screen.getByText('Hürde geschafft')).toBeInTheDocument()
+  })
+
+  it('shows the own rest instead of the hurdle in finish mode', async () => {
+    vi.mocked(getRumbleState).mockResolvedValue(makeFinishRumble())
+    await renderScreen()
+    expect(screen.getByLabelText('Finish 40')).toBeInTheDocument()
+    expect(screen.queryByText('Hürde')).not.toBeInTheDocument()
+    expect(screen.queryByText(/noch min/)).not.toBeInTheDocument()
+    await click('20')
+    expect(screen.getByLabelText('Rest von 40 20')).toBeInTheDocument()
+    await click('T20')
+    expect(screen.getByLabelText('Überworfen 40')).toBeInTheDocument()
   })
 
   it('corrects the last visit', async () => {
@@ -319,7 +344,7 @@ describe('RumbleScreen', () => {
     await renderScreen()
     await emit('darts_pending', { darts: [{ label: '20', value: 20 }] })
     expect(within(screen.getByLabelText('Darts vom Handy')).getByText('20')).toBeInTheDocument()
-    expect(screen.getAllByText('Rest 20').length).toBeGreaterThan(0)
+    expect(screen.getByText('Rest 20 von 40')).toBeInTheDocument()
 
     await emit('rumble_visit', { ...makeRumbleVisit({ total: 20 }), source: 'phone' })
     expect(audio.playScore).toHaveBeenCalledTimes(1)

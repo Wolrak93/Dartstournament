@@ -649,10 +649,10 @@ class Simulation:
         self.rumble_winner = state["winner_id"]
 
         ids = [p["player_id"] for p in state["players"]]
-        stakes = [(self.players[pid], pid, 50) for pid in ids]
+        stakes = [(self.players[pid], pid, 10) for pid in ids]
         for person, _, amount in self.rumble_bets:
             person.cents += amount * 100  # taken again by _settle()
-        self._settle([*stakes, *self.rumble_bets], self.rumble_winner, len(stakes) * 50)
+        self._settle([*stakes, *self.rumble_bets], self.rumble_winner, len(stakes) * 10)
 
     def _play_rumble_visit(self, url: str, state: dict) -> dict:
         pid = state["current_player_id"]

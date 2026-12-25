@@ -38,6 +38,12 @@
   border-left-color: #4fc3f7;
 }
 
+/* Out if the current player finishes in this visit */
+.rumble-player--at-risk {
+  background: #3d1620;
+  border-left-color: #ff5252;
+}
+
 .rumble-photo {
   flex-shrink: 0;
   width: 2.3rem;
@@ -64,6 +70,10 @@
   color: #4fc3f7;
 }
 
+.rumble-player--at-risk .rumble-name {
+  color: #ff8a80;
+}
+
 .rumble-mode {
   flex: 0 0 4.5rem;
   color: #9b9bc8;
@@ -77,7 +87,7 @@
 }
 
 .rumble-score {
-  flex: 0 0 9rem;
+  flex: 0 0 12.5rem;
   color: #c9c9e6;
   font-size: 1.35rem;
   font-variant-numeric: tabular-nums;

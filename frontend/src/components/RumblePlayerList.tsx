@@ -1,4 +1,5 @@
 import type { RumblePlayer, RumbleState } from '../api/types'
+import { canCheckout } from '../utils/checkout'
 import { remainingText, visitsLeftText } from '../utils/rumble'
 import './RumblePlayerList.css'
 
@@ -6,8 +7,19 @@ interface RumblePlayerListProps {
   state: RumbleState
   /** Player ID → URL */
   photos?: Map<number, string>
-  /** Score of the darts that the current player has thrown, but nobody has confirmed. */
-  pendingTotal?: number
+  /** Darts that the current player has thrown, but nobody has confirmed. */
+  pending?: { total: number; count: number }
+}
+
+const NO_DARTS = { total: 0, count: 0 }
+
+/** Who is out if the current player finishes in this visit; nobody if that is impossible. */
+function atRisk(state: RumbleState, pending: { total: number; count: number }): number[] {
+  const current = state.players.find((p) => p.player_id === state.current_player_id)
+  if (current == null || current.remaining === null) return []
+  const left = current.remaining - pending.total
+  // 0 left: the finish is entered, but not confirmed yet
+  return left === 0 || canCheckout(left, 3 - pending.count) ? state.at_risk_ids : []
 }
 
 function PlayerName({ player, photos }: { player: RumblePlayer; photos?: Map<number, string> }) {
@@ -26,8 +38,9 @@ function PlayerName({ player, photos }: { player: RumblePlayer; photos?: Map<num
 export default function RumblePlayerList({
   state,
   photos,
-  pendingTotal = 0,
+  pending = NO_DARTS,
 }: RumblePlayerListProps) {
+  const atRiskIds = atRisk(state, pending)
   const stillIn = state.players.filter((player) => player.out_position === null)
   const out = state.players
     .filter((player) => player.out_position !== null)
@@ -38,12 +51,14 @@ export default function RumblePlayerList({
       <ol className="rumble-players" aria-label="Im Spiel">
         {stillIn.map((player) => {
           const isCurrent = player.player_id === state.current_player_id
+          const isAtRisk = atRiskIds.includes(player.player_id)
           const isFinishing = player.remaining !== null
           return (
             <li
               key={player.player_id}
-              className={`rumble-player${isCurrent ? ' rumble-player--current' : ''}`}
+              className={`rumble-player${isCurrent ? ' rumble-player--current' : ''}${isAtRisk ? ' rumble-player--at-risk' : ''}`}
               aria-current={isCurrent ? 'true' : undefined}
+              title={isAtRisk ? 'Scheidet bei einem Finish aus' : undefined}
             >
               <PlayerName player={player} photos={photos} />
               {state.status !== 'finished' && (
@@ -53,12 +68,14 @@ export default function RumblePlayerList({
                   </span>
                   <span className="rumble-score">
                     {player.remaining !== null
-                      ? remainingText(player.remaining, isCurrent ? pendingTotal : 0)
+                      ? remainingText(player.remaining, isCurrent ? pending.total : 0, player.target)
                       : `braucht ${state.hurdle + 1}+`}
                   </span>
                   <span className="rumble-note">
                     {isFinishing && visitsLeftText(player.visits_left)}
-                    {player.is_safe && <span className="rumble-safe">SAFE</span>}
+                    {player.is_safe && (
+                      <span className="rumble-safe">{`SAFE (${player.last_checkout})`}</span>
+                    )}
                   </span>
                 </>
               )}
