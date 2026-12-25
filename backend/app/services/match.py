@@ -456,7 +456,7 @@ class CheckoutSuggestion:
     darts    - 1–3 dart labels (e.g. ["T20", "T20", "D20"])
     is_finish - True if throwing these darts would finish the leg
     leave    - remaining score after throwing all darts; 0 when is_finish
-    text     - raw display string as read from the checkout table
+    text     - display string, e.g. "T20 D20" or "T20 T20 T19 → Rest 40"
     """
 
     darts: list[str]
@@ -543,7 +543,6 @@ def _parse_checkout_path(
 
     Examples:
         "T20 D20"           → finish path  → darts=["T20", "D20"], is_finish=True
-        "No Finish"          → no suggestion  → None
         "No Finish (T20)"   → setup shot   → darts=["T20"], is_finish=False
         "D20 D20 D20 :D"    → finish (easter-egg stripped)
     """
@@ -551,9 +550,6 @@ def _parse_checkout_path(
 
     if not path_str:
         return None
-
-    if path_str == "No Finish":
-        return CheckoutSuggestion(darts=[], is_finish=False, leave=-1, text="No Finish")
 
     # Setup shot hint: "No Finish (X)"
     m = re.match(r"^No Finish \((.+)\)$", path_str)
@@ -567,7 +563,7 @@ def _parse_checkout_path(
                     darts=[_token_label(token)],
                     is_finish=False,
                     leave=leave,
-                    text=path_str,
+                    text=f"{token} → Rest {leave}",
                 )
         return None
 
@@ -578,6 +574,33 @@ def _parse_checkout_path(
         is_finish=True,
         leave=0,
         text=path_str,
+    )
+
+
+def _suggest_from_table(
+    table: dict[int, tuple[str, str, str]], remaining: int, darts_remaining: int
+) -> CheckoutSuggestion | None:
+    """Suggestion for all darts of the visit.
+
+    The table has only the first dart of a setup; the next ones are looked up with
+    the score that it leaves.
+    """
+    entry = table.get(remaining)
+    if not entry:
+        return None
+    # entry index: 3-dart=0, 2-dart=1, 1-dart=2
+    suggestion = _parse_checkout_path(entry[3 - darts_remaining], remaining)
+    if suggestion is None or suggestion.is_finish or darts_remaining == 1:
+        return suggestion
+    following = _suggest_from_table(table, suggestion.leave, darts_remaining - 1)
+    if following is None:
+        return suggestion
+    first_target = suggestion.text.split()[0]
+    return CheckoutSuggestion(
+        darts=suggestion.darts + following.darts,
+        is_finish=following.is_finish,
+        leave=following.leave,
+        text=f"{first_target} {following.text}",
     )
 
 
@@ -636,12 +659,9 @@ def _double_out_suggestion(
     if remaining < 2 or remaining > 230:
         return None
 
-    entry = _DOUBLE_OUT_TABLE.get(remaining)
-    if not entry:
-        return None
-    # entry index: 3-dart=0, 2-dart=1, 1-dart=2
-    dart_idx = 3 - min(3, max(1, darts_remaining))
-    return _parse_checkout_path(entry[dart_idx], remaining)
+    return _suggest_from_table(
+        _DOUBLE_OUT_TABLE, remaining, min(3, max(1, darts_remaining))
+    )
 
 
 def _high_score_double_out_setup(
@@ -738,12 +758,9 @@ def _single_out_suggestion(
     if remaining < 1 or remaining > 230:
         return None
 
-    entry = _SINGLE_OUT_TABLE.get(remaining)
-    if not entry:
-        return None
-    # entry index: 3-dart=0, 2-dart=1, 1-dart=2
-    dart_idx = 3 - min(3, max(1, darts_remaining))
-    return _parse_checkout_path(entry[dart_idx], remaining)
+    return _suggest_from_table(
+        _SINGLE_OUT_TABLE, remaining, min(3, max(1, darts_remaining))
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from app.services.match import _double_out_suggestion, _single_out_suggestion
+from app.services.match import (
+    _double_out_suggestion,
+    _single_out_suggestion,
+    get_checkout_suggestion,
+)
 
 BACKEND_DATA = Path(__file__).parent.parent / "app" / "data"
 FRONTEND_DATA = Path(__file__).parents[2] / "frontend" / "src" / "data"
@@ -55,6 +59,36 @@ def test_every_suggestion_is_correct(double_out: bool, darts: int):
                 ), suggestion
         elif suggestion.darts:
             assert left == suggestion.leave >= lowest, suggestion
+
+
+@pytest.mark.parametrize("darts", [1, 2, 3])
+@pytest.mark.parametrize("single_out", [True, False])
+def test_setup_shots_use_the_whole_visit(single_out: bool, darts: int):
+    """Same style as the personal suggestions, see Route.text."""
+    for remaining in range(2, 231):
+        suggestion = get_checkout_suggestion(remaining, darts, single_out)
+        assert suggestion is not None, remaining
+        if suggestion.is_finish:
+            assert "Rest" not in suggestion.text, suggestion
+        else:
+            assert len(suggestion.darts) == darts, suggestion
+            assert suggestion.text.endswith(f" → Rest {suggestion.leave}"), suggestion
+
+
+@pytest.mark.parametrize(
+    ("remaining", "darts", "single_out", "text"),
+    [
+        (217, 3, False, "T20 T20 T19 → Rest 40"),
+        (3, 1, False, "1 → Rest 2"),
+        (217, 3, True, "T20 T20 T20 → Rest 37"),
+        (103, 1, True, "T20 → Rest 43"),
+        (100, 2, False, "T20 D20"),
+    ],
+)
+def test_text_of_a_suggestion(remaining: int, darts: int, single_out: bool, text: str):
+    suggestion = get_checkout_suggestion(remaining, darts, single_out)
+    assert suggestion is not None
+    assert suggestion.text == text
 
 
 @pytest.mark.parametrize("name", ["double_out_checkouts", "single_out_checkouts"])

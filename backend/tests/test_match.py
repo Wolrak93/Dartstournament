@@ -312,12 +312,13 @@ class TestCheckoutSuggestionsDoubleOut:
         assert s.is_finish is False
         assert len(s.darts) >= 1
 
-    def test_229_returns_single_t20_not_three(self) -> None:
-        """Score 229 must suggest T20 (1 dart), not T20 T20 T20 (3 darts)."""
+    def test_229_returns_the_whole_visit(self) -> None:
+        """A setup shows all darts of the visit, like the personal suggestions."""
         s = get_checkout_suggestion(229)
         assert s is not None
         assert s.is_finish is False
-        assert s.darts == ["T20"]
+        assert s.darts == ["T20", "T20", "T20"]
+        assert s.leave == 49
 
     def test_setup_shot_195_one_dart(self) -> None:
         """195 with 1 dart → setup shot that leaves a checkable score."""
