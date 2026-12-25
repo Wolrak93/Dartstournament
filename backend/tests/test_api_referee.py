@@ -416,6 +416,8 @@ def test_ko_bull_throw_waits_for_the_walk_on(client: TestClient, events: list):
     assert _state(client, match)["betting_closed"] is False
 
     _assert_error(_bull_throw(client, match, headers), 409, "walk_on_pending")
+    selection = _select(client, match, headers, match["player1_id"])
+    _assert_error(selection, 409, "walk_on_pending")
     events.clear()
     client.post(f"/matches/{match['id']}/close-betting")
     assert _of_type(events, "match", "match_state") == [
@@ -511,6 +513,90 @@ def test_only_the_phone_opens_the_match_on_the_laptop(client: TestClient, events
     assert _of_type(events, "tournament", "match_opened") == [
         {"tournament_id": match["tournament_id"], "match_id": match["id"]}
     ]
+
+
+def _select(
+    client: TestClient,
+    match: dict,
+    headers: dict,
+    best: int | None,
+    opponent: int | None = None,
+) -> httpx.Response:
+    body = {"best_player_id": best, "best_opponent_id": opponent}
+    url = f"/mobile/matches/{match['id']}/bull-throw"
+    return client.post(url, json=body, headers=headers)
+
+
+def test_bull_throw_selection_is_shown_live(client: TestClient, events: list):
+    match, referee, _ = _referee_match(client)
+    headers = _auth(referee)
+    p1, p2 = match["player1_id"], match["player2_id"]
+    for selection in [(None, None), (p1, None), (p1, p2), (None, None)]:
+        assert _select(client, match, headers, *selection).status_code == 204
+
+    assert _of_type(events, "match", "bull_throw_pending") == [
+        {"match_id": match["id"], "best_player_id": best, "best_opponent_id": opponent}
+        for best, opponent in [(None, None), (p1, None), (p1, p2), (None, None)]
+    ]
+    # Nothing is decided yet.
+    state = _state(client, match)
+    assert (state["status"], state["starting_player_id"]) == ("pending", None)
+    assert state["betting_closed"] is False
+
+
+def test_first_selection_opens_the_match_on_the_laptop(
+    client: TestClient, events: list
+):
+    match, referee, _ = _referee_match(client)
+    headers = _auth(referee)
+    p1, p2 = match["player1_id"], match["player2_id"]
+    opened = {"tournament_id": match["tournament_id"], "match_id": match["id"]}
+
+    _select(client, match, headers, None)
+    assert _of_type(events, "tournament", "match_opened") == []
+    _select(client, match, headers, p1)
+    assert _of_type(events, "tournament", "match_opened") == [opened]
+    # Whoever leaves the page now is not brought back by every tap.
+    _select(client, match, headers, p1, p2)
+    assert _of_type(events, "tournament", "match_opened") == [opened]
+
+
+def test_who_may_send_a_bull_throw_selection(client: TestClient, events: list):
+    match, referee, players = _referee_match(client)
+    p1 = match["player1_id"]
+    other = _auth(_outsiders(match, players)[1])
+    _assert_error(_select(client, match, other, p1), 409, "not_referee")
+    _begin(client, match, _auth(referee))
+    late = _select(client, match, _auth(referee), p1)
+    _assert_error(late, 409, "invalid_match_status")
+    assert _of_type(events, "match", "bull_throw_pending") == []
+
+
+def test_laptop_opened_later_gets_the_bull_throw_selection(client: TestClient):
+    match, referee, _ = _referee_match(client)
+    p1 = match["player1_id"]
+    url = f"/ws/match/{match['id']}"
+
+    def selection() -> dict:
+        with client.websocket_connect(url) as ws:
+            assert ws.receive_json()["type"] == "match_state"
+            message = ws.receive_json()
+            assert message["type"] == "bull_throw_pending"
+            return message["data"]
+
+    empty = {
+        "match_id": match["id"],
+        "best_player_id": None,
+        "best_opponent_id": None,
+    }
+    assert selection() == empty
+    _select(client, match, _auth(referee), p1)
+    assert selection() == empty | {"best_player_id": p1}
+
+    # A new referee starts over.
+    _hand_back(client, match, referee)
+    _claim(client, match, referee)
+    assert selection() == empty
 
 
 def test_visits_name_their_source_and_the_event_totals(

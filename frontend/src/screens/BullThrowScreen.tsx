@@ -8,7 +8,13 @@ import {
   recordBullThrow,
   startMatch,
 } from '../api/client'
-import type { BullThrowResponse, MatchRead, Player, RoundType } from '../api/types'
+import type {
+  BullThrowResponse,
+  MatchRead,
+  PendingBullThrow,
+  Player,
+  RoundType,
+} from '../api/types'
 import OddsBar from '../components/OddsBar'
 import RefereeBar from '../components/RefereeBar'
 import { useBetting } from '../hooks/useBetting'
@@ -38,6 +44,9 @@ export default function BullThrowScreen() {
   const [selectedOpponent, setSelectedOpponent] = useState<number | null>(null)
   const [doublesStep, setDoublesStep] = useState<DoublesStep>(1)
 
+  // Selected by the referee on the phone, but not confirmed yet
+  const [phoneSelection, setPhoneSelection] = useState<PendingBullThrow | null>(null)
+
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -51,7 +60,11 @@ export default function BullThrowScreen() {
       setMatch(matchData)
       const starterId = matchData.starting_player_id
       if (matchData.status === 'bull_throw' && starterId !== null) {
-        setResult({ starting_player_id: starterId, play_order: [starterId] })
+        const secondId = matchData.second_player_id
+        setResult({
+          starting_player_id: starterId,
+          play_order: secondId === null ? [starterId] : [starterId, secondId],
+        })
         setPhase('result')
       } else if (matchData.status !== 'pending') {
         navigate(`/score/${matchData.id}`, { replace: true })
@@ -72,7 +85,10 @@ export default function BullThrowScreen() {
       setSelectedWinner(null)
       setSelectedOpponent(null)
       setDoublesStep(1)
+      setPhoneSelection(null)
       reloadMatch()
+    } else if (event.type === 'bull_throw_pending') {
+      setPhoneSelection(event.data as PendingBullThrow)
     } else if (event.type === 'match_state') {
       reloadMatch()
     }
@@ -264,6 +280,19 @@ export default function BullThrowScreen() {
     return 'default'
   }
 
+  function phoneMark(playerId: number): CardMark | null {
+    if (playerId === phoneSelection?.best_player_id) return MARKS.best
+    if (playerId === phoneSelection?.best_opponent_id) return MARKS.bestOpponent
+    return null
+  }
+
+  function resultMark(playerId: number): CardMark | null {
+    if (playerId === result?.play_order[0]) return MARKS.first
+    // In singles, it is clear who throws second.
+    if (isDoubles && playerId === result?.play_order[1]) return MARKS.second
+    return null
+  }
+
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
@@ -279,13 +308,13 @@ export default function BullThrowScreen() {
           <div className={`bull-players${isDoubles ? ' bull-players--doubles' : ''}`}>
             <div className="bull-team">
               {team1.map((pid) => (
-                <PlayerCard key={pid} player={playerMap.get(pid)} isStarter={false} />
+                <PlayerCard key={pid} player={playerMap.get(pid)} mark={phoneMark(pid)} />
               ))}
             </div>
             <div className="bull-vs">VS</div>
             <div className="bull-team">
               {team2.map((pid) => (
-                <PlayerCard key={pid} player={playerMap.get(pid)} isStarter={false} />
+                <PlayerCard key={pid} player={playerMap.get(pid)} mark={phoneMark(pid)} />
               ))}
             </div>
           </div>
@@ -375,21 +404,13 @@ export default function BullThrowScreen() {
           <div className={`bull-players${isDoubles ? ' bull-players--doubles' : ''}`}>
             <div className="bull-team">
               {team1.map((pid) => (
-                <PlayerCard
-                  key={pid}
-                  player={playerMap.get(pid)}
-                  isStarter={result.play_order[0] === pid}
-                />
+                <PlayerCard key={pid} player={playerMap.get(pid)} mark={resultMark(pid)} />
               ))}
             </div>
             <div className="bull-vs">VS</div>
             <div className="bull-team">
               {team2.map((pid) => (
-                <PlayerCard
-                  key={pid}
-                  player={playerMap.get(pid)}
-                  isStarter={result.play_order[0] === pid}
-                />
+                <PlayerCard key={pid} player={playerMap.get(pid)} mark={resultMark(pid)} />
               ))}
             </div>
           </div>
@@ -414,6 +435,18 @@ export default function BullThrowScreen() {
 
 type CardState = 'selected-winner' | 'selected-opponent' | 'disabled' | 'default'
 
+interface CardMark {
+  kind: 'winner' | 'opponent'
+  label: string
+}
+
+const MARKS = {
+  best: { kind: 'winner', label: '✓ Bester' },
+  bestOpponent: { kind: 'opponent', label: '✓ Bester Gegner' },
+  first: { kind: 'winner', label: 'Wirft zuerst' },
+  second: { kind: 'opponent', label: 'Wirft als 2.' },
+} as const satisfies Record<string, CardMark>
+
 interface SelectableCardProps {
   player: Player | undefined
   state: CardState
@@ -430,24 +463,31 @@ function SelectableCard({ player, state, onClick }: SelectableCardProps) {
     >
       <PlayerPhoto player={player} />
       <div className="bull-player-name">{player?.name ?? '—'}</div>
-      {state === 'selected-winner' && <div className="bull-selection-badge bull-selection-badge--winner">✓ Bester</div>}
-      {state === 'selected-opponent' && <div className="bull-selection-badge bull-selection-badge--opponent">✓ Bester Gegner</div>}
+      {state === 'selected-winner' && <SelectionBadge mark={MARKS.best} />}
+      {state === 'selected-opponent' && <SelectionBadge mark={MARKS.bestOpponent} />}
     </button>
   )
 }
 
 interface PlayerCardProps {
   player: Player | undefined
-  isStarter: boolean
+  mark: CardMark | null
 }
 
-function PlayerCard({ player, isStarter }: PlayerCardProps) {
+function PlayerCard({ player, mark }: PlayerCardProps) {
+  const state: CardState = mark === null ? 'default' : `selected-${mark.kind}`
   return (
-    <div className={`bull-player-card bull-player-card--${isStarter ? 'selected-winner' : 'default'}`}>
+    <div className={`bull-player-card bull-player-card--${state}`}>
       <PlayerPhoto player={player} />
       <div className="bull-player-name">{player?.name ?? '—'}</div>
-      {isStarter && <div className="bull-selection-badge bull-selection-badge--winner">Wirft zuerst</div>}
+      {mark !== null && <SelectionBadge mark={mark} />}
     </div>
+  )
+}
+
+function SelectionBadge({ mark }: { mark: CardMark }) {
+  return (
+    <div className={`bull-selection-badge bull-selection-badge--${mark.kind}`}>{mark.label}</div>
   )
 }
 

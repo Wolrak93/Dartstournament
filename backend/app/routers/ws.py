@@ -26,6 +26,10 @@ Event protocol (all messages are JSON objects with a "type" field):
                                       — released_by: "phone", "laptop" or null
   {"type": "darts_pending","data": {match_id, darts}}
                                       — entered on the phone, not confirmed yet
+  {"type": "bull_throw_pending","data": {match_id, best_player_id,
+                                         best_opponent_id}}
+                                      — selected on the phone, not confirmed yet;
+                                        also on connect while the phone may select
 
   Server → Client (rumble channel)
   --------------------------------
@@ -48,7 +52,7 @@ Event protocol (all messages are JSON objects with a "type" field):
                                       — a match was started or reopened
   {"type": "referee_update",   "data": {"tournament_id": <id>, "match_id": <id>}}
   {"type": "match_opened",     "data": {"tournament_id": <id>, "match_id": <id>}}
-                                      — bull throw recorded on a phone
+                                      — bull throw selected or recorded on a phone
   {"type": "rumble_update",    "data": {"tournament_id": <id>, "rumble_id": <id>}}
                                       — start, elimination or undo
   {"type": "rumble_opened",    "data": {"tournament_id": <id>, "rumble_id": <id>}}
@@ -68,9 +72,12 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.models.match import MatchStatus
 from app.models.rumble import Rumble
 from app.repositories.match_repo import get_match_by_id
 from app.repositories.tournament_repo import get_tournament_by_id
+from app.schemas.referee import PendingBullThrow
+from app.services.referee import pending_bull_throws
 from app.websocket import manager
 
 logger = logging.getLogger(__name__)
@@ -118,12 +125,24 @@ async def ws_match(
         },
     }
 
+    is_bull_throw_on_phone = (
+        match.status == MatchStatus.pending and match.referee_id is not None
+    )
+
     # An open page must not occupy a pooled connection: the pool has only 15.
     await db.close()
 
     await manager.connect_match(match_id, websocket)
     try:
         await websocket.send_json(initial_msg)
+        if is_bull_throw_on_phone:
+            selection = pending_bull_throws.get(match_id, PendingBullThrow())
+            await websocket.send_json(
+                {
+                    "type": "bull_throw_pending",
+                    "data": {"match_id": match_id, **selection.model_dump()},
+                }
+            )
         while True:
             data = await websocket.receive_json()
             if isinstance(data, dict) and data.get("type") == "ping":

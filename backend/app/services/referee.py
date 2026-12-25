@@ -6,9 +6,10 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from app.exceptions import AppError, conflict, forbidden
-from app.models.match import Match
+from app.models.match import Match, MatchStatus, RoundType
 from app.models.player import Player
 from app.models.rumble import Rumble
+from app.schemas.referee import PendingBullThrow
 
 # May take over every game at any time, even the own one.
 HEAD_REFEREE_NAME = "Joachim"
@@ -18,6 +19,10 @@ HEAD_REFEREE_NAME = "Joachim"
 # succeed.
 # Always taken before betting_lock.
 match_lock = asyncio.Lock()
+
+# Selections of the bull throw on the phone by match ID, until they are confirmed.
+# Only for the display: a main screen that is opened meanwhile gets them from here.
+pending_bull_throws: dict[int, PendingBullThrow] = {}
 
 
 async def hold_match_lock() -> AsyncIterator[None]:
@@ -74,6 +79,22 @@ def ensure_may_enter(game: Match | Rumble, player: Player | None) -> None:
             )
     elif game.referee_id != player.id:
         raise conflict("Du bist nicht Schiedsrichter dieses Spiels.", "not_referee")
+
+
+def ensure_bull_throw_possible(match: Match, player: Player | None) -> None:
+    """player: as in ensure_may_enter."""
+    if match.status != MatchStatus.pending:
+        raise conflict(
+            f"Bull throw can only be recorded when match is 'pending', "
+            f"currently '{match.status}'.",
+            "invalid_match_status",
+        )
+    # The bull throw closes betting, and the laptop would skip the walk-on.
+    has_walk_on = match.round_type != RoundType.vorrunde
+    if player is not None and has_walk_on and not match.betting_closed:
+        raise conflict(
+            "Startet zuerst die Einlaufmusik am Laptop.", "walk_on_pending"
+        )
 
 
 def ensure_current(known_visits: int | None, total_visits: int) -> None:

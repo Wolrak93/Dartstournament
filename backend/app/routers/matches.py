@@ -49,7 +49,13 @@ from app.services.match import (
     record_singles_bull_throw,
     should_switch_to_single_out,
 )
-from app.services.referee import ensure_current, ensure_may_enter, hold_match_lock
+from app.services.referee import (
+    ensure_bull_throw_possible,
+    ensure_current,
+    ensure_may_enter,
+    hold_match_lock,
+    pending_bull_throws,
+)
 from app.services.tournament_status import sync_tournament_status
 from app.websocket import broadcast_betting_update, manager
 
@@ -165,20 +171,7 @@ async def record_bull_throw(
 ) -> BullThrowResponse:
     match = await _get_match_or_404(db, match_id)
     ensure_may_enter(match, player)
-
-    if match.status != MatchStatus.pending:
-        raise conflict(
-            f"Bull throw can only be recorded when match is 'pending', "
-            f"currently '{match.status}'.",
-            "invalid_match_status",
-        )
-
-    # The bull throw closes betting, and the laptop would skip the walk-on.
-    has_walk_on = match.round_type != RoundType.vorrunde
-    if player is not None and has_walk_on and not match.betting_closed:
-        raise conflict(
-            "Startet zuerst die Einlaufmusik am Laptop.", "walk_on_pending"
-        )
+    ensure_bull_throw_possible(match, player)
 
     is_doubles = match.player3_id is not None
 
@@ -219,6 +212,7 @@ async def record_bull_throw(
             second_player_id=second_player_id,
         )
         await db.commit()
+    pending_bull_throws.pop(match_id, None)
     await broadcast_betting_update(match.tournament_id)
 
     await manager.broadcast_match(

@@ -108,6 +108,25 @@
   overflow-wrap: anywhere;
 }
 
+/* Same colours as on the main screen: green for the best player, blue for the opponent */
+
+.referee-page .referee-team button[aria-pressed='true'] {
+  background: #0f2f2a;
+  border-color: #34d399;
+  color: #34d399;
+}
+
+.referee-page .referee-team button.referee-opponent[aria-pressed='true'] {
+  background: #1e2d4a;
+  border-color: #60a5fa;
+  color: #60a5fa;
+}
+
+.referee-team small {
+  display: block;
+  font-size: 0.85rem;
+}
+
 /* ----- Entry ----- */
 
 .referee-entry {

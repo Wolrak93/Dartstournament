@@ -54,6 +54,7 @@ function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
     legs_to_win: 1,
     winner_id: null,
     starting_player_id: null,
+    second_player_id: null,
     status: 'pending',
     referee_id: null,
     ...overrides,
@@ -67,6 +68,8 @@ function makePlayer(id: number, name: string): Player {
 function makeBullResult(starterId: number, order: number[]): BullThrowResponse {
   return { starting_player_id: starterId, play_order: order }
 }
+
+const cardOf = (name: string) => screen.getByText(name).closest('.bull-player-card')
 
 function renderBullThrow(matchId = '1') {
   return render(
@@ -243,6 +246,61 @@ describe('BullThrowScreen', () => {
       expect(startMatch).not.toHaveBeenCalled()
     })
 
+    it('follows the selection on the phone', async () => {
+      renderBullThrow()
+      await screen.findByText('Schiedsrichter: Lena')
+      await emit('bull_throw_pending', { best_player_id: 20, best_opponent_id: null })
+      expect(cardOf('Mike')).toHaveTextContent('✓ Bester')
+      expect(cardOf('Lars')).not.toHaveTextContent('Bester')
+
+      await emit('bull_throw_pending', { best_player_id: null, best_opponent_id: null })
+      expect(screen.queryByText(/Bester/)).not.toBeInTheDocument()
+    })
+
+    it('forgets the selection of the phone when the referee changes', async () => {
+      renderBullThrow()
+      await screen.findByText('Schiedsrichter: Lena')
+      await emit('bull_throw_pending', { best_player_id: 20, best_opponent_id: null })
+      await emit('referee_update', { referee_id: 10 })
+      expect(screen.queryByText(/Bester/)).not.toBeInTheDocument()
+    })
+
+    it('marks the best player and the best opponent differently in doubles', async () => {
+      vi.mocked(getMatch).mockResolvedValue(
+        makeMatch({ referee_id: 7, player3_id: 30, player4_id: 40 }),
+      )
+      vi.mocked(getPlayers).mockResolvedValue([
+        makePlayer(7, 'Lena'),
+        makePlayer(10, 'Lars'),
+        makePlayer(20, 'Mike'),
+        makePlayer(30, 'Henrik'),
+        makePlayer(40, 'Jonas'),
+      ])
+      renderBullThrow()
+      await screen.findByText('Schiedsrichter: Lena')
+      await emit('bull_throw_pending', { best_player_id: 30, best_opponent_id: 40 })
+      expect(cardOf('Henrik')).toHaveClass('bull-player-card--selected-winner')
+      expect(cardOf('Jonas')).toHaveClass('bull-player-card--selected-opponent')
+      expect(cardOf('Jonas')).toHaveTextContent('✓ Bester Gegner')
+
+      // The result of the phone also names the second thrower.
+      vi.mocked(getMatch).mockResolvedValue(
+        makeMatch({
+          referee_id: 7,
+          player3_id: 30,
+          player4_id: 40,
+          status: 'bull_throw',
+          starting_player_id: 30,
+          second_player_id: 40,
+        }),
+      )
+      await emit('match_state', { status: 'bull_throw' })
+      expect(await screen.findByText('Henrik wirft zuerst!')).toBeInTheDocument()
+      expect(cardOf('Henrik')).toHaveTextContent('Wirft zuerst')
+      expect(cardOf('Jonas')).toHaveTextContent('Wirft als 2.')
+      expect(cardOf('Lars')).not.toHaveTextContent('Wirft')
+    })
+
     it('returns to the selection after taking over', async () => {
       renderBullThrow()
       await screen.findByText('Schiedsrichter: Lena')
@@ -313,6 +371,7 @@ describe('BullThrowScreen', () => {
         best_opponent_id: 30,
       })
       expect(await screen.findByText('Jonas wirft zuerst!')).toBeInTheDocument()
+      expect(cardOf('Henrik')).toHaveTextContent('Wirft als 2.')
     })
 
     it('allows to correct the opponent', async () => {

@@ -38,6 +38,7 @@ class MatchRead(BaseModel):
     legs_to_win: int
     winner_id: int | None
     starting_player_id: int | None
+    second_player_id: int | None  # doubles only
     status: MatchStatus
     referee_id: int | None
 

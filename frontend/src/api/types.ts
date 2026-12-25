@@ -70,6 +70,13 @@ export interface BullThrowRequest {
   best_opponent_id?: number | null
 }
 
+/** Selected on the phone, but not confirmed yet */
+export interface PendingBullThrow {
+  best_player_id: number | null
+  /** Doubles only */
+  best_opponent_id: number | null
+}
+
 export interface BullThrowResponse {
   starting_player_id: number
   play_order: number[]
@@ -108,6 +115,8 @@ export interface MatchRead {
   legs_to_win: number
   winner_id: number | null
   starting_player_id: number | null
+  /** Doubles only */
+  second_player_id: number | null
   status: MatchStatus
   referee_id: number | null
 }

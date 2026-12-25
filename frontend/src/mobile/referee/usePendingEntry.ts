@@ -1,28 +1,28 @@
 import { useCallback, useEffect, useRef } from 'react'
-import type { PendingDart } from '../../api/types'
 
 /**
- * Shows the entered darts on the laptop. Only one request runs at a time, and
- * afterwards only the newest darts are sent, so they can never arrive out of order.
+ * Shows an entry that is not confirmed yet (darts or bull throw) on the laptop. Only one
+ * request runs at a time, and afterwards only the newest entry is sent, so they can
+ * never arrive out of order.
  */
-export function usePendingDarts(
+export function usePendingEntry<T extends object>(
   /** Must be a stable reference. */
-  send: (knownVisits: number, darts: PendingDart[]) => Promise<void>,
+  send: (knownVisits: number, entry: T) => Promise<void>,
   knownVisits: number,
-): (darts: PendingDart[]) => void {
+): (entry: T) => void {
   const isSending = useRef(false)
-  const next = useRef<PendingDart[] | null>(null)
+  const next = useRef<T | null>(null)
   const visits = useRef(knownVisits)
 
   useEffect(() => {
     visits.current = knownVisits
-    // Darts of an earlier visit are of no interest any more.
+    // Entries of an earlier visit are of no interest any more.
     next.current = null
   }, [knownVisits])
 
   return useCallback(
-    (darts) => {
-      next.current = darts
+    (entry) => {
+      next.current = entry
       const sendNext = async () => {
         if (isSending.current) return
         isSending.current = true
