@@ -19,13 +19,15 @@ from app.repositories.tournament_repo import get_active_tournament
 from app.repositories.visit_repo import list_visits_by_match
 from app.routers.mobile import get_current_player
 from app.routers.rumble import get_rumble_or_404
-from app.schemas.referee import PendingDartsRequest
+from app.schemas.referee import PendingBullThrow, PendingDartsRequest
 from app.services.betting import side_of
 from app.services.referee import (
     claim_error,
+    ensure_bull_throw_possible,
     ensure_current,
     ensure_may_enter,
     hold_match_lock,
+    pending_bull_throws,
 )
 from app.websocket import manager
 
@@ -48,6 +50,7 @@ async def _announce(
         game_id, broadcast = {"rumble_id": game.id}, manager.broadcast_rumble
     else:
         game_id, broadcast = {"match_id": game.id}, manager.broadcast_match
+        pending_bull_throws.pop(game.id, None)
     await broadcast(
         game.id,
         {
@@ -210,6 +213,43 @@ async def show_pending_darts(
             },
         },
     )
+
+
+@router.post(
+    "/mobile/matches/{match_id}/bull-throw",
+    status_code=204,
+    dependencies=[Depends(hold_match_lock)],
+)
+async def show_pending_bull_throw(
+    match_id: int,
+    body: PendingBullThrow,
+    player: Player = Depends(get_current_player),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Show the current selection on the laptop; nothing is decided yet."""
+    match = await _get_match(db, match_id)
+    ensure_may_enter(match, player)
+    ensure_bull_throw_possible(match, player)
+
+    previous = pending_bull_throws.get(match_id)
+    is_first = previous is None or previous.best_player_id is None
+    pending_bull_throws[match_id] = body
+    await manager.broadcast_match(
+        match_id,
+        {
+            "type": "bull_throw_pending",
+            "data": {"match_id": match_id, **body.model_dump()},
+        },
+    )
+    if is_first and body.best_player_id is not None:
+        # The laptop may still show an overview page.
+        await manager.broadcast_tournament(
+            match.tournament_id,
+            {
+                "type": "match_opened",
+                "data": {"tournament_id": match.tournament_id, "match_id": match_id},
+            },
+        )
 
 
 # ---------------------------------------------------------------------------

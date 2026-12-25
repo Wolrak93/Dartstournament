@@ -1,5 +1,10 @@
-import { useState } from 'react'
-import type { BullThrowRequest, MatchRead, MatchStateResponse } from '../../api/types'
+import { useEffect, useState } from 'react'
+import type {
+  BullThrowRequest,
+  MatchRead,
+  MatchStateResponse,
+  PendingBullThrow,
+} from '../../api/types'
 import { playerName, teamIds, type PlayerMap } from './teams'
 
 interface BullThrowStepProps {
@@ -7,6 +12,8 @@ interface BullThrowStepProps {
   state: MatchStateResponse
   players: PlayerMap
   busy: boolean
+  /** Shows the selection on the laptop. Must be a stable reference. */
+  onSelectionChange: (selection: PendingBullThrow) => void
   onRecord: (result: BullThrowRequest) => void
   onStart: () => void
 }
@@ -16,12 +23,22 @@ export default function BullThrowStep({
   state,
   players,
   busy,
+  onSelectionChange,
   onRecord,
   onStart,
 }: BullThrowStepProps) {
   const [best, setBest] = useState<number | null>(null)
   const [bestOpponent, setBestOpponent] = useState<number | null>(null)
   const [isReset, setIsReset] = useState(false)
+
+  // The bull throw closes betting, and the laptop would skip the walk-on.
+  const isWalkOnPending = match.round_type !== 'vorrunde' && !state.betting_closed
+  const canSelect = state.status === 'pending' && !isWalkOnPending
+
+  // Also sent on opening: after a reload, the laptop must not show the old selection.
+  useEffect(() => {
+    if (canSelect) onSelectionChange({ best_player_id: best, best_opponent_id: bestOpponent })
+  }, [canSelect, best, bestOpponent, onSelectionChange])
 
   if (state.status === 'bull_throw') {
     return (
@@ -36,8 +53,7 @@ export default function BullThrowStep({
     )
   }
 
-  // The bull throw closes betting, and the laptop would skip the walk-on.
-  if (match.round_type !== 'vorrunde' && !state.betting_closed) {
+  if (isWalkOnPending) {
     return <p className="referee-hint">Startet zuerst die Einlaufmusik am Laptop.</p>
   }
 
@@ -88,11 +104,14 @@ export default function BullThrowStep({
               <button
                 key={id}
                 type="button"
+                className={id === bestOpponent ? 'referee-opponent' : undefined}
                 aria-pressed={id === best || id === bestOpponent}
                 disabled={busy || (isDoubles && id !== best && bestTeam?.includes(id))}
                 onClick={() => select(id)}
               >
                 {playerName(players, id)}
+                {id === best && <> <small>✓ Bester</small></>}
+                {id === bestOpponent && <> <small>✓ Bester Gegner</small></>}
               </button>
             ))}
           </div>

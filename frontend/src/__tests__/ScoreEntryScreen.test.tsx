@@ -63,6 +63,7 @@ function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
     legs_to_win: 1,
     winner_id: null,
     starting_player_id: 10,
+    second_player_id: null,
     status: 'in_progress',
     referee_id: null,
     ...overrides,

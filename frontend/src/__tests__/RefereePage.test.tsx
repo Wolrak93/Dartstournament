@@ -11,6 +11,7 @@ import {
   refereeStartMatch,
   refereeUndoVisit,
   releaseReferee,
+  sendPendingBullThrow,
   sendPendingDarts,
 } from '../api/client'
 import type { MatchRead, MatchStateResponse, Player } from '../api/types'
@@ -27,6 +28,7 @@ vi.mock('../api/client', () => ({
   refereeStartMatch: vi.fn(),
   refereeUndoVisit: vi.fn(),
   releaseReferee: vi.fn(),
+  sendPendingBullThrow: vi.fn(),
   sendPendingDarts: vi.fn(),
 }))
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: vi.fn() }))
@@ -45,6 +47,7 @@ const MATCH: MatchRead = {
   legs_to_win: 1,
   winner_id: null,
   starting_player_id: 10,
+  second_player_id: null,
   status: 'in_progress',
   referee_id: 7,
 }
@@ -132,6 +135,7 @@ describe('RefereePage', () => {
       refereeStartMatch,
       refereeUndoVisit,
       releaseReferee,
+      sendPendingBullThrow,
       sendPendingDarts,
     ]) {
       vi.mocked(action as () => Promise<void>).mockResolvedValue()
@@ -196,8 +200,52 @@ describe('RefereePage', () => {
       serve(PENDING, DOUBLES)
       render(page())
       await tap('Elina')
-      await tap('Elina')
+      await tap('Elina ✓ Bester')
       expect(screen.getByRole('button', { name: 'Mike' })).toBeEnabled()
+    })
+
+    it('marks the best player and the best opponent differently', async () => {
+      serve(PENDING, DOUBLES)
+      render(page())
+      await tap('Elina')
+      await tap('Jonas')
+      const best = screen.getByRole('button', { name: 'Elina ✓ Bester' })
+      const opponent = screen.getByRole('button', { name: 'Jonas ✓ Bester Gegner' })
+      expect(best).toHaveAttribute('aria-pressed', 'true')
+      expect(opponent).toHaveAttribute('aria-pressed', 'true')
+      expect(opponent.className).not.toBe(best.className)
+    })
+
+    it('sends every selection to the laptop', async () => {
+      serve(PENDING, DOUBLES)
+      render(page())
+      const expectSent = (best: number | null, opponent: number | null) =>
+        waitFor(() =>
+          expect(sendPendingBullThrow).toHaveBeenLastCalledWith(1, {
+            best_player_id: best,
+            best_opponent_id: opponent,
+          }),
+        )
+      // After a reload of the phone, the laptop must not show the old selection.
+      await screen.findByRole('button', { name: 'Elina' })
+      await expectSent(null, null)
+      await tap('Elina')
+      await expectSent(40, null)
+      await tap('Jonas')
+      await expectSent(40, 30)
+      await tap('Reset')
+      await expectSent(null, null)
+    })
+
+    it('sends no selection before the walk-on and after the bull throw', async () => {
+      serve({ ...PENDING, round_type: 'ko', betting_closed: false }, { round_type: 'ko' })
+      const { unmount } = render(page())
+      await screen.findByText('Startet zuerst die Einlaufmusik am Laptop.')
+      unmount()
+      serve(THROWN)
+      render(page())
+      await screen.findByText('Lars wirft zuerst!')
+      expect(sendPendingBullThrow).not.toHaveBeenCalled()
     })
 
     it('clears a wrong selection with Reset', async () => {

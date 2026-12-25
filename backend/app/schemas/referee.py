@@ -13,3 +13,13 @@ class PendingDartsRequest(BaseModel):
 
     known_visits: int = Field(..., ge=0)
     darts: list[PendingDart] = Field(..., max_length=3)
+
+
+class PendingBullThrow(BaseModel):
+    """Bull throw selected on the phone, but not confirmed yet.
+
+    best_opponent_id: doubles only.
+    """
+
+    best_player_id: int | None = None
+    best_opponent_id: int | None = None

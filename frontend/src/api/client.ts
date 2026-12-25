@@ -27,6 +27,7 @@ import type {
   BettingOverview,
   MobileBettingResponse,
   BetSide,
+  PendingBullThrow,
   PendingDart,
   RumbleState,
   RumbleVisitResult,
@@ -346,6 +347,12 @@ export const sendPendingDarts = (
     known_visits: knownVisits,
     darts,
   })
+
+// Shows the current selection of the bull throw on the laptop.
+export const sendPendingBullThrow = (
+  matchId: number,
+  selection: PendingBullThrow,
+): Promise<void> => apiSendAuth('POST', `/mobile/matches/${matchId}/bull-throw`, selection)
 
 export const refereeBullThrow = (matchId: number, body: BullThrowRequest): Promise<void> =>
   apiSendAuth('POST', `/matches/${matchId}/bull-throw`, body)

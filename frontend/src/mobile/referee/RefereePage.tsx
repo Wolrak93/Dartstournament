@@ -9,9 +9,15 @@ import {
   refereeStartMatch,
   refereeUndoVisit,
   releaseReferee,
+  sendPendingBullThrow,
   sendPendingDarts,
 } from '../../api/client'
-import type { MatchRead, MatchStateResponse, PendingDart } from '../../api/types'
+import type {
+  MatchRead,
+  MatchStateResponse,
+  PendingBullThrow,
+  PendingDart,
+} from '../../api/types'
 import { useWebSocket } from '../../hooks/useWebSocket'
 import { toVisitRequest, type DartField } from '../../utils/dartFields'
 import { getStoredPlayerId } from '../mobileAuth'
@@ -19,7 +25,7 @@ import BullThrowStep from './BullThrowStep'
 import DartEntry from './DartEntry'
 import { RefereeFooter, RefereeLoading, RoleLost } from './RefereeParts'
 import { teamIds, teamName, type PlayerMap } from './teams'
-import { usePendingDarts } from './usePendingDarts'
+import { usePendingEntry } from './usePendingEntry'
 import { useRefereeAction } from './useRefereeAction'
 import './RefereePage.css'
 
@@ -68,7 +74,14 @@ export default function RefereePage() {
     (knownVisits: number, darts: PendingDart[]) => sendPendingDarts(matchId, knownVisits, darts),
     [matchId],
   )
-  const sendDarts = usePendingDarts(send, data?.state.total_visits ?? 0)
+  const sendDarts = usePendingEntry(send, data?.state.total_visits ?? 0)
+
+  const sendSelection = useCallback(
+    (_knownVisits: number, selection: PendingBullThrow) =>
+      sendPendingBullThrow(matchId, selection),
+    [matchId],
+  )
+  const showSelection = usePendingEntry(sendSelection, 0)
 
   if (data === null) {
     return (
@@ -136,6 +149,7 @@ export default function RefereePage() {
           state={state}
           players={players}
           busy={busy}
+          onSelectionChange={showSelection}
           onRecord={(result) => void run(() => refereeBullThrow(matchId, result))}
           onStart={() => void run(() => refereeStartMatch(matchId))}
         />

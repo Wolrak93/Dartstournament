@@ -16,7 +16,7 @@ import { remainingText, visitsLeftText } from '../../utils/rumble'
 import { getStoredPlayerId } from '../mobileAuth'
 import DartPad, { type PendingScore } from './DartPad'
 import { RefereeFooter, RefereeLoading, RoleLost } from './RefereeParts'
-import { usePendingDarts } from './usePendingDarts'
+import { usePendingEntry } from './usePendingEntry'
 import { useRefereeAction } from './useRefereeAction'
 import './RefereePage.css'
 
@@ -112,7 +112,7 @@ export default function RumbleRefereePage() {
       sendRumblePendingDarts(rumbleId, knownVisits, darts),
     [rumbleId],
   )
-  const sendDarts = usePendingDarts(send, state?.total_visits ?? 0)
+  const sendDarts = usePendingEntry(send, state?.total_visits ?? 0)
 
   if (state === null) {
     return (

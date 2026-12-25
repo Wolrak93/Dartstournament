@@ -79,6 +79,12 @@ describe('API client', () => {
       '/mobile/matches/3/darts',
       { known_visits: 5, darts },
     ],
+    [
+      () => client.sendPendingBullThrow(3, { best_player_id: 1, best_opponent_id: null }),
+      'POST',
+      '/mobile/matches/3/bull-throw',
+      { best_player_id: 1, best_opponent_id: null },
+    ],
     [() => client.refereeRecordVisit(3, visit), 'POST', '/matches/3/visits', visit],
     [() => client.refereeUndoVisit(3, 5), 'DELETE', '/matches/3/visits/last?known_visits=5'],
     [() => client.refereeRecordRumbleVisit(4, visit), 'POST', '/rumbles/4/visits', visit],
