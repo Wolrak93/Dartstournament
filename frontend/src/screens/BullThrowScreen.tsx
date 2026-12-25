@@ -15,7 +15,7 @@ import { useBetting } from '../hooks/useBetting'
 import { useWebSocket } from '../hooks/useWebSocket'
 import './BullThrowScreen.css'
 
-type Phase = 'select' | 'tie' | 'result'
+type Phase = 'select' | 'reset' | 'result'
 
 // In doubles mode, selection happens in two sub-steps:
 //   step 1 — pick the overall best thrower (any of 4 players)
@@ -126,26 +126,22 @@ export default function BullThrowScreen() {
   // Click handlers
   // ---------------------------------------------------------------------------
 
-  function handleTie() {
+  function handleReset() {
     setSelectedWinner(null)
     setSelectedOpponent(null)
     setDoublesStep(1)
-    setPhase('tie')
-  }
-
-  function resetSelection() {
-    setSelectedWinner(null)
-    setSelectedOpponent(null)
-    setDoublesStep(1)
-    setPhase('select')
+    setError(null)
+    setPhase('reset')
   }
 
   function handleSinglesClick(playerId: number) {
+    setPhase('select')
     setSelectedWinner(playerId)
     setError(null)
   }
 
   function handleDoublesClick(playerId: number) {
+    setPhase('select')
     setError(null)
     if (doublesStep === 1) {
       setSelectedWinner(playerId)
@@ -238,8 +234,8 @@ export default function BullThrowScreen() {
 
   // Instruction text
   let instruction: string
-  if (phase === 'tie') {
-    instruction = 'Unentschieden — bitte erneut werfen'
+  if (phase === 'reset') {
+    instruction = 'Auswahl zurückgesetzt — bitte neu auswählen'
   } else if (!isDoubles) {
     instruction = 'Wer hat näher an der Bull geworfen?'
   } else if (doublesStep === 1) {
@@ -300,8 +296,8 @@ export default function BullThrowScreen() {
       {phase !== 'result' && !refereeBar && (
         <>
           <p
-            className={`bull-instruction${phase === 'tie' ? ' bull-instruction--tie' : ''}`}
-            role={phase === 'tie' ? 'alert' : undefined}
+            className={`bull-instruction${phase === 'reset' ? ' bull-instruction--reset' : ''}`}
+            role={phase === 'reset' ? 'alert' : undefined}
           >
             {instruction}
           </p>
@@ -355,11 +351,8 @@ export default function BullThrowScreen() {
           )}
 
           <div className="bull-actions">
-            <button
-              className="bull-btn bull-btn--secondary"
-              onClick={phase === 'tie' ? resetSelection : handleTie}
-            >
-              {phase === 'tie' ? 'Neu auswählen' : 'Unentschieden'}
+            <button className="bull-btn bull-btn--secondary" onClick={handleReset}>
+              Reset
             </button>
             <button
               className="bull-btn bull-btn--primary"

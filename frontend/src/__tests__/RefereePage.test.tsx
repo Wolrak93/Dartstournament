@@ -200,12 +200,12 @@ describe('RefereePage', () => {
       expect(screen.getByRole('button', { name: 'Mike' })).toBeEnabled()
     })
 
-    it('repeats a tie', async () => {
+    it('clears a wrong selection with Reset', async () => {
       serve(PENDING)
       render(page())
       await tap('Lars')
-      await tap('Unentschieden')
-      expect(screen.getByText('Bitte erneut werfen.')).toBeInTheDocument()
+      await tap('Reset')
+      expect(screen.getByText('Auswahl zurückgesetzt — bitte neu auswählen.')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Auswerten' })).toBeDisabled()
     })
 
