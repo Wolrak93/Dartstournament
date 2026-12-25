@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as client from '../api/client'
 import { getAdminToken, onAdminLock, setAdminToken } from '../admin/adminAuth'
-import { clearToken, setToken } from '../mobile/mobileAuth'
+import { clearToken, isLoggedIn, setToken } from '../mobile/mobileAuth'
 import type { VisitRequest } from '../api/types'
 
 const visit = { player_id: 1, dart1: 20, dart2: 0, dart3: 0 } as VisitRequest
@@ -159,6 +159,25 @@ describe('API client', () => {
     expect(getAdminToken()).toBeNull()
     expect(listener).toHaveBeenCalledOnce()
     stop()
+  })
+
+  it('ends the login on the phone only if its token is refused', async () => {
+    const refuse = (status: number) =>
+      fetchMock.mockImplementation(async () => json({ detail: 'Nein.' }, status))
+
+    refuse(409)
+    await expect(client.getMobileMe()).rejects.toThrow('Nein.')
+    await expect(client.claimReferee(3)).rejects.toThrow('Nein.')
+    refuse(401)
+    await expect(client.mobileLogin(5, '0000')).rejects.toThrow('Nein.')
+    expect(isLoggedIn()).toBe(true)
+
+    await expect(client.getMobileMe()).rejects.toThrow('Nein.')
+    expect(isLoggedIn()).toBe(false)
+
+    setToken('secret')
+    await expect(client.claimReferee(3)).rejects.toThrow('Nein.')
+    expect(isLoggedIn()).toBe(false)
   })
 
   it.each([
