@@ -144,6 +144,7 @@ Tasks:
 - [x] Phone referee: volunteering is only possible once the main screen has opened the bull throw of the match (in KO and Lightning after the walk-on) or the Rumble; also for Joachim
 - [x] Phone: an expired login leads to the login page automatically instead of "Spiele konnten nicht geladen werden" (on every page and also for the referee)
 - [x] Main screen in a match: use the whole screen (larger scores, live score, checkout and names, with a phone referee and with the entry on the main screen) and a popup when Single-Out begins (Lightning Round: right at the start)
+- [ ] Winner song: when a KO match (quarter-final, semi-final, final) is won, the main screen plays the music of the winner after the "gewonnen" sound, until the screen is left or the last visit is corrected; not after a single leg of the final, not in the Vorrunde, the Lightning Round or the Rumble
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
