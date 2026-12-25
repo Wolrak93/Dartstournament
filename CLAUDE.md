@@ -75,6 +75,8 @@ titles are never counted automatically.
 - Volunteering (also for Joachim) is only possible once the main screen has opened the
   bull throw of the match (KO/Lightning: after the walk-on) or the Rumble
 - The main screen follows the phone (display, sounds, popups) and can take over the entry
+- A popup on the main screen announces Single-Out when it begins (Lightning Round: right at
+  the start of the match; in the final once per leg)
 - Checkout suggestions displayed at all times
 - Scores announced via audio (MP3 files in user_input/sound/)
 - Walk-on music + player photo only in KO/Lightning rounds

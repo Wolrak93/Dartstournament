@@ -21,6 +21,7 @@ import type {
 } from '../api/types'
 import DartFieldSelector from '../components/DartFieldSelector'
 import RefereeBar from '../components/RefereeBar'
+import { SingleOutPopup } from '../components/SingleOutPopup'
 import { SpecialEventPopup } from '../components/SpecialEventPopup'
 import { useAudio } from '../hooks/useAudio'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
@@ -58,6 +59,9 @@ function formatLegs(legs: number): string {
 function formatAvg(avg: number): string {
   return avg.toFixed(2)
 }
+
+/** Marks the announcement of Single-Out in the popup queue. */
+const SINGLE_OUT = 'single_out'
 
 /** Result of a visit, either from an own request or from the referee's phone. */
 type VisitResult = Pick<
@@ -106,11 +110,13 @@ export default function ScoreEntryScreen() {
   // Winner of the leg that just ended, until the referee starts the next leg.
   const [legWinnerId, setLegWinnerId] = useState<number | null>(null)
 
-  // ---- special event popup queue ----
-  // eventPopupKey increments on each dequeue so that the popup component remounts
+  // ---- popup queue (special events and the start of Single-Out) ----
+  // popupKey increments on each dequeue so that the popup component remounts
   // for every new event, ensuring displayValue resets to 0 without a setState-in-effect.
-  const [eventQueue, setEventQueue] = useState<SpecialEventItem[]>([])
-  const [eventPopupKey, setEventPopupKey] = useState(0)
+  const [popupQueue, setPopupQueue] = useState<(SpecialEventItem | typeof SINGLE_OUT)[]>([])
+  const [popupKey, setPopupKey] = useState(0)
+  // True from the announcement until a correction or a new leg leads back to Double-Out
+  const singleOutAnnounced = useRef(false)
 
   // ---- audio ----
   const { playScore, playBust, playWin, playGameOn } = useAudio()
@@ -134,6 +140,13 @@ export default function ScoreEntryScreen() {
           setMatch(matchData)
           setMatchState(state)
           setVisitHistory(visits)
+          // The end of the match changes nothing: its last visit may still be corrected.
+          if (state.status === 'in_progress') {
+            if (state.single_out_mode && !singleOutAnnounced.current) {
+              setPopupQueue((prev) => [...prev, SINGLE_OUT])
+            }
+            singleOutAnnounced.current = state.single_out_mode
+          }
           if (state.status === 'finished' && matchData.winner_id != null) {
             setMatchFinished(true)
             setWinnerId(matchData.winner_id)
@@ -177,12 +190,17 @@ export default function ScoreEntryScreen() {
       playScore(visit.total)
     }
     if (visit.special_events.length > 0) {
-      setEventQueue((prev) => [...prev, ...visit.special_events])
+      setPopupQueue((prev) => [...prev, ...visit.special_events])
     }
     if (visit.match_finished) {
       setMatchFinished(true)
       setWinnerId(visit.winner_id)
     }
+  }
+
+  function showNextPopup() {
+    setPopupQueue((prev) => prev.slice(1))
+    setPopupKey((k) => k + 1)
   }
 
   function reopenMatch() {
@@ -260,8 +278,6 @@ export default function ScoreEntryScreen() {
   // ---------------------------------------------------------------------------
   // Derived values
   // ---------------------------------------------------------------------------
-
-  const isDoubles = match?.player3_id != null
 
   const team1Ids: number[] = match
     ? [match.player1_id, match.player3_id].filter((x): x is number => x != null)
@@ -469,7 +485,7 @@ export default function ScoreEntryScreen() {
       </div>
 
       {/* ---- score panels ---- */}
-      <div className={`score-panels${isDoubles ? ' score-panels--doubles' : ''}`}>
+      <div className={`score-panels${hasReferee ? ' score-panels--large' : ''}`}>
         {/* Team 1 */}
         <div
           className={`score-team${team1Ids.includes(activePlayerId ?? -1) ? ' score-team--active' : ''}`}
@@ -583,7 +599,7 @@ export default function ScoreEntryScreen() {
             setPendingDartTotal(total)
             setPendingDartCount(count)
           }}
-          disabled={submitting || undoing || activePlayerId == null || eventQueue.length > 0}
+          disabled={submitting || undoing || activePlayerId == null || popupQueue.length > 0}
         />
       )}
 
@@ -681,17 +697,13 @@ export default function ScoreEntryScreen() {
         </div>
       )}
 
-      {/* ---- special event popup queue ---- */}
-      {eventQueue.length > 0 && (
-        <SpecialEventPopup
-          key={eventPopupKey}
-          event={eventQueue[0]}
-          onDone={() => {
-            setEventQueue((prev) => prev.slice(1))
-            setEventPopupKey((k) => k + 1)
-          }}
-        />
-      )}
+      {/* ---- popup queue ---- */}
+      {popupQueue.length > 0 &&
+        (popupQueue[0] === SINGLE_OUT ? (
+          <SingleOutPopup key={popupKey} onDone={showNextPopup} />
+        ) : (
+          <SpecialEventPopup key={popupKey} event={popupQueue[0]} onDone={showNextPopup} />
+        ))}
 
       {/* Placeholder hook point for Task 18 (audio) */}
     </div>
