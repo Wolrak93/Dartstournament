@@ -10,9 +10,15 @@ vi.mock('../api/client', () => ({
   getTournaments: vi.fn(),
   cloneTournament: vi.fn(),
   deleteTournament: vi.fn(),
+  renameTournament: vi.fn(),
 }))
 
-import { cloneTournament, deleteTournament, getTournaments } from '../api/client'
+import {
+  cloneTournament,
+  deleteTournament,
+  getTournaments,
+  renameTournament,
+} from '../api/client'
 
 function makeTournament(id: number, status: TournamentStatus = 'vorrunde'): Tournament {
   return {
@@ -109,6 +115,56 @@ describe('HomeScreen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ja, löschen' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Server nicht erreichbar')
     expect(screen.getByText('Turnier 1')).toBeInTheDocument()
+  })
+
+  const openRename = async (id: number) => {
+    await userEvent.click((await card(id)).getByRole('button', { name: `Turnier ${id} umbenennen` }))
+    return screen.getByRole('textbox', { name: 'Name' })
+  }
+
+  it('renames only the chosen tournament', async () => {
+    vi.mocked(renameTournament).mockResolvedValue({ ...makeTournament(2), name: 'Finale' })
+    renderHome([makeTournament(1), makeTournament(2)])
+
+    const input = await openRename(2)
+    expect(input).toHaveValue('Turnier 2')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'Finale{Enter}')
+
+    expect(renameTournament).toHaveBeenCalledExactlyOnceWith(2, 'Finale')
+    expect(await screen.findByText('Finale')).toBeInTheDocument()
+    expect(screen.getByText('Turnier 1')).toBeInTheDocument()
+    expect(screen.queryByText('Turnier 2')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('shows the date again if the name is removed', async () => {
+    vi.mocked(renameTournament).mockResolvedValue({ ...makeTournament(1), name: null })
+    renderHome([makeTournament(1)])
+    await userEvent.clear(await openRename(1))
+    await userEvent.click(screen.getByRole('button', { name: 'Speichern' }))
+    expect(renameTournament).toHaveBeenCalledExactlyOnceWith(1, '')
+    expect(await screen.findByText('Turnier vom 24.12.2026, 18:00')).toBeInTheDocument()
+  })
+
+  it.each(['{Escape}', 'cancel'])('keeps the name after leaving with %s', async (way) => {
+    renderHome([makeTournament(1)])
+    await userEvent.type(await openRename(1), ' neu')
+    if (way === 'cancel') await userEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    else await userEvent.keyboard(way)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(renameTournament).not.toHaveBeenCalled()
+    expect(screen.getByText('Turnier 1')).toBeInTheDocument()
+  })
+
+  it('keeps the dialog and the typed name if renaming fails', async () => {
+    vi.mocked(renameTournament).mockRejectedValue(new Error('Server nicht erreichbar'))
+    renderHome([makeTournament(1)])
+    const input = await openRename(1)
+    await userEvent.type(input, ' neu{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server nicht erreichbar')
+    expect(input).toHaveValue('Turnier 1 neu')
+    expect(screen.getByRole('button', { name: 'Speichern' })).toBeEnabled()
   })
 
   it('says that there are no tournaments yet', async () => {

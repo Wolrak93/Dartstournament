@@ -145,6 +145,35 @@
   white-space: nowrap;
 }
 
+.tournament-card__title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tournament-card__rename {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: -8px 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #9ca3af;
+  cursor: pointer;
+}
+
+.tournament-card__rename:hover {
+  color: #f3f4f6;
+}
+
+.tournament-card__rename:focus-visible {
+  outline: 2px solid #a78bfa;
+}
+
 .tournament-card__meta {
   font-size: 0.85rem;
   color: #9ca3af;

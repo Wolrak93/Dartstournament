@@ -1,22 +1,16 @@
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from app.schemas.text import optional_text
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
 ]
 Titles = Annotated[int, Field(ge=0, le=99)]
 Pin = Annotated[str, Field(pattern=r"^[0-9]{4}$")]
-
-
-def _optional_text(max_length: int) -> object:
-    """Trimmed text; an empty one is stored as None."""
-    constraints = StringConstraints(strip_whitespace=True, max_length=max_length)
-    return Annotated[str, constraints, AfterValidator(lambda text: text or None)] | None
-
-
-Nickname = _optional_text(50)
-LongText = _optional_text(200)
+Nickname = optional_text(50)
+LongText = optional_text(200)
 
 
 class PlayerCreate(BaseModel):

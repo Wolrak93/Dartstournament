@@ -65,6 +65,7 @@ describe('API client', () => {
     [() => client.createTournament(newTournament), 'POST', '/tournaments', newTournament],
     [() => client.startTournament(2), 'POST', '/tournaments/2/start'],
     [() => client.cloneTournament(2), 'POST', '/tournaments/2/clone'],
+    [() => client.renameTournament(2, 'Finale'), 'PATCH', '/tournaments/2', { name: 'Finale' }],
     [() => client.deleteTournament(2), 'DELETE', '/tournaments/2'],
   ]
 

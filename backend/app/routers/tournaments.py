@@ -37,6 +37,7 @@ from app.repositories.tournament_repo import (
 from app.repositories.visit_repo import list_visits_by_match
 from app.routers.admin import require_admin
 from app.schemas.match import MatchRead
+from app.schemas.text import optional_text
 from app.schemas.tournament import TournamentPlayerRead, TournamentRead
 from app.services.handicap import compute_doubles_handicap, compute_singles_handicap
 from app.services.match import get_leg_score
@@ -55,6 +56,10 @@ router = APIRouter(prefix="/tournaments", tags=["tournaments"])
 VORRUNDE_BASE_SCORE = 301
 KO_BASE_SCORE = 501
 
+MAX_NAME_LENGTH = 60
+COPY_SUFFIX = " - Kopie"
+TournamentName = optional_text(MAX_NAME_LENGTH)
+
 
 # ---------------------------------------------------------------------------
 # Request / Response schemas local to this module
@@ -64,7 +69,11 @@ KO_BASE_SCORE = 501
 class TournamentCreateRequest(BaseModel):
     player_ids: list[int] = Field(..., min_length=9, max_length=13)
     mode: TournamentMode = TournamentMode.swiss
-    name: str | None = None
+    name: TournamentName = None
+
+
+class TournamentRenameRequest(BaseModel):
+    name: TournamentName  # without a name, the date is shown
 
 
 class TournamentDetailRead(BaseModel):
@@ -169,6 +178,22 @@ async def list_tournaments(
     return [TournamentRead.model_validate(t) for t in tournaments]
 
 
+@router.patch(
+    "/{tournament_id}",
+    response_model=TournamentRead,
+    dependencies=[Depends(require_admin)],
+)
+async def rename_tournament(
+    tournament_id: int,
+    body: TournamentRenameRequest,
+    db: AsyncSession = Depends(get_db),
+) -> TournamentRead:
+    tournament = await _get_tournament_or_404(db, tournament_id)
+    tournament.name = body.name
+    await db.commit()
+    return TournamentRead.model_validate(tournament)
+
+
 @router.delete(
     "/{tournament_id}", status_code=204, dependencies=[Depends(require_admin)]
 )
@@ -196,7 +221,7 @@ async def clone_tournament(
     tp_rows = await list_tournament_players(db, tournament_id)
 
     original_name = original.name or f"Turnier {tournament_id}"
-    new_name = f"{original_name} - Kopie"
+    new_name = original_name[: MAX_NAME_LENGTH - len(COPY_SUFFIX)] + COPY_SUFFIX
 
     # 1. Tournament (preserve status so the clone is an exact snapshot)
     new_tournament = Tournament(
