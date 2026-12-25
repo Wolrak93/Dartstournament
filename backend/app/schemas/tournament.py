@@ -1,8 +1,12 @@
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.models.tournament import TournamentMode, TournamentStatus
+
+# SQLite stores UTC without a time zone. Browsers would take that for local time.
+UtcDatetime = Annotated[datetime, AfterValidator(lambda t: t.replace(tzinfo=UTC))]
 
 
 class TournamentCreate(BaseModel):
@@ -20,7 +24,7 @@ class TournamentRead(BaseModel):
 
     id: int
     name: str | None
-    created_at: datetime
+    created_at: UtcDatetime
     player_count: int
     mode: TournamentMode
     status: TournamentStatus

@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import HomeScreen from '../screens/HomeScreen'
 import { TournamentProvider, useTournament } from '../contexts/TournamentContext'
 import type { Tournament, TournamentStatus } from '../api/types'
@@ -24,7 +24,7 @@ function makeTournament(id: number, status: TournamentStatus = 'vorrunde'): Tour
   return {
     id,
     name: `Turnier ${id}`,
-    created_at: '2026-12-24T18:00:00',
+    created_at: '2026-12-24T23:03:00Z',
     player_count: 9,
     mode: 'swiss',
     status,
@@ -58,7 +58,10 @@ describe('HomeScreen', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     localStorage.clear()
+    vi.stubEnv('TZ', 'Europe/Berlin')
   })
+
+  afterEach(() => vi.unstubAllEnvs())
 
   it.each<[TournamentStatus, string]>([
     ['pending', 'setup 2'],
@@ -144,7 +147,7 @@ describe('HomeScreen', () => {
     await userEvent.clear(await openRename(1))
     await userEvent.click(screen.getByRole('button', { name: 'Speichern' }))
     expect(renameTournament).toHaveBeenCalledExactlyOnceWith(1, '')
-    expect(await screen.findByText('Turnier vom 24.12.2026, 18:00')).toBeInTheDocument()
+    expect(await screen.findByText('Turnier vom 25.12.2026, 00:03')).toBeInTheDocument()
   })
 
   it.each(['{Escape}', 'cancel'])('keeps the name after leaving with %s', async (way) => {
