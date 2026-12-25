@@ -4,7 +4,9 @@ import { lockAdmin } from '../admin/adminAuth'
 import ChangePinDialog from '../admin/ChangePinDialog'
 import { getTournaments, cloneTournament, deleteTournament } from '../api/client'
 import type { Tournament, TournamentStatus } from '../api/types'
+import RenameTournamentDialog from '../components/RenameTournamentDialog'
 import { useTournament } from '../contexts/TournamentContext'
+import { defaultTournamentName, formatDate } from '../utils/tournamentName'
 import './HomeScreen.css'
 
 function statusLabel(status: TournamentStatus): string {
@@ -33,17 +35,6 @@ function targetRoute(status: TournamentStatus): string {
   }
 }
 
-function formatDate(isoString: string): string {
-  const d = new Date(isoString)
-  return d.toLocaleDateString('de-DE', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 export default function HomeScreen() {
   const navigate = useNavigate()
   const { tournamentId, setTournamentId } = useTournament()
@@ -53,6 +44,7 @@ export default function HomeScreen() {
   const [cloningId, setCloningId] = useState<number | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
+  const [renaming, setRenaming] = useState<Tournament | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [isChangingPin, setIsChangingPin] = useState(false)
 
@@ -80,6 +72,9 @@ export default function HomeScreen() {
       setCloningId(null)
     }
   }
+
+  const handleRenamed = (renamed: Tournament) =>
+    setTournaments((prev) => prev.map((t) => (t.id === renamed.id ? renamed : t)))
 
   const handleDeleteConfirm = async () => {
     if (confirmDeleteId === null) return
@@ -146,9 +141,28 @@ export default function HomeScreen() {
             {tournaments.map((t) => (
               <li key={t.id} className="tournament-card">
                 <div className="tournament-card__info">
-                  <span className="tournament-card__name">
-                    {t.name ?? `Turnier vom ${formatDate(t.created_at)}`}
-                  </span>
+                  <div className="tournament-card__title">
+                    <span className="tournament-card__name">
+                      {t.name ?? defaultTournamentName(t)}
+                    </span>
+                    <button
+                      type="button"
+                      className="tournament-card__rename"
+                      aria-label={`${t.name ?? defaultTournamentName(t)} umbenennen`}
+                      title="Umbenennen"
+                      onClick={() => setRenaming(t)}
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                        <path
+                          d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                  </div>
                   <span className="tournament-card__meta">
                     {t.player_count} Spieler &middot; {t.mode === 'swiss' ? 'Swiss' : 'Feste Auslosung'}
                     &middot; {formatDate(t.created_at)}
@@ -188,6 +202,14 @@ export default function HomeScreen() {
             ))}
           </ul>
         </section>
+      )}
+
+      {renaming !== null && (
+        <RenameTournamentDialog
+          tournament={renaming}
+          onRenamed={handleRenamed}
+          onClose={() => setRenaming(null)}
+        />
       )}
 
       {isChangingPin && <ChangePinDialog onClose={() => setIsChangingPin(false)} />}

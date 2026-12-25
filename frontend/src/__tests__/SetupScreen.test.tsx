@@ -127,6 +127,19 @@ describe('SetupScreen', () => {
     expect(startTournament).toHaveBeenCalledWith(42)
   })
 
+  it.each([
+    ['  Weihnachten 2026 ', 'Weihnachten 2026'],
+    ['   ', undefined],
+  ])('creates the tournament with the name "%s"', async (typed, name) => {
+    vi.mocked(getPlayers).mockResolvedValue(makePlayers(9))
+    vi.mocked(createTournament).mockRejectedValue(new Error('Stop'))
+    renderSetup()
+    for (const checkbox of await screen.findAllByRole('checkbox')) await userEvent.click(checkbox)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name (optional)' }), typed)
+    await userEvent.click(screen.getByRole('button', { name: 'Turnier starten' }))
+    expect(vi.mocked(createTournament).mock.calls[0][0].name).toBe(name)
+  })
+
   it('mode toggle switches between Swiss and Feste Auslosung', async () => {
     vi.mocked(getPlayers).mockResolvedValue(makePlayers(3))
 

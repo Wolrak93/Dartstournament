@@ -209,6 +209,10 @@ export const createTournament = (body: TournamentCreateRequest): Promise<Tournam
 export const cloneTournament = (tournamentId: number): Promise<Tournament> =>
   apiAdmin<Tournament>('POST', `/tournaments/${tournamentId}/clone`)
 
+// An empty name removes the name; the date is shown instead.
+export const renameTournament = (tournamentId: number, name: string): Promise<Tournament> =>
+  apiAdmin<Tournament>('PATCH', `/tournaments/${tournamentId}`, { name })
+
 export const startTournament = (tournamentId: number): Promise<unknown> =>
   apiAdmin<unknown>('POST', `/tournaments/${tournamentId}/start`)
 

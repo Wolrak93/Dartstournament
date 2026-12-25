@@ -100,6 +100,64 @@ def test_create_tournament_duplicate_players(client):
 
 
 # ---------------------------------------------------------------------------
+# Tournament names
+# ---------------------------------------------------------------------------
+
+
+def _create_tournament(client, **fields) -> dict:
+    ids = _create_players(client, PLAYER_NAMES)
+    response = client.post("/tournaments", json={"player_ids": ids, **fields})
+    assert response.status_code == 201
+    return response.json()
+
+
+def _listed_names(client) -> list[str | None]:
+    return [t["name"] for t in client.get("/tournaments").json()]
+
+
+@pytest.mark.parametrize(
+    ("sent", "stored"),
+    [("  Weihnachten 2026 ", "Weihnachten 2026"), ("   ", None), (None, None)],
+)
+def test_the_name_is_trimmed_and_optional(client, sent, stored):
+    created = _create_tournament(client, name=sent)
+    assert created["name"] == stored
+
+    client.patch(f"/tournaments/{created['id']}", json={"name": "Other"})
+    renamed = client.patch(f"/tournaments/{created['id']}", json={"name": sent})
+    assert (renamed.status_code, renamed.json()["name"]) == (200, stored)
+    assert _listed_names(client) == [stored]
+
+
+def test_a_running_tournament_can_be_renamed(client):
+    tid = _create_tournament(client)["id"]
+    client.post(f"/tournaments/{tid}/start")
+    renamed = client.patch(f"/tournaments/{tid}", json={"name": "Finale"}).json()
+    assert (renamed["name"], renamed["status"]) == ("Finale", "vorrunde")
+
+
+def test_a_name_has_at_most_60_characters(client):
+    tid = _create_tournament(client, name="x" * 60)["id"]
+    response = client.patch(f"/tournaments/{tid}", json={"name": "y" * 61})
+    assert response.status_code == 422
+    assert _listed_names(client) == ["x" * 60]
+
+
+def test_renaming_needs_a_name_and_a_tournament(client):
+    tid = _create_tournament(client, name="Finale")["id"]
+    assert client.patch(f"/tournaments/{tid}", json={}).status_code == 422
+    assert _listed_names(client) == ["Finale"]
+    unknown = client.patch("/tournaments/9999", json={"name": "Finale"})
+    assert unknown.status_code == 404
+
+
+def test_the_name_of_a_copy_is_not_too_long(client):
+    tid = _create_tournament(client, name="x" * 60)["id"]
+    copy = client.post(f"/tournaments/{tid}/clone").json()
+    assert copy["name"] == "x" * 52 + " - Kopie"
+
+
+# ---------------------------------------------------------------------------
 # GET /tournaments/{id}
 # ---------------------------------------------------------------------------
 
