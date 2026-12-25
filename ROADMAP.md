@@ -142,7 +142,7 @@ Tasks:
 - [x] Standard checkout suggestions in the style of the personal ones: all darts of the visit and the rest ("T20 T20 T19 → Rest 40") instead of "No Finish (T20)", for Double-Out and Single-Out
 - [x] Bull throw with a phone referee: different marks for the best player and the best opponent on the phone; the selection appears live on the main screen, which opens with the first tap; in doubles the result also names the second thrower
 - [x] Phone referee: volunteering is only possible once the main screen has opened the bull throw of the match (in KO and Lightning after the walk-on) or the Rumble; also for Joachim
-- [ ] Phone: an expired login leads to the login page automatically instead of "Spiele konnten nicht geladen werden" (on every page and also for the referee)
+- [x] Phone: an expired login leads to the login page automatically instead of "Spiele konnten nicht geladen werden" (on every page and also for the referee)
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
