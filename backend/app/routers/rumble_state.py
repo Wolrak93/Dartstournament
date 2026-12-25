@@ -47,6 +47,7 @@ async def build_rumble_state(
                 remaining=p.remaining,
                 visits_left=p.visits_left,
                 is_safe=p.is_safe,
+                last_checkout=p.last_checkout,
                 out_position=p.out_position,
             )
             for p in state.players

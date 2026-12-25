@@ -12,7 +12,7 @@ import type { PendingDart, RumblePlayer, RumbleState } from '../../api/types'
 import { useWebSocket } from '../../hooks/useWebSocket'
 import { currentCheckoutText } from '../../utils/checkout'
 import { toVisitRequest, type DartField } from '../../utils/dartFields'
-import { remainingText, visitsLeftText } from '../../utils/rumble'
+import { neededText, remainingText, visitsLeftText } from '../../utils/rumble'
 import { getStoredPlayerId } from '../mobileAuth'
 import DartPad, { type PendingScore } from './DartPad'
 import { RefereeFooter, RefereeLoading, RoleLost } from './RefereeParts'
@@ -46,8 +46,8 @@ function Task({ state, player, pending }: TaskProps) {
           </span>
         </div>
         <div className="referee-score">
-          <span className="referee-score-name">Hürde</span>
-          <span className="referee-score-points">{state.hurdle}</span>
+          <span className="referee-score-name">{isFinishing ? 'Finish' : 'Hürde'}</span>
+          <span className="referee-score-points">{player.target ?? state.hurdle}</span>
         </div>
       </div>
       <p className="referee-throw">
@@ -58,7 +58,11 @@ function Task({ state, player, pending }: TaskProps) {
             {checkout !== null && ` · ${checkout}`}
           </>
         ) : (
-          <strong>{`${player.name} braucht ${needed}`}</strong>
+          <strong>
+            {pending.count > 0
+              ? `${player.name} · ${neededText(state.hurdle, pending.total)}`
+              : `${player.name} braucht ${needed}`}
+          </strong>
         )}
       </p>
     </>

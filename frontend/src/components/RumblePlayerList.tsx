@@ -53,12 +53,14 @@ export default function RumblePlayerList({
                   </span>
                   <span className="rumble-score">
                     {player.remaining !== null
-                      ? remainingText(player.remaining, isCurrent ? pendingTotal : 0)
+                      ? remainingText(player.remaining, isCurrent ? pendingTotal : 0, player.target)
                       : `braucht ${state.hurdle + 1}+`}
                   </span>
                   <span className="rumble-note">
                     {isFinishing && visitsLeftText(player.visits_left)}
-                    {player.is_safe && <span className="rumble-safe">SAFE</span>}
+                    {player.is_safe && (
+                      <span className="rumble-safe">{`SAFE (${player.last_checkout})`}</span>
+                    )}
                   </span>
                 </>
               )}

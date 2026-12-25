@@ -248,6 +248,21 @@ def test_checkout_eliminates(client: TestClient):
     assert [p["out_position"] for p in state["players"]] == [None] + [1] * 6
 
 
+def test_last_checkout_of_a_safe_player(client: TestClient):
+    rumble_id, _, _ = _rumble(client)
+    order = _order(client, rumble_id)
+    _start_rumble(client, rumble_id)
+    _throw(client, rumble_id, "D20")
+    _throw(client, rumble_id, "T20")  # stays in with a number of their own
+    for _ in order[2:]:
+        _throw(client, rumble_id)
+    _throw(client, rumble_id, "D20")
+
+    first, second, *_ = _rumble_state(client, rumble_id)["players"]
+    assert (first["is_safe"], first["last_checkout"]) == (True, 40)
+    assert (second["is_safe"], second["last_checkout"]) == (False, 0)
+
+
 def test_repeated_checkout_counts_once(client: TestClient):
     rumble_id, _, _ = _rumble(client)
     order = _play_until_checkout(client, rumble_id)

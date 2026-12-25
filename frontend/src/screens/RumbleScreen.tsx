@@ -13,6 +13,7 @@ import {
 import type {
   PendingDart,
   Player,
+  RumblePlayer,
   RumbleState,
   RumbleVisitResult,
   SpecialEventItem,
@@ -26,6 +27,7 @@ import { useAudio } from '../hooks/useAudio'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import { currentCheckoutText } from '../utils/checkout'
 import { toVisitRequest, type DartField } from '../utils/dartFields'
+import { neededText } from '../utils/rumble'
 import './ScoreEntryScreen.css'
 import './RumbleScreen.css'
 
@@ -33,6 +35,38 @@ const NO_DARTS = { total: 0, count: 0 }
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback
+}
+
+/** The big number: the own rest in finish mode, otherwise the hurdle. */
+function StageNumber({
+  hurdle,
+  current,
+  pendingTotal,
+}: {
+  hurdle: number
+  current: RumblePlayer | undefined
+  pendingTotal: number
+}) {
+  let label = 'Hürde'
+  let value = hurdle
+  const isFinishing = current != null && current.remaining !== null
+  if (isFinishing) {
+    const left = current.remaining! - pendingTotal
+    // After an overthrow, the rest from before the visit counts again.
+    value = left < 0 ? current.remaining! : left
+    if (left < 0) label = 'Überworfen'
+    else label = left === current.target ? 'Finish' : `Rest von ${current.target}`
+  }
+  return (
+    <div
+      className={`rumble-number${isFinishing ? ' rumble-number--finish' : ''}`}
+      aria-label={`${label} ${value}`}
+      role="group"
+    >
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  )
 }
 
 /** Main screen of the Rumble: hurdle, status of all players and the dart entry. */
@@ -282,15 +316,21 @@ export default function RumbleScreen() {
 
         <div className="rumble-stage">
           <h1 className="rumble-title">Rumble</h1>
-          <div className="rumble-hurdle" aria-label={`Hürde ${state.hurdle}`} role="group">
-            <span>Hürde</span>
-            <strong>{state.hurdle}</strong>
-          </div>
+          <StageNumber hurdle={state.hurdle} current={current} pendingTotal={pending.total} />
           {isRunning && current != null && (
             <div className="rumble-thrower">
               <span className="rumble-thrower-name">{`${current.name} wirft`}</span>
-              {current.remaining === null && pending.count > 0 && (
-                <span className="rumble-thrown">{`${pending.total} geworfen`}</span>
+              {current.remaining === null && (
+                <>
+                  <span
+                    className={`rumble-needed${pending.total > state.hurdle ? ' rumble-needed--done' : ''}`}
+                  >
+                    {neededText(state.hurdle, pending.total)}
+                  </span>
+                  {pending.count > 0 && (
+                    <span className="rumble-thrown">{`${pending.total} geworfen`}</span>
+                  )}
+                </>
               )}
               {checkout !== null && (
                 <span className="score-checkout" aria-label="Checkout-Vorschlag" role="note">

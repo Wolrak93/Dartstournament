@@ -13,6 +13,7 @@ class RumblePlayerRead(BaseModel):
     remaining: int | None  # None in setup mode
     visits_left: int
     is_safe: bool
+    last_checkout: int  # 0 before the first; decides who is out if all are safe
     out_position: int | None  # 1 = first out; players out together share it
 
 

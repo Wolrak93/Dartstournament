@@ -8,6 +8,7 @@ export function makeRumblePlayer(overrides: Partial<RumblePlayer> = {}): RumbleP
     remaining: null,
     visits_left: 0,
     is_safe: false,
+    last_checkout: 0,
     out_position: null,
     ...overrides,
   }
@@ -64,7 +65,7 @@ export function makeFinishedRumble(overrides: Partial<RumbleState> = {}): Rumble
     players: [
       makeRumblePlayer({ out_position: 2 }),
       makeRumblePlayer({ player_id: 2, name: 'Ben', out_position: 1 }),
-      makeRumblePlayer({ player_id: 3, name: 'Cem', is_safe: true }),
+      makeRumblePlayer({ player_id: 3, name: 'Cem', is_safe: true, last_checkout: 60 }),
       makeRumblePlayer({ player_id: 4, name: 'Dora', out_position: 1 }),
     ],
     ...overrides,
