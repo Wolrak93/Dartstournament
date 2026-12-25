@@ -137,18 +137,18 @@ def _book(
 
 def test_rumble_odds():
     odds = compute_rumble_odds(_book(None, (9, 1, 100)))
-    assert odds == pytest.approx({1: 3.0} | dict.fromkeys(range(2, 8), 9.0))
+    assert odds == pytest.approx({1: 170 / 110} | dict.fromkeys(range(2, 8), 17.0))
 
 
 def test_rumble_winner_gets_both_shares():
-    # Pot 550, of which 200 are on the winner
-    book = _book(1, (1, 1, 100), (9, 1, 50), (8, 2, 50))
-    payouts = {(1, True): 13750, (1, False): 27500, (9, False): 13750}
+    # Pot 320, of which 160 are on the winner
+    book = _book(1, (1, 1, 100), (9, 1, 50), (8, 2, 100))
+    payouts = {(1, True): 2000, (1, False): 20000, (9, False): 10000}
     assert compute_rumble_payouts(book) == payouts
 
 
 def test_rumble_winner_takes_the_pot_if_nobody_bet_on_them():
-    assert compute_rumble_payouts(_book(3, (9, 1, 100))) == {(3, True): 45000}
+    assert compute_rumble_payouts(_book(3, (9, 1, 100))) == {(3, True): 17000}
 
 
 def test_undecided_rumble_pays_nothing():
@@ -163,12 +163,12 @@ def test_rumble_payouts_add_up_to_the_pot():
             for player in range(1, 15)
         ]
         book = _book(rng.randint(1, 11), *bets, participants=11)
-        pot = 11 * 50 + sum(amount for _, _, amount in bets)
+        pot = 11 * 10 + sum(amount for _, _, amount in bets)
         assert sum(compute_rumble_payouts(book).values()) == pot * 100
 
 
 def test_accounts_include_the_rumble():
-    bets = ((1, 1, 100), (9, 1, 50), (8, 2, 50))
+    bets = ((1, 1, 100), (9, 1, 50), (8, 2, 100))
     match_bets = [_bet(ANNA, 1, 100), _bet(BEN, 2, 50)]
     without = compute_accounts([1], [_match()], match_bets)
 
@@ -178,8 +178,8 @@ def test_accounts_include_the_rumble():
     assert accounts[BEN] == without[BEN]
 
     accounts = compute_accounts([1], [_match()], match_bets, _book(1, *bets))
-    assert accounts[9] == Account(available_cents=95_000 + 13_750)
-    assert accounts[8] == Account(available_cents=95_000)
+    assert accounts[9] == Account(available_cents=95_000 + 10_000)
+    assert accounts[8] == Account(available_cents=90_000)
     assert accounts[LARS].available_cents == (
-        without[LARS].available_cents - 10_000 + 13_750 + 27_500
+        without[LARS].available_cents - 10_000 + 2_000 + 20_000
     )

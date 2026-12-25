@@ -21,7 +21,7 @@ _SYSTEM_STAKES = {
     RoundType.lightning: 10,
     RoundType.ko: 50,
 }
-RUMBLE_SYSTEM_STAKE = 50
+RUMBLE_SYSTEM_STAKE = 10
 
 
 @dataclass

@@ -172,7 +172,7 @@ Tasks:
 | Admin PIN | Protects the start page, "Neues Turnier" and the player management; the screens of a running tournament stay open |
 | Tournament on the phones | The one last opened on the main screen, also if it is finished; if it is deleted, the one opened before |
 | Championship titles | Never counted automatically; the titles for the handicap are maintained by hand |
-| System auto-bet | 10 ¥$ (Vorrunde, Lightning), 50 ¥$ (KO) per player per match, 50 ¥$ per participant of the Rumble; not from player budget; the winning players receive its share of the pot |
+| System auto-bet | 10 ¥$ (Vorrunde, Lightning), 50 ¥$ (KO) per player per match, 10 ¥$ per participant of the Rumble; not from player budget; the winning players receive its share of the pot |
 | Bets on the Rumble | One bet per person on the winner, until "Rumble starten"; everybody may bet on every participant, also on themselves |
 | Betting accounts | Fresh 1000 ¥$ per tournament; no loans when broke |
 | Checkout profiles | Optimised for the fewest visits per leg; calculated in the backend, only the profile values are stored |

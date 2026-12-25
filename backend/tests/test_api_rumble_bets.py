@@ -130,7 +130,7 @@ def test_split_is_hidden_until_the_start(client: TestClient):
     _bet_rumble(client, anna, rumble_id, order[0], 100)
 
     view = _betting(client, anna)["rumble"]
-    assert (view["is_open"], view["pot"], view["bet_count"]) == (True, 450, 1)
+    assert (view["is_open"], view["pot"], view["bet_count"]) == (True, 170, 1)
     assert [p["player_id"] for p in view["participants"]] == order
     assert {p["odds"] for p in view["participants"]} == {None}
     assert view["stakes"] == []
@@ -139,7 +139,7 @@ def test_split_is_hidden_until_the_start(client: TestClient):
     view = _betting(client, anna)["rumble"]
     assert (view["is_open"], view["winner_id"]) == (False, None)
     odds = {p["player_id"]: p["odds"] for p in view["participants"]}
-    assert odds == pytest.approx({order[0]: 3.0} | dict.fromkeys(order[1:], 9.0))
+    assert odds == pytest.approx({order[0]: 170 / 110} | dict.fromkeys(order[1:], 17.0))
     assert [(s["name"], s["pick_id"], s["amount"]) for s in view["stakes"]][0] == (
         "Anna",
         order[0],
@@ -177,12 +177,12 @@ def test_result_reaches_the_leaderboard(client: TestClient, events: list):
     # One for the start and one for the result
     assert len(_of_type(events, "tournament", "betting_update")) == 2
 
-    # Pot 550, of which 150 are on the winner
+    # Pot 270, of which 110 are on the winner
     data = _betting(client, _auth(winner))
     assert data["rumble"]["winner_id"] == winner
-    assert data["my_rumble_bet"]["payout"] == 366.67
-    assert data["my_rumble_winnings"] == 183.33
-    assert data["available"] == _total(data, winner) == 1450.0
+    assert data["my_rumble_bet"]["payout"] == 245.45
+    assert data["my_rumble_winnings"] == 24.55
+    assert data["available"] == _total(data, winner) == 1170.0
     assert _total(data, loser) == 900.0
     data = _betting(client, _auth(loser))
     assert data["my_rumble_bet"]["payout"] == 0
@@ -201,7 +201,7 @@ def test_main_screen_shows_the_pot(client: TestClient):
     rumble_id, _, matches = _rumble(client)
     tournament_id = matches[0]["tournament_id"]
     view = client.get(f"/tournaments/{tournament_id}/betting").json()["rumble"]
-    assert (view["rumble_id"], view["pot"], view["bet_count"]) == (rumble_id, 350, 0)
+    assert (view["rumble_id"], view["pot"], view["bet_count"]) == (rumble_id, 70, 0)
 
 
 def test_clone_and_deletion_leave_no_bets(client: TestClient):
