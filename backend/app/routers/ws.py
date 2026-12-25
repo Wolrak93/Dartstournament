@@ -49,12 +49,14 @@ Event protocol (all messages are JSON objects with a "type" field):
   {"type": "bracket_update",   "data": {"tournament_id": <id>}}
                                       — new KO round or changed leg score
   {"type": "matches_update",   "data": {"tournament_id": <id>}}
-                                      — a match was started or reopened
+                                      — a match was opened on the main screen,
+                                        started or reopened
   {"type": "referee_update",   "data": {"tournament_id": <id>, "match_id": <id>}}
   {"type": "match_opened",     "data": {"tournament_id": <id>, "match_id": <id>}}
                                       — bull throw selected or recorded on a phone
   {"type": "rumble_update",    "data": {"tournament_id": <id>, "rumble_id": <id>}}
-                                      — start, elimination or undo
+                                      — opened on the main screen, start,
+                                        elimination or undo
   {"type": "rumble_opened",    "data": {"tournament_id": <id>, "rumble_id": <id>}}
                                       — the Rumble was started on a phone
   {"type": "active_tournament_changed", "data": {"tournament_id": <id or null>}}

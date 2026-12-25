@@ -12,6 +12,7 @@ from app.database import get_db
 from app.exceptions import conflict
 from app.models.match import Match, MatchStatus, RoundType, Visit
 from app.models.player import Player
+from app.models.rumble import Rumble
 from app.models.special_event import EventType, SpecialEvent
 from app.models.tournament import Tournament, TournamentPlayer
 from app.repositories.player_repo import is_name_taken
@@ -42,7 +43,7 @@ from app.schemas.mobile import (
 from app.services.betting import side_of
 from app.services.ko import TOTAL_KO_SPOTS
 from app.services.match import get_leg_score
-from app.services.referee import claim_error
+from app.services.referee import can_have_referee, claim_error
 
 router = APIRouter(prefix="/mobile", tags=["mobile"])
 _bearer = HTTPBearer()
@@ -134,11 +135,13 @@ async def mobile_matches(
     )
 
     def can_referee(
-        referee_id: int | None, status: MatchStatus, *, is_own_game: bool
+        game: Match | Rumble, status: MatchStatus, *, is_own_game: bool
     ) -> bool:
+        referee_id = game.referee_id
         error = claim_error(
             player,
             is_finished=status == MatchStatus.finished,
+            is_opened=can_have_referee(game, status),
             is_own_game=is_own_game,
             referee_id=referee_id,
             participant_ids=participant_ids,
@@ -152,9 +155,7 @@ async def mobile_matches(
         return {
             "referee_id": match.referee_id,
             "referee_name": player_map.get(match.referee_id),
-            "can_referee": can_referee(
-                match.referee_id, match.status, is_own_game=is_own
-            ),
+            "can_referee": can_referee(match, match.status, is_own_game=is_own),
         }
 
     live, upcoming, completed = [], [], []
@@ -205,7 +206,7 @@ async def mobile_matches(
         mobile_rumble = MobileRumble(
             state=await build_rumble_state(db, rumble),
             can_referee=can_referee(
-                rumble.rumble.referee_id,
+                rumble.rumble,
                 rumble.status,
                 is_own_game=player.id in rumble.player_ids,
             ),

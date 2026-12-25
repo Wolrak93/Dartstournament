@@ -22,6 +22,7 @@ from app.routers.rumble import get_rumble_or_404
 from app.schemas.referee import PendingBullThrow, PendingDartsRequest
 from app.services.betting import side_of
 from app.services.referee import (
+    can_have_referee,
     claim_error,
     ensure_bull_throw_possible,
     ensure_current,
@@ -77,7 +78,7 @@ async def _claim(
     player: Player,
     game: Match | Rumble,
     *,
-    is_finished: bool,
+    status: MatchStatus,
     is_own_game: bool,
 ) -> None:
     """Give the role to the player, or raise the reason why they cannot have it."""
@@ -96,7 +97,8 @@ async def _claim(
     participants = await list_tournament_players(db, game.tournament_id)
     error = claim_error(
         player,
-        is_finished=is_finished,
+        is_finished=status == MatchStatus.finished,
+        is_opened=can_have_referee(game, status),
         is_own_game=is_own_game,
         referee_id=game.referee_id,
         participant_ids={entry.player_id for entry in participants},
@@ -159,7 +161,7 @@ async def claim_referee(
         db,
         player,
         match,
-        is_finished=match.status == MatchStatus.finished,
+        status=match.status,
         is_own_game=side_of(match, player.id) is not None,
     )
 
@@ -274,7 +276,7 @@ async def claim_rumble_referee(
         db,
         player,
         game.rumble,
-        is_finished=game.status == MatchStatus.finished,
+        status=game.status,
         is_own_game=player.id in game.player_ids,
     )
 

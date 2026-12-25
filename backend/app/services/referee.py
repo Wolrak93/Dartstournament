@@ -11,7 +11,7 @@ from app.models.player import Player
 from app.models.rumble import Rumble
 from app.schemas.referee import PendingBullThrow
 
-# May take over every game at any time, even the own one.
+# May take over every game that is open on the main screen, even the own one.
 HEAD_REFEREE_NAME = "Joachim"
 
 # Held from the first read to the commit of every request that changes a game (match
@@ -36,10 +36,19 @@ def is_head_referee(player: Player) -> bool:
     return player.name == HEAD_REFEREE_NAME and not player.is_spectator
 
 
+def can_have_referee(game: Match | Rumble, status: MatchStatus) -> bool:
+    """Whether the game was started on the main screen, so that referees can volunteer.
+
+    A running game counts as well, e.g. in a copied tournament.
+    """
+    return game.is_opened or status != MatchStatus.pending
+
+
 def claim_error(
     player: Player,
     *,
     is_finished: bool,
+    is_opened: bool,
     is_own_game: bool,
     referee_id: int | None,
     participant_ids: set[int],
@@ -48,13 +57,21 @@ def claim_error(
 ) -> AppError | None:
     """Reason why the player cannot take the role, or None if they can.
 
-    is_finished, is_own_game, referee_id, referee_name: about the match or Rumble.
+    is_finished, is_opened, is_own_game, referee_id, referee_name: about the match or
+    Rumble; is_opened: see can_have_referee.
     participant_ids: everybody who takes part in the tournament.
     has_other_game: the player is the referee of another unfinished game.
     """
     if is_finished:
         return conflict("Das Spiel ist schon beendet.", "invalid_match_status")
-    if referee_id == player.id or is_head_referee(player):
+    if referee_id == player.id:
+        return None
+    if not is_opened:
+        return conflict(
+            "Das Spiel ist noch nicht auf dem Hauptbildschirm gestartet.",
+            "not_opened",
+        )
+    if is_head_referee(player):
         return None
     if player.id not in participant_ids:
         return forbidden("Gäste können nicht Schiedsrichter sein.", "guest")

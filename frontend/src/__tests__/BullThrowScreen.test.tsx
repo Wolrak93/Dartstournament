@@ -16,6 +16,7 @@ vi.mock('../api/client', () => ({
   playerPhotoUrl: (path: string) => `http://localhost:8000/static/${path}`,
   getMatch: vi.fn(),
   getPlayers: vi.fn(),
+  openMatch: vi.fn(),
   recordBullThrow: vi.fn(),
   startMatch: vi.fn(),
   getBetting: vi.fn(),
@@ -29,6 +30,7 @@ import {
   getBetting,
   getMatch,
   getPlayers,
+  openMatch,
   recordBullThrow,
   startMatch,
 } from '../api/client'
@@ -102,6 +104,26 @@ describe('BullThrowScreen', () => {
     })
     vi.mocked(getBetting).mockResolvedValue(makeOverview({ matches: [makeBettingMatch()] }))
     vi.mocked(startMatch).mockResolvedValue({})
+    vi.mocked(openMatch).mockResolvedValue()
+  })
+
+  it('lets referees volunteer from now on', async () => {
+    vi.mocked(getMatch).mockResolvedValue(makeMatch())
+    vi.mocked(getPlayers).mockResolvedValue([makePlayer(10, 'Lars'), makePlayer(20, 'Mike')])
+    renderBullThrow()
+    await screen.findByText('Lars')
+    expect(openMatch).toHaveBeenCalledTimes(1)
+    expect(openMatch).toHaveBeenCalledWith(1)
+  })
+
+  it('stays usable if the phones cannot be told', async () => {
+    vi.mocked(openMatch).mockRejectedValue(new Error('offline'))
+    vi.mocked(getMatch).mockResolvedValue(makeMatch())
+    vi.mocked(getPlayers).mockResolvedValue([makePlayer(10, 'Lars'), makePlayer(20, 'Mike')])
+    renderBullThrow()
+    await userEvent.click(await screen.findByText('Lars'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Auswerten' })).toBeEnabled()
   })
 
   it('renders both player names after loading', async () => {

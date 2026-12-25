@@ -18,6 +18,10 @@ class Rumble(Base):
         Integer, ForeignKey("tournaments.id"), nullable=False, unique=True
     )
     is_started: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The main screen has shown the Rumble: from now on, a referee can volunteer.
+    is_opened: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0"
+    )
     # Referee on the phone; None: the Rumble is entered on the laptop.
     referee_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("players.id"), nullable=True
