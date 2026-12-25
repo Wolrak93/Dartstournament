@@ -138,6 +138,7 @@ Tasks:
 - [x] Start page: show the creation time of a tournament in local time instead of UTC
 - [x] Bull throw: "Reset" for a wrong selection instead of "Unentschieden" (main screen and phone); a tie is thrown again before the entry
 - [x] Phones show the tournament that was last opened on the main screen ("Fortsetzen", new or cloned) instead of the newest one, and switch without a reload
+- [ ] "Game on" sound without delay: create the audio elements only when they are played instead of all 183 when a match is opened
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
