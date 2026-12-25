@@ -145,7 +145,7 @@ Tasks:
 - [x] Phone: an expired login leads to the login page automatically instead of "Spiele konnten nicht geladen werden" (on every page and also for the referee)
 - [x] Main screen in a match: use the whole screen (larger scores, live score, checkout and names, with a phone referee and with the entry on the main screen) and a popup when Single-Out begins (Lightning Round: right at the start)
 - [x] Winner song: when a KO match (quarter-final, semi-final, final) or the Rumble is won, the main screen plays the music of the winner after the "gewonnen" sound, until the screen is left or the last visit is corrected; not after a single leg of the final, not in the Vorrunde or the Lightning Round
-- [ ] Rumble display and pot: system bet of 10 ¥$ instead of 50 ¥$ per participant; in setup mode the points still needed in this visit ("noch min 13"); in finish mode the own rest instead of the hurdle as the big number; "Rest 8 von 28" once a finish has begun; "SAFE (33)" with the last checkout; players who would be out are marked in red while the current player can still finish in this visit
+- [x] Rumble display and pot: system bet of 10 ¥$ instead of 50 ¥$ per participant; in setup mode the points still needed in this visit ("noch min 13"); in finish mode the own rest instead of the hurdle as the big number; "Rest 8 von 28" once a finish has begun; "SAFE (33)" with the last checkout; players who would be out are marked in red while the current player can still finish in this visit
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
