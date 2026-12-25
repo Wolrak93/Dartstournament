@@ -507,12 +507,105 @@ describe('ScoreEntryScreen', () => {
     // Initial server suggestion shown
     expect(screen.getByText('T20 T20 S3')).toBeInTheDocument()
 
+    // The entry is blocked while the Single-Out popup is shown
+    await waitFor(() => expect(screen.getByRole('button', { name: '20' })).toBeEnabled(), {
+      timeout: 4000,
+    })
+
     // Enter single 20 (label "20", value 20) as first dart
     await user.click(screen.getByRole('button', { name: '20' }))
 
     // Checkout should now show a setup for remaining=103, 2 darts left
     expect(screen.getByText('T20 T14 → Rest 1')).toBeInTheDocument()
     expect(screen.queryByText('T20 T20 S3')).not.toBeInTheDocument()
+  })
+
+  // ---- single-out popup -------------------------------------------------------------
+
+  describe('Single-Out popup', () => {
+    const popup = () => screen.queryByText('Single-Out!')
+    const popupGone = () =>
+      waitFor(() => expect(popup()).not.toBeInTheDocument(), { timeout: 4000 })
+    const serveState = (overrides: Partial<MatchStateResponse>) =>
+      vi.mocked(getMatchState).mockResolvedValue(makeMatchState(overrides))
+    const update = (overrides: object = {}) =>
+      emit('score_update', {
+        source: 'phone', player_id: 20, total: 60, is_bust: false, leg_finished: false,
+        match_finished: false, winner_id: null, special_events: [], ...overrides,
+      })
+
+    it('appears once when Single-Out begins', async () => {
+      serveState({ visit_count_p1: 14, visit_count_p2: 14 })
+      renderScoreEntry()
+      await waitForLoaded()
+      expect(popup()).not.toBeInTheDocument()
+
+      serveState({ visit_count_p1: 15, visit_count_p2: 15, single_out_mode: true })
+      await update()
+      expect(popup()).toBeInTheDocument()
+      await popupGone()
+
+      serveState({ visit_count_p1: 16, visit_count_p2: 15, single_out_mode: true })
+      await update()
+      expect(popup()).not.toBeInTheDocument()
+    })
+
+    it('appears after the special events of the last Double-Out visit', async () => {
+      serveState({ visit_count_p1: 15, visit_count_p2: 14 })
+      renderScoreEntry()
+      await waitForLoaded()
+
+      serveState({ visit_count_p1: 15, visit_count_p2: 15, single_out_mode: true })
+      await update({
+        special_events: [{ event_type: 'bull', bonus_value: 25, count: 1, tournament_count: 1 }],
+      })
+      expect(screen.getByRole('status')).toHaveTextContent('Bull')
+      expect(popup()).not.toBeInTheDocument()
+      expect(await screen.findByText('Single-Out!', {}, { timeout: 3000 })).toBeInTheDocument()
+    })
+
+    it('appears right at the start of a Lightning Round match', async () => {
+      vi.mocked(getMatch).mockResolvedValue(makeMatch({ round_type: 'lightning' }))
+      serveState({ round_type: 'lightning', single_out_mode: true })
+      renderScoreEntry()
+      expect(await screen.findByText('Single-Out!')).toBeInTheDocument()
+    })
+
+    it('appears again if a correction leads back to Double-Out', async () => {
+      serveState({ visit_count_p1: 15, visit_count_p2: 15, single_out_mode: true })
+      renderScoreEntry()
+      await waitForLoaded()
+      await popupGone()
+
+      serveState({ visit_count_p1: 15, visit_count_p2: 14, current_player_id: 20 })
+      await emit('visit_undone')
+      serveState({ visit_count_p1: 15, visit_count_p2: 15, single_out_mode: true })
+      await update()
+      expect(popup()).toBeInTheDocument()
+    })
+
+    it('does not appear for a finished match or after its last visit is corrected', async () => {
+      const lightning = { round_type: 'lightning', single_out_mode: true } as const
+      vi.mocked(getMatch).mockResolvedValue(makeMatch({ round_type: 'lightning' }))
+      serveState(lightning)
+      renderScoreEntry()
+      await waitForLoaded()
+      await popupGone()
+
+      vi.mocked(getMatch).mockResolvedValue(
+        makeMatch({ round_type: 'lightning', status: 'finished', winner_id: 10 }),
+      )
+      serveState({ ...lightning, status: 'finished', current_player_id: null })
+      await update({ leg_finished: true, match_finished: true, winner_id: 10 })
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(popup()).not.toBeInTheDocument()
+
+      vi.mocked(getMatch).mockResolvedValue(makeMatch({ round_type: 'lightning' }))
+      serveState(lightning)
+      await emit('visit_undone')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(popup()).not.toBeInTheDocument()
+    })
   })
 
   // ---- personal checkout plan -------------------------------------------------------
