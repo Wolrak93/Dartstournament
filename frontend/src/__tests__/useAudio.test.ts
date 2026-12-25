@@ -19,26 +19,22 @@ vi.mock('../api/client', () => ({
 
 interface AudioInstance {
   src: string
-  preload: string
-  currentTime: number
   play: ReturnType<typeof vi.fn>
   pause: ReturnType<typeof vi.fn>
-  onerror: (() => void) | null
 }
 
 let audioInstances: AudioInstance[]
+let playResult: () => Promise<void>
 
 beforeEach(() => {
   audioInstances = []
+  playResult = () => Promise.resolve()
 
   // Use a regular function (not an arrow function) so it can act as a constructor.
   const AudioMock = vi.fn(function (this: AudioInstance, src: string) {
     this.src = src
-    this.preload = 'none'
-    this.currentTime = 0
-    this.play = vi.fn().mockResolvedValue(undefined)
+    this.play = vi.fn(() => playResult())
     this.pause = vi.fn()
-    this.onerror = null
     audioInstances.push(this)
   })
 
@@ -54,15 +50,17 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('useAudio', () => {
-  it('preloads audio elements for scores 0–180 and named sounds on mount', () => {
-    renderHook(() => useAudio())
+  // The browser prepares audio elements one after the other. With one element per
+  // sound, "Game on" had to wait more than ten seconds behind all the scores.
+  it('creates only the audio element that is played', () => {
+    const { result } = renderHook(() => useAudio())
+    expect(audioInstances).toHaveLength(0)
 
-    // 181 score files (0–180) + 2 named files (gewonnen, gameon)
-    expect(audioInstances).toHaveLength(183)
-    expect(audioInstances.some((a) => a.src.endsWith('/180.mp3'))).toBe(true)
-    expect(audioInstances.some((a) => a.src.endsWith('/0.mp3'))).toBe(true)
-    expect(audioInstances.some((a) => a.src.endsWith('/gewonnen.mp3'))).toBe(true)
-    expect(audioInstances.some((a) => a.src.endsWith('/gameon.mp3'))).toBe(true)
+    act(() => {
+      result.current.playGameOn()
+    })
+
+    expect(audioInstances.map((a) => a.src)).toEqual(['http://localhost:8000/sounds/gameon.mp3'])
   })
 
   it('playGameOn plays gameon.mp3', () => {
@@ -87,12 +85,6 @@ describe('useAudio', () => {
     const audioWin = audioInstances.find((a) => a.src.endsWith('/gewonnen.mp3'))
     expect(audioWin).toBeDefined()
     expect(audioWin!.play).toHaveBeenCalledTimes(1)
-  })
-
-  it('sets preload to auto for all preloaded files', () => {
-    renderHook(() => useAudio())
-
-    expect(audioInstances.every((a) => a.preload === 'auto')).toBe(true)
   })
 
   it('playScore(180) plays the correct audio file', () => {
@@ -141,7 +133,7 @@ describe('useAudio', () => {
     expect(audio60.play).toHaveBeenCalledTimes(1)
   })
 
-  it('playing the same audio twice does not call pause on itself', () => {
+  it('playing the same score twice restarts it without overlap', () => {
     const { result } = renderHook(() => useAudio())
 
     act(() => {
@@ -151,8 +143,33 @@ describe('useAudio', () => {
       result.current.playScore(50)
     })
 
-    const audio50 = audioInstances.find((a) => a.src.endsWith('/50.mp3'))!
-    // Same audio object: currentRef === audio, so pause must NOT be called
-    expect(audio50.pause).not.toHaveBeenCalled()
+    const [first, second] = audioInstances
+    expect(first.pause).toHaveBeenCalledTimes(1)
+    expect(second.play).toHaveBeenCalledTimes(1)
+    expect(second.pause).not.toHaveBeenCalled()
+  })
+
+  it('stops the sound when the screen is left', () => {
+    const { result, unmount } = renderHook(() => useAudio())
+
+    act(() => {
+      result.current.playWin()
+    })
+    unmount()
+
+    expect(audioInstances[0].pause).toHaveBeenCalledTimes(1)
+  })
+
+  it('only warns when a sound cannot be played', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { result } = renderHook(() => useAudio())
+    playResult = () => Promise.reject(new Error('missing'))
+
+    await act(async () => {
+      result.current.playScore(179)
+    })
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('179.mp3'), expect.any(Error))
+    warn.mockRestore()
   })
 })
