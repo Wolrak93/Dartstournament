@@ -27,6 +27,7 @@ export default function StandingsScreen() {
   const [hasPendingMatches, setHasPendingMatches] = useState(true)
   const [tournamentMode, setTournamentMode] = useState<TournamentMode | null>(null)
   const [tournamentStatus, setTournamentStatus] = useState<TournamentStatus | null>(null)
+  const [hasLightning, setHasLightning] = useState(true)
   const [swissRoundsLeft, setSwissRoundsLeft] = useState(0)
   const [isConfirmingKO, setIsConfirmingKO] = useState(false)
 
@@ -48,6 +49,7 @@ export default function StandingsScreen() {
       .then(t => {
         setTournamentMode(t.mode)
         setTournamentStatus(t.status)
+        setHasLightning(t.has_lightning)
         setSwissRoundsLeft(t.swiss_rounds_left)
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Fehler beim Laden'))
@@ -117,6 +119,7 @@ export default function StandingsScreen() {
       .finally(() => setNextRoundLoading(false))
   }, [tournamentId, navigate])
 
+  const startKOLabel = hasLightning ? 'KO-Runde & Nebenrunde starten' : 'KO-Runde starten'
   // Once the KO phase runs, the next rounds are started on the bracket screen.
   const vorrundeDone = tournamentStatus === 'vorrunde' && !hasPendingMatches
 
@@ -186,7 +189,7 @@ export default function StandingsScreen() {
                 onClick={handleStartKO}
                 disabled={nextRoundLoading}
               >
-                {nextRoundLoading ? 'Wird geladen…' : 'KO-Runde & Nebenrunde starten'}
+                {nextRoundLoading ? 'Wird geladen…' : startKOLabel}
               </button>
             </div>
           )}
@@ -206,7 +209,7 @@ export default function StandingsScreen() {
                 onClick={swissRoundsLeft > 0 ? () => setIsConfirmingKO(true) : handleStartKO}
                 disabled={nextRoundLoading}
               >
-                {nextRoundLoading ? 'Wird geladen…' : 'KO-Runde & Nebenrunde starten'}
+                {nextRoundLoading ? 'Wird geladen…' : startKOLabel}
               </button>
             </div>
           )}

@@ -224,10 +224,17 @@ def handicap(own: int, others: list[int]) -> int:
 
 class Simulation:
     def __init__(
-        self, client: TestClient, player_count: int, mode: str, seed: int
+        self,
+        client: TestClient,
+        player_count: int,
+        mode: str,
+        seed: int,
+        *,
+        has_lightning: bool = True,
     ) -> None:
         self.client = client
         self.mode = mode
+        self.has_lightning = has_lightning
         self.rng = random.Random(seed)
         random.seed(seed)  # the draws of the app
         self.players: dict[int, Person] = {}
@@ -286,7 +293,11 @@ class Simulation:
     # Course of the tournament
 
     def run(self) -> None:
-        body = {"player_ids": list(self.players), "mode": self.mode}
+        body = {
+            "player_ids": list(self.players),
+            "mode": self.mode,
+            "has_lightning": self.has_lightning,
+        }
         self.id = self._call("POST", "/tournaments", body)["id"]
         self.url = f"/tournaments/{self.id}"
         self._call("POST", f"{self.url}/start")
@@ -405,7 +416,8 @@ class Simulation:
             for match in self._matches("lightning", number)
             for pid in (match["player1_id"], match["player2_id"])
         ]
-        assert len(ids) == len(set(ids)) == len(eliminated) // 2 * 2
+        expected = len(eliminated) // 2 * 2 if self.has_lightning else 0
+        assert len(ids) == len(set(ids)) == expected
         assert set(ids) <= eliminated
 
     # A match

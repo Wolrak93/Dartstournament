@@ -53,7 +53,7 @@ describe('API client', () => {
     fun_fact: '',
     best_performance: '',
   }
-  const newTournament = { player_ids: [1, 2], mode: 'swiss' as const }
+  const newTournament = { player_ids: [1, 2], mode: 'swiss' as const, has_lightning: true }
   const admin: [() => Promise<unknown>, string, string, unknown?][] = [
     [() => client.getAdminStatus(), 'GET', '/admin/status'],
     [

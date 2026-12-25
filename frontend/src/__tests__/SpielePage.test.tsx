@@ -49,6 +49,7 @@ const NO_PARTNERS = { player3_name: null, player4_name: null }
 
 const makeMatches = (overrides: Partial<MobileMatchesResponse> = {}): MobileMatchesResponse => ({
   tournament_id: 1,
+  has_lightning: true,
   live: [LIVE],
   upcoming: [
     { match_id: 6, round_type: 'ko', player1_name: 'Jonas', player2_name: 'Lena', ...NO_PARTNERS, ...NO_REFEREE },
@@ -195,7 +196,7 @@ describe('SpielePage', () => {
   })
 
   it('explains when there is no tournament and opens no connection', async () => {
-    vi.mocked(getMobileMatches).mockResolvedValue({ tournament_id: null, live: [], upcoming: [], completed: [], rumble: null })
+    vi.mocked(getMobileMatches).mockResolvedValue({ tournament_id: null, has_lightning: true, live: [], upcoming: [], completed: [], rumble: null })
     render(page())
     expect(await screen.findByText('Zurzeit gibt es kein aktives Turnier.')).toBeInTheDocument()
     expect(useWebSocket).not.toHaveBeenCalled()
@@ -294,6 +295,7 @@ describe('SpielePage', () => {
     const serve = (state: RumbleState, canReferee = false) =>
       vi.mocked(getMobileMatches).mockResolvedValue({
         tournament_id: 1,
+        has_lightning: true,
         live: [],
         upcoming: [],
         completed: [],

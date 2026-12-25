@@ -104,7 +104,7 @@ export default function BracketPage() {
 
   return (
     <TournamentData load={getMobileBracket} errorText="Bracket konnte nicht geladen werden.">
-      {(data) => (
+      {(data) => data.has_lightning ? (
         <>
           <div className="mobile-bracket-tabs" role="tablist">
             {TABS.map(({ id, label }) => (
@@ -134,6 +134,10 @@ export default function BracketPage() {
             )}
           </div>
         </>
+      ) : (
+        <div className="mobile-page">
+          <KORounds rounds={data.ko_rounds} rumble={data.rumble} />
+        </div>
       )}
     </TournamentData>
   )

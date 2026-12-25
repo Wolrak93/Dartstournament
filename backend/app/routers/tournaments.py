@@ -72,6 +72,7 @@ class TournamentCreateRequest(BaseModel):
     player_ids: list[int] = Field(..., min_length=9, max_length=13)
     mode: TournamentMode = TournamentMode.swiss
     name: TournamentName = None
+    has_lightning: bool = True
 
 
 class TournamentRenameRequest(BaseModel):
@@ -83,6 +84,7 @@ class TournamentDetailRead(BaseModel):
     player_count: int
     mode: TournamentMode
     status: TournamentStatus
+    has_lightning: bool
     swiss_rounds_left: int  # rounds not created yet; 0 with a fixed draw
     players: list[TournamentPlayerRead]
 
@@ -124,7 +126,7 @@ class KOBracketResponse(BaseModel):
     semi_finals: list[KOMatchupRead]
     final: KOMatchupRead | None
     third_place: KOMatchupRead | None  # only in tournaments from before the Rumble
-    lightning_player_ids: list[int]
+    lightning_player_ids: list[int]  # empty without a Lightning Round
 
 
 class LightningMatchRead(BaseModel):
@@ -264,6 +266,7 @@ async def clone_tournament(
         mode=original.mode,
         status=original.status,
         name=new_name,
+        has_lightning=original.has_lightning,
     )
     db.add(new_tournament)
     await db.flush()
@@ -367,7 +370,11 @@ async def create_new_tournament(
 
     previous = await get_active_tournament(db)
     tournament = await create_tournament(
-        db, player_count=len(body.player_ids), mode=body.mode, name=body.name
+        db,
+        player_count=len(body.player_ids),
+        mode=body.mode,
+        name=body.name,
+        has_lightning=body.has_lightning,
     )
     for pid in body.player_ids:
         await add_player_to_tournament(db, tournament_id=tournament.id, player_id=pid)
@@ -402,6 +409,7 @@ async def get_tournament(
         player_count=tournament.player_count,
         mode=tournament.mode,
         status=tournament.status,
+        has_lightning=tournament.has_lightning,
         swiss_rounds_left=swiss_rounds_left,
         players=[TournamentPlayerRead.model_validate(tp) for tp in players],
     )
@@ -826,7 +834,9 @@ async def start_ko_phase(
 
     qualified_ids = {q.player_id for q in bracket.seeding}
     lightning_ids = [
-        tp.player_id for tp in tp_rows if tp.player_id not in qualified_ids
+        tp.player_id
+        for tp in tp_rows
+        if tournament.has_lightning and tp.player_id not in qualified_ids
     ]
 
     if lightning_ids:
@@ -905,7 +915,8 @@ async def start_next_ko_round(
 
     Requires all KO matches of the current round to be finished.  Open Lightning
     matches do not block.  During the semi-finals, every eliminated player gets a new
-    Lightning match; during the final, they all play the Rumble.
+    Lightning match (unless the tournament has no Lightning Round); during the final,
+    they all play the Rumble.
     """
     from app.services.ko import (
         KOBracket,
@@ -919,7 +930,7 @@ async def start_next_ko_round(
         persist_lightning_match_records,
     )
 
-    await _get_tournament_or_404(db, tournament_id)
+    tournament = await _get_tournament_or_404(db, tournament_id)
     all_matches = await list_matches_by_tournament(db, tournament_id)
     ko_matches = [m for m in all_matches if m.round_type == RoundType.ko]
     if not ko_matches:
@@ -969,7 +980,9 @@ async def start_next_ko_round(
     next_round = current_round + 1
     still_in_ko = {pid for mu in new_matchups for pid in (mu.player1_id, mu.player2_id)}
     eliminated = [tp.player_id for tp in tp_rows if tp.player_id not in still_in_ko]
-    if current_round == 1:
+    if current_round == 2:
+        await create_rumble(db, tournament_id, eliminated)
+    elif tournament.has_lightning:
         lightning_matchups = pair_eliminated_players(
             eliminated,
             [
@@ -981,8 +994,6 @@ async def start_next_ko_round(
         )
         # Creation order = playing order: Lightning matches come first.
         await persist_lightning_match_records(db, tournament_id, lightning_matchups)
-    else:
-        await create_rumble(db, tournament_id, eliminated)
     await persist_ko_match_records(db, tournament_id, new_matchups, next_round)
     await db.commit()
 
@@ -1048,7 +1059,11 @@ async def get_ko_bracket(
 
     # Non-qualified players = all tournament players not in the bracket
     tp_rows = await list_tournament_players(db, tournament_id)
-    lightning_ids = [tp.player_id for tp in tp_rows if tp.player_id not in seen]
+    lightning_ids = [
+        tp.player_id
+        for tp in tp_rows
+        if tournament.has_lightning and tp.player_id not in seen
+    ]
 
     return KOBracketResponse(
         qualified_players=qualified,

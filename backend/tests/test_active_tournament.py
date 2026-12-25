@@ -146,4 +146,7 @@ async def test_existing_databases_keep_showing_the_newest(tmp_path, monkeypatch)
     async with engine.connect() as conn:
         rows = await conn.execute(text("SELECT activation FROM tournaments"))
         assert [row[0] for row in rows] == [0, 0]
+        # They were all played with a Lightning Round.
+        rows = await conn.execute(text("SELECT has_lightning FROM tournaments"))
+        assert [row[0] for row in rows] == [1, 1]
     await engine.dispose()

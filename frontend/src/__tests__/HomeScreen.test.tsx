@@ -9,6 +9,7 @@ import type { Tournament, TournamentStatus } from '../api/types'
 vi.mock('../api/client', () => ({
   activateTournament: vi.fn(),
   getTournaments: vi.fn(),
+  getTournamentById: () => new Promise(() => {}),
   cloneTournament: vi.fn(),
   deleteTournament: vi.fn(),
   renameTournament: vi.fn(),
@@ -30,6 +31,7 @@ function makeTournament(id: number, status: TournamentStatus = 'vorrunde'): Tour
     player_count: 9,
     mode: 'swiss',
     status,
+    has_lightning: true,
   }
 }
 

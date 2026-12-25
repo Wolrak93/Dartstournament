@@ -44,6 +44,7 @@ export interface Tournament {
   player_count: number
   mode: TournamentMode
   status: TournamentStatus
+  has_lightning: boolean
 }
 
 export interface TournamentDetail {
@@ -51,6 +52,7 @@ export interface TournamentDetail {
   player_count: number
   mode: TournamentMode
   status: TournamentStatus
+  has_lightning: boolean
   swiss_rounds_left: number // rounds not created yet; 0 with a fixed draw
 }
 
@@ -58,6 +60,7 @@ export interface TournamentCreateRequest {
   player_ids: number[]
   mode: TournamentMode
   name?: string
+  has_lightning: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -383,6 +386,7 @@ export interface MobileRumble {
 
 export interface MobileMatchesResponse {
   tournament_id: number | null
+  has_lightning: boolean
   live: MobileLiveMatch[]
   upcoming: MobileUpcomingMatch[]
   completed: MobileCompletedMatch[]
@@ -435,6 +439,7 @@ export interface MobileNebenrundeMatch {
 
 export interface MobileBracketResponse {
   tournament_id: number | null
+  has_lightning: boolean
   ko_rounds: MobileBracketRound[]
   nebenrunde: MobileNebenrundeMatch[]
   rumble: RumbleState | null

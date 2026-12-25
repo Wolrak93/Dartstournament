@@ -12,6 +12,7 @@ vi.mock('../api/client', () => ({ getMobileMatches: vi.fn() }))
 
 const makeMatches = (liveCount: number): MobileMatchesResponse => ({
   tournament_id: 1,
+  has_lightning: true,
   live: Array.from(
     { length: liveCount },
     (_, i): MobileLiveMatch => ({
@@ -70,6 +71,17 @@ describe('Mobile HomeScreen', () => {
     renderHome()
     await screen.findByText('Kein Match aktiv')
     expect(screen.getByRole('link', { name })).toHaveAttribute('href', path)
+  })
+
+  it.each([
+    [true, 'KO + Nebenrunde'],
+    [false, 'KO-Runde'],
+  ])('mentions the Nebenrunde only if there is one (%s)', async (has_lightning, text) => {
+    vi.mocked(getMobileMatches).mockResolvedValue({ ...makeMatches(0), has_lightning })
+    renderHome()
+    await screen.findByText('Kein Match aktiv')
+    expect(screen.getByRole('link', { name: /ko-bracket/i })).toHaveTextContent(text)
+    expect(screen.queryAllByText(/Nebenrunde/)).toHaveLength(has_lightning ? 1 : 0)
   })
 
   it('shows who is logged in', async () => {

@@ -23,12 +23,14 @@ async def create_tournament(
     player_count: int,
     mode: TournamentMode = TournamentMode.swiss,
     name: str | None = None,
+    has_lightning: bool = True,
 ) -> Tournament:
     tournament = Tournament(
         player_count=player_count,
         mode=mode,
         status=TournamentStatus.pending,
         name=name,
+        has_lightning=has_lightning,
     )
     db.add(tournament)
     await db.flush()

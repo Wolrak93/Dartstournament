@@ -184,6 +184,12 @@
   color: #ede9fe;
 }
 
+.setup-hint {
+  color: #9ca3af;
+  font-size: 0.9rem;
+  margin: 8px 0 0;
+}
+
 /* ----- Start button ----- */
 
 .start-btn {
