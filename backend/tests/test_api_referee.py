@@ -59,9 +59,20 @@ def _outsiders(match: dict, players: dict[str, int]) -> list[int]:
     ]
 
 
-def _claim(client: TestClient, match: dict, player_id: int) -> httpx.Response:
+def _open(client: TestClient, match: dict) -> None:
+    """The main screen shows the bull throw of the match."""
+    assert client.post(f"/matches/{match['id']}/open").status_code == 204
+
+
+def _volunteer(client: TestClient, match: dict, player_id: int) -> httpx.Response:
     url = f"/mobile/matches/{match['id']}/referee"
     return client.put(url, headers=_auth(player_id))
+
+
+def _claim(client: TestClient, match: dict, player_id: int) -> httpx.Response:
+    """Volunteer for a match that is open on the main screen."""
+    _open(client, match)
+    return _volunteer(client, match, player_id)
 
 
 def _hand_back(client: TestClient, match: dict, player_id: int) -> httpx.Response:
@@ -133,6 +144,60 @@ def _finish(client: TestClient, match: dict) -> None:
 
 def _of_type(events: list, channel: str, event_type: str) -> list[dict]:
     return [data for ch, kind, data in events if (ch, kind) == (channel, event_type)]
+
+
+# --- Only after the start on the main screen ---
+
+
+@pytest.mark.parametrize("name", ["Joachim", "somebody else"])
+def test_match_has_to_be_opened_on_the_main_screen(client: TestClient, name: str):
+    _, matches, players = _setup(client)
+    match = _match(matches, players["Joachim"])
+    volunteer = players.get(name, _outsiders(match, players)[0])
+
+    def flag() -> bool:
+        return _mobile_match(client, match, volunteer, "upcoming")["can_referee"]
+
+    assert flag() is False
+    _assert_error(_volunteer(client, match, volunteer), 409, "not_opened")
+    assert _state(client, match)["referee_id"] is None
+
+    _open(client, match)
+    assert flag() is True
+    assert _volunteer(client, match, volunteer).status_code == 204
+
+
+def test_opening_one_match_does_not_open_the_others(client: TestClient):
+    _, matches, players = _setup(client)
+    _open(client, matches[0])
+    joachim = _auth(players["Joachim"])
+    upcoming = client.get("/mobile/matches", headers=joachim).json()["upcoming"]
+    assert [m["match_id"] for m in upcoming if m["can_referee"]] == [matches[0]["id"]]
+
+
+def test_opening_is_announced_once(client: TestClient, events: list):
+    _, matches, _ = _setup(client)
+    events.clear()
+    _open(client, matches[0])
+    _open(client, matches[0])
+    # The phones load the list again and show the button.
+    update = {"tournament_id": matches[0]["tournament_id"]}
+    assert events == [("tournament", "matches_update", update)]
+    assert _state(client, matches[0])["status"] == "pending"
+    assert _state(client, matches[0])["betting_closed"] is False
+
+
+def test_unknown_match_cannot_be_opened(client: TestClient):
+    assert client.post("/matches/999/open").status_code == 404
+
+
+def test_running_match_needs_no_opening(client: TestClient):
+    """E.g. a match of a copied tournament."""
+    _, matches, players = _setup(client)
+    match = _match(matches, players["Joachim"])
+    assert _bull_throw(client, match).status_code == 200
+    volunteer = _outsiders(match, players)[0]
+    assert _volunteer(client, match, volunteer).status_code == 204
 
 
 # --- Taking the role ---
@@ -380,6 +445,7 @@ def test_only_one_of_several_simultaneous_volunteers_wins(client: TestClient):
     _, matches, players = _setup(client)
     match = _match(matches, players["Joachim"])
     url = f"/mobile/matches/{match['id']}/referee"
+    _open(client, match)
     volunteers = _outsiders(match, players)[:4]
     codes = _parallel(*(("PUT", url, _auth(pid), None) for pid in volunteers))
     assert codes == [204, 409, 409, 409]
@@ -439,6 +505,7 @@ def _mobile_match(client: TestClient, match: dict, player_id: int, group: str) -
 def test_can_referee_flag(client: TestClient, group: str):
     _, matches, players = _setup(client)
     match = _match(matches, players["Joachim"])
+    _open(client, match)
     if group == "live":
         _begin(client, match)
     first, second = _outsiders(match, players)[:2]
@@ -462,6 +529,7 @@ def test_can_referee_flag(client: TestClient, group: str):
 def test_can_referee_flag_with_another_match(client: TestClient):
     match, referee, _ = _referee_match(client)
     second = _second_match(client, match, referee)
+    _open(client, second)
     assert not _mobile_match(client, second, referee, "upcoming")["can_referee"]
 
 

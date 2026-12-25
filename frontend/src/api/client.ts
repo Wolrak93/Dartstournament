@@ -72,8 +72,8 @@ async function apiDelete<T>(path: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
-async function apiDeleteNoContent(path: string): Promise<void> {
-  const response = await fetch(`${API_BASE}${path}`, { method: 'DELETE' })
+async function apiSendNoContent(method: 'POST' | 'DELETE', path: string): Promise<void> {
+  const response = await fetch(`${API_BASE}${path}`, { method })
   if (!response.ok) {
     const err = await response.json().catch(() => ({ detail: response.statusText }))
     throw new Error((err as { detail?: string }).detail ?? response.statusText)
@@ -221,6 +221,10 @@ export const renameTournament = (tournamentId: number, name: string): Promise<To
 export const startTournament = (tournamentId: number): Promise<unknown> =>
   apiAdmin<unknown>('POST', `/tournaments/${tournamentId}/start`)
 
+// The main screen shows the bull throw: a referee can volunteer on the phone now.
+export const openMatch = (matchId: number): Promise<void> =>
+  apiSendNoContent('POST', `/matches/${matchId}/open`)
+
 export const recordBullThrow = (
   matchId: number,
   body: BullThrowRequest,
@@ -259,7 +263,7 @@ export const undoLastVisit = (matchId: number): Promise<{ undone_visit_id: numbe
 
 // Ends the role of the referee on the phone, so that the laptop can enter again.
 export const endRefereeRole = (matchId: number): Promise<void> =>
-  apiDeleteNoContent(`/matches/${matchId}/referee`)
+  apiSendNoContent('DELETE', `/matches/${matchId}/referee`)
 
 // null: tournaments before the last round, and older ones with a third-place match
 export const getRumble = (tournamentId: number): Promise<RumbleState | null> =>
@@ -267,6 +271,10 @@ export const getRumble = (tournamentId: number): Promise<RumbleState | null> =>
 
 export const getRumbleState = (rumbleId: number): Promise<RumbleState> =>
   apiGet<RumbleState>(`/rumbles/${rumbleId}/state`)
+
+// The main screen shows the Rumble: a referee can volunteer on the phone now.
+export const openRumble = (rumbleId: number): Promise<void> =>
+  apiSendNoContent('POST', `/rumbles/${rumbleId}/open`)
 
 export const startRumble = (rumbleId: number): Promise<RumbleState> =>
   apiPost<RumbleState>(`/rumbles/${rumbleId}/start`)
@@ -278,10 +286,10 @@ export const recordRumbleVisit = (
   apiPost<RumbleVisitResult, VisitRequest>(`/rumbles/${rumbleId}/visits`, body)
 
 export const undoRumbleVisit = (rumbleId: number, knownVisits: number): Promise<void> =>
-  apiDeleteNoContent(`/rumbles/${rumbleId}/visits/last?known_visits=${knownVisits}`)
+  apiSendNoContent('DELETE', `/rumbles/${rumbleId}/visits/last?known_visits=${knownVisits}`)
 
 export const endRumbleRefereeRole = (rumbleId: number): Promise<void> =>
-  apiDeleteNoContent(`/rumbles/${rumbleId}/referee`)
+  apiSendNoContent('DELETE', `/rumbles/${rumbleId}/referee`)
 
 export const deleteTournament = (tournamentId: number): Promise<void> =>
   apiAdmin<void>('DELETE', `/tournaments/${tournamentId}`)

@@ -39,6 +39,8 @@ describe('API client', () => {
     ],
     [() => client.recordVisit(3, visit), 'POST', '/matches/3/visits', visit],
     [() => client.undoLastVisit(3), 'DELETE', '/matches/3/visits/last'],
+    [() => client.openMatch(3), 'POST', '/matches/3/open'],
+    [() => client.openRumble(4), 'POST', '/rumbles/4/open'],
     [() => client.endRefereeRole(3), 'DELETE', '/matches/3/referee'],
     [() => client.undoRumbleVisit(4, 7), 'DELETE', '/rumbles/4/visits/last?known_visits=7'],
     [() => client.closeBetting(3), 'POST', '/matches/3/close-betting'],

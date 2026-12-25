@@ -159,7 +159,7 @@ Tasks:
 | Doubles mode | Only with 10 or 12 players |
 | Vorrunde scoring | Win/Loss + 3-Dart-Average × (1/100) |
 | Matches per player | 6 (doubles mode), 3–4 (singles mode) |
-| Score entry | A referee on the phone (first volunteer; no guests, nobody in their own match) or at the main screen. Joachim can always take over |
+| Score entry | A referee on the phone (first volunteer; no guests, nobody in their own match), as soon as the main screen has opened the bull throw or the Rumble, or at the main screen. Joachim can always take over from then on |
 | Betting odds | Blind pari-mutuel; total pot visible, split hidden until close |
 | Betting currency | ¥$ (Backsberger Taler), 1000 ¥$ start |
 | KO qualification | 6 via regular points, 2 via bonus points (no double-qualifying) |

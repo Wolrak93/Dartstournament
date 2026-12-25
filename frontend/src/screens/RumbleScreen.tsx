@@ -4,6 +4,7 @@ import {
   endRumbleRefereeRole,
   getPlayers,
   getRumbleState,
+  openRumble,
   playerPhotoUrl,
   recordRumbleVisit,
   startRumble,
@@ -84,6 +85,11 @@ export default function RumbleScreen() {
       .then(setPlayers)
       .catch(() => undefined) // only the photos are missing
   }, [reload])
+
+  useEffect(() => {
+    // If this fails, the Rumble can still be entered here.
+    openRumble(id).catch(() => undefined)
+  }, [id])
 
   const photos = useMemo(
     () =>

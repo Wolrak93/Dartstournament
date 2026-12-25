@@ -135,9 +135,19 @@ def _play_to_the_end(client: TestClient, rumble_id: int) -> list[int]:
     return order
 
 
-def _claim_rumble(client: TestClient, rumble_id: int, player_id: int):
+def _volunteer(client: TestClient, rumble_id: int, player_id: int):
     url = f"/mobile/rumbles/{rumble_id}/referee"
     return client.put(url, headers=_auth(player_id))
+
+
+def _open_rumble(client: TestClient, rumble_id: int) -> None:
+    assert client.post(f"/rumbles/{rumble_id}/open").status_code == 204
+
+
+def _claim_rumble(client: TestClient, rumble_id: int, player_id: int):
+    """Volunteer for a Rumble that is open on the main screen."""
+    _open_rumble(client, rumble_id)
+    return _volunteer(client, rumble_id, player_id)
 
 
 # --- Creation and start ---
@@ -429,6 +439,37 @@ def test_only_the_active_tournament_counts(client: TestClient):
     assert _claim_rumble(client, rumble_id, players["Mike"]).status_code == 404
 
 
+def test_rumble_has_to_be_opened_on_the_main_screen(client: TestClient, events: list):
+    rumble_id, players, matches = _rumble(client)
+    mike = players["Mike"]
+
+    def flag() -> bool:
+        data = client.get("/mobile/matches", headers=_auth(mike)).json()
+        return data["rumble"]["can_referee"]
+
+    assert flag() is False
+    for name in ("Mike", "Joachim"):
+        response = _volunteer(client, rumble_id, players[name])
+        _assert_error(response, 409, "not_opened")
+
+    events.clear()
+    _open_rumble(client, rumble_id)
+    _open_rumble(client, rumble_id)
+    assert _of_type(events, "tournament", "rumble_update") == [
+        {"tournament_id": matches[0]["tournament_id"], "rumble_id": rumble_id}
+    ]
+    assert _rumble_state(client, rumble_id)["status"] == "pending"
+    assert flag() is True
+    assert _volunteer(client, rumble_id, mike).status_code == 204
+    assert client.post("/rumbles/999/open").status_code == 404
+
+
+def test_running_rumble_needs_no_opening(client: TestClient):
+    rumble_id, players, _ = _rumble(client)
+    assert _start_rumble(client, rumble_id).status_code == 200
+    assert _volunteer(client, rumble_id, players["Mike"]).status_code == 204
+
+
 def test_one_game_per_referee(client: TestClient):
     rumble_id, players, matches = _rumble(client)
     mike = players["Mike"]
@@ -630,7 +671,9 @@ def test_events_are_broadcast(client: TestClient, events: list):
     rumble_id, players, matches = _rumble(client)
     headers = _auth(players["Mike"])
     overview = {"tournament_id": matches[0]["tournament_id"], "rumble_id": rumble_id}
-    _claim_rumble(client, rumble_id, players["Mike"])
+    _open_rumble(client, rumble_id)
+    events.clear()
+    _volunteer(client, rumble_id, players["Mike"])
     assert _of_type(events, "rumble", "referee_update") == [
         {
             "rumble_id": rumble_id,
@@ -693,6 +736,7 @@ def test_phone_without_a_rumble(client: TestClient):
 def test_phone_offers_the_role_to_finalists(client: TestClient):
     rumble_id, players, matches = _rumble(client)
     guest = _create_player(client, "Lena")
+    _open_rumble(client, rumble_id)
 
     def can_referee(player_id: int) -> bool:
         return _mobile(client, "matches", player_id)["rumble"]["can_referee"]

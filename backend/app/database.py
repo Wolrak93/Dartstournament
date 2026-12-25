@@ -124,6 +124,16 @@ async def init_db() -> None:
                     "ADD COLUMN betting_closed BOOLEAN NOT NULL DEFAULT 0"
                 )
             )
+        # Migration: referees volunteer only for games opened on the main screen
+        for table in ("matches", "rumbles"):
+            result = await conn.execute(text(f"PRAGMA table_info({table})"))
+            if "is_opened" not in [row[1] for row in result.fetchall()]:
+                await conn.execute(
+                    text(
+                        f"ALTER TABLE {table} "
+                        "ADD COLUMN is_opened BOOLEAN NOT NULL DEFAULT 0"
+                    )
+                )
         # Migration: referee on the phone
         if "referee_id" not in columns:
             await conn.execute(

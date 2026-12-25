@@ -69,6 +69,21 @@ async def get_rumble_state(
 
 
 @router.post(
+    "/rumbles/{rumble_id}/open",
+    status_code=204,
+    dependencies=[Depends(hold_match_lock)],
+)
+async def open_rumble(rumble_id: int, db: AsyncSession = Depends(get_db)) -> None:
+    """The main screen shows the Rumble, so a referee can volunteer now."""
+    rumble = (await get_rumble_or_404(db, rumble_id)).rumble
+    if rumble.is_opened:
+        return
+    rumble.is_opened = True
+    await db.commit()
+    await _announce_overview(rumble)
+
+
+@router.post(
     "/rumbles/{rumble_id}/start",
     response_model=RumbleStateResponse,
     dependencies=[Depends(hold_match_lock)],

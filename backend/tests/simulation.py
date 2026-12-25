@@ -437,14 +437,16 @@ class Simulation:
         in_match = {*sides[0], *sides[1]}
         bets = self._bet_on_match(match["id"], in_match)
 
+        if kind != "vorrunde":
+            self._call("POST", f"{url}/close-betting")
+        self._call("POST", f"{url}/open")
+
         auth = None  # the main screen
         if self.rng.random() < 0.5:
             others = [p for pid, p in self.players.items() if pid not in in_match]
             auth = self.rng.choice(others).auth
             self._call("PUT", f"/mobile{url}/referee", auth=auth)
             self._call("POST", f"{url}/start", status=409)  # the main screen is locked
-        if kind != "vorrunde":
-            self._call("POST", f"{url}/close-betting")
 
         order = [list(side) for side in self.rng.sample(sides, 2)]
         for side in order:

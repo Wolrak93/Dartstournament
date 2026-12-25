@@ -4,6 +4,7 @@ import {
   endRefereeRole,
   getMatch,
   getPlayers,
+  openMatch,
   playerPhotoUrl,
   recordBullThrow,
   startMatch,
@@ -97,6 +98,8 @@ export default function BullThrowScreen() {
   useEffect(() => {
     if (!matchId) return
     const id = parseInt(matchId, 10)
+    // If this fails, the match can still be entered here.
+    openMatch(id).catch(() => undefined)
     Promise.all([getMatch(id), getPlayers()])
       .then(([matchData, playerList]) => {
         showMatch(matchData)

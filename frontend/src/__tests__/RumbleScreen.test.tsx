@@ -6,6 +6,7 @@ import {
   endRumbleRefereeRole,
   getPlayers,
   getRumbleState,
+  openRumble,
   recordRumbleVisit,
   startRumble,
   undoRumbleVisit,
@@ -21,6 +22,7 @@ vi.mock('../api/client', () => ({
   endRumbleRefereeRole: vi.fn(),
   getPlayers: vi.fn(),
   getRumbleState: vi.fn(),
+  openRumble: vi.fn(),
   recordRumbleVisit: vi.fn(),
   startRumble: vi.fn(),
   undoRumbleVisit: vi.fn(),
@@ -67,6 +69,7 @@ describe('RumbleScreen', () => {
     vi.mocked(recordRumbleVisit).mockResolvedValue(makeRumbleVisit())
     vi.mocked(undoRumbleVisit).mockResolvedValue()
     vi.mocked(endRumbleRefereeRole).mockResolvedValue()
+    vi.mocked(openRumble).mockResolvedValue()
   })
 
   afterEach(() => {
@@ -74,6 +77,13 @@ describe('RumbleScreen', () => {
   })
 
   // ---- start ----
+
+  it('lets referees volunteer from now on', async () => {
+    vi.mocked(getRumbleState).mockResolvedValue(makeRumble({ status: 'pending' }))
+    await renderScreen()
+    expect(openRumble).toHaveBeenCalledTimes(1)
+    expect(openRumble).toHaveBeenCalledWith(1)
+  })
 
   it('shows the order before the start and starts', async () => {
     vi.mocked(getRumbleState).mockResolvedValue(makeRumble({ status: 'pending' }))

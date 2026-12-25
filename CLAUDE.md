@@ -72,6 +72,8 @@ titles are never counted automatically.
 - Phone referee: the first tournament player who volunteers gets the role; guests and
   the players of the match cannot take it. Joachim can take over any match at any time,
   even his own
+- Volunteering (also for Joachim) is only possible once the main screen has opened the
+  bull throw of the match (KO/Lightning: after the walk-on) or the Rumble
 - The main screen follows the phone (display, sounds, popups) and can take over the entry
 - Checkout suggestions displayed at all times
 - Scores announced via audio (MP3 files in user_input/sound/)

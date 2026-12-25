@@ -154,6 +154,26 @@ async def get_match(
 
 
 # ---------------------------------------------------------------------------
+# POST /matches/{id}/open
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/{match_id}/open",
+    status_code=204,
+    dependencies=[Depends(hold_match_lock)],
+)
+async def open_match(match_id: int, db: AsyncSession = Depends(get_db)) -> None:
+    """The main screen shows the bull throw, so a referee can volunteer now."""
+    match = await _get_match_or_404(db, match_id)
+    if match.is_opened:
+        return
+    match.is_opened = True
+    await db.commit()
+    await _broadcast_matches_update(match.tournament_id)
+
+
+# ---------------------------------------------------------------------------
 # POST /matches/{id}/bull-throw
 # ---------------------------------------------------------------------------
 
@@ -252,7 +272,7 @@ async def _broadcast_bracket_update(tournament_id: int) -> None:
 
 
 async def _broadcast_matches_update(tournament_id: int) -> None:
-    """Tell tournament subscribers that a match became live (again)."""
+    """Tell tournament subscribers that a match was opened or became live (again)."""
     await manager.broadcast_tournament(
         tournament_id,
         {"type": "matches_update", "data": {"tournament_id": tournament_id}},
