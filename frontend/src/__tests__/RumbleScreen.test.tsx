@@ -30,7 +30,9 @@ vi.mock('../api/client', () => ({
 vi.mock('../hooks/useWebSocket', () => ({ useWebSocket: vi.fn() }))
 vi.mock('../hooks/useAudio', () => ({ useAudio: vi.fn() }))
 
-const audio = { playScore: vi.fn(), playBust: vi.fn(), playWin: vi.fn(), playGameOn: vi.fn() }
+const audio = {
+  playScore: vi.fn(), playBust: vi.fn(), playWin: vi.fn(), playGameOn: vi.fn(), stop: vi.fn(),
+}
 const BULL: SpecialEventItem = { event_type: 'bull', bonus_value: 0, count: 1, tournament_count: 3 }
 const NAMES = ['Anna', 'Ben', 'Cem', 'Dora']
 

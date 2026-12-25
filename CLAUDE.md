@@ -41,6 +41,7 @@ titles are never counted automatically.
 - 501 points, Double-Out; Single-Out after 25 visits
 - Final: 2 legs
 - Walk-on music + player photo for each match
+- The music of the winner is played after the match (not after a single leg)
 - Qualifikation: 6 spots via regular points, 2 spots via bonus points
   (top 6 by regular points qualify first, then 2 best bonus-point scores
   among remaining players; no player can qualify via both channels)
