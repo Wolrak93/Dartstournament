@@ -1,7 +1,8 @@
 """Match flow engine for the Backsberger Open.
 
 Handles:
-- Bull throw (closest to bull determines who goes first; tie → re-throw)
+- Bull throw (closest to bull determines who goes first; a tie is
+  thrown again before the result is entered)
 - Score entry and validation per visit (dart1, dart2, dart3)
 - Bust detection (Double-Out and Single-Out rules)
 - Single-Out fallback after visit limit (15 Vorrunde / 25 KO)

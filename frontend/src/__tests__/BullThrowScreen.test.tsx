@@ -132,7 +132,7 @@ describe('BullThrowScreen', () => {
     })
   })
 
-  it('clicking Unentschieden shows tie message and resets selection without calling API', async () => {
+  it('clears a wrong selection with Reset without calling the API', async () => {
     vi.mocked(getMatch).mockResolvedValue(makeMatch())
     vi.mocked(getPlayers).mockResolvedValue([makePlayer(10, 'Lars'), makePlayer(20, 'Mike')])
 
@@ -140,14 +140,20 @@ describe('BullThrowScreen', () => {
     renderBullThrow()
     await waitFor(() => screen.getByText('Lars'))
 
-    // Select Lars first, then declare a tie
     await user.click(screen.getByRole('button', { name: /lars/i }))
-    await user.click(screen.getByRole('button', { name: /unentschieden/i }))
+    await user.click(screen.getByRole('button', { name: 'Reset' }))
 
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent(/unentschieden/i)
-    })
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Auswahl zurückgesetzt — bitte neu auswählen',
+    )
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Auswerten' })).toBeDisabled()
     expect(recordBullThrow).not.toHaveBeenCalled()
+
+    // The next selection replaces the message.
+    await user.click(screen.getByRole('button', { name: /mike/i }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Auswerten' })).toBeEnabled()
   })
 
   it('navigates to score screen after clicking Weiter', async () => {
@@ -321,15 +327,16 @@ describe('BullThrowScreen', () => {
       })
     })
 
-    it('starts over after a tie', async () => {
+    it('starts over after a reset', async () => {
       renderBullThrow()
       await userEvent.click(await card('Jonas'))
       await userEvent.click(await card('Henrik'))
-      await userEvent.click(screen.getByRole('button', { name: 'Unentschieden' }))
-      await userEvent.click(screen.getByRole('button', { name: 'Neu auswählen' }))
-      expect(screen.getByText(/^Schritt 1/)).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Reset' }))
       expect(submit()).toBeDisabled()
       expect(await card('Mike')).toBeEnabled()
+
+      await userEvent.click(await card('Mike'))
+      expect(screen.getByText(/^Schritt 2/)).toBeInTheDocument()
     })
   })
 })

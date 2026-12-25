@@ -21,7 +21,7 @@ export default function BullThrowStep({
 }: BullThrowStepProps) {
   const [best, setBest] = useState<number | null>(null)
   const [bestOpponent, setBestOpponent] = useState<number | null>(null)
-  const [isTie, setIsTie] = useState(false)
+  const [isReset, setIsReset] = useState(false)
 
   if (state.status === 'bull_throw') {
     return (
@@ -47,7 +47,7 @@ export default function BullThrowStep({
   const bestTeam = teams.find((ids) => best !== null && ids.includes(best))
 
   const select = (id: number) => {
-    setIsTie(false)
+    setIsReset(false)
     if (id === best) {
       setBest(null)
       setBestOpponent(null)
@@ -58,10 +58,10 @@ export default function BullThrowStep({
     }
   }
 
-  const repeat = () => {
+  const reset = () => {
     setBest(null)
     setBestOpponent(null)
-    setIsTie(true)
+    setIsReset(true)
   }
 
   const submit = () => {
@@ -76,9 +76,9 @@ export default function BullThrowStep({
       <p className="referee-question">
         {isOpponentStep ? 'Wer vom anderen Team war am nächsten?' : 'Wer war am nächsten am Bull?'}
       </p>
-      {isTie && (
+      {isReset && (
         <p className="referee-hint" role="status">
-          Bitte erneut werfen.
+          Auswahl zurückgesetzt — bitte neu auswählen.
         </p>
       )}
       <div className="referee-players">
@@ -99,8 +99,8 @@ export default function BullThrowStep({
         ))}
       </div>
       <div className="referee-actions">
-        <button type="button" onClick={repeat} disabled={busy}>
-          Unentschieden
+        <button type="button" onClick={reset} disabled={busy}>
+          Reset
         </button>
         <button
           type="button"
