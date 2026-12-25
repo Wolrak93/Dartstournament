@@ -84,6 +84,14 @@ async def init_db() -> None:
         columns = [row[1] for row in result.fetchall()]
         if "name" not in columns:
             await conn.execute(text("ALTER TABLE tournaments ADD COLUMN name VARCHAR"))
+        # Migration: the phones show the tournament last opened on the main screen
+        if "activation" not in columns:
+            await conn.execute(
+                text(
+                    "ALTER TABLE tournaments "
+                    "ADD COLUMN activation INTEGER NOT NULL DEFAULT 0"
+                )
+            )
         result = await conn.execute(text("PRAGMA table_info(players)"))
         columns = [row[1] for row in result.fetchall()]
         if "pin" not in columns:

@@ -209,6 +209,10 @@ export const createTournament = (body: TournamentCreateRequest): Promise<Tournam
 export const cloneTournament = (tournamentId: number): Promise<Tournament> =>
   apiAdmin<Tournament>('POST', `/tournaments/${tournamentId}/clone`)
 
+// The phones show the tournament that the main screen has opened last.
+export const activateTournament = (tournamentId: number): Promise<void> =>
+  apiAdmin<void>('POST', `/tournaments/${tournamentId}/activate`)
+
 // An empty name removes the name; the date is shown instead.
 export const renameTournament = (tournamentId: number, name: string): Promise<Tournament> =>
   apiAdmin<Tournament>('PATCH', `/tournaments/${tournamentId}`, { name })

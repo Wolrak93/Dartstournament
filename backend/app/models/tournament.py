@@ -34,6 +34,11 @@ class Tournament(Base):
     status: Mapped[TournamentStatus] = mapped_column(
         Enum(TournamentStatus), nullable=False, default=TournamentStatus.pending
     )
+    # Rises with every opening on the main screen: the phones show the tournament with
+    # the highest number, and the newest one among equal numbers.
+    activation: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
 
     # Relationships
     players: Mapped[list["TournamentPlayer"]] = relationship(

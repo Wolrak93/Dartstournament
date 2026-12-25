@@ -17,6 +17,7 @@ from app.models.tournament import Tournament, TournamentPlayer
 from app.repositories.player_repo import is_name_taken
 from app.repositories.rumble_repo import load_tournament_rumble
 from app.repositories.tournament_player_repo import list_tournament_players
+from app.repositories.tournament_repo import get_active_tournament
 from app.routers.rumble_state import build_rumble_state
 from app.routers.tournaments import get_standings
 from app.schemas.mobile import (
@@ -46,15 +47,6 @@ from app.services.referee import claim_error
 router = APIRouter(prefix="/mobile", tags=["mobile"])
 _bearer = HTTPBearer()
 _optional_bearer = HTTPBearer(auto_error=False)
-
-
-async def get_active_tournament(db: AsyncSession) -> Tournament | None:
-    # Always the newest one: phones keep showing a tournament after its final, and
-    # older tournaments that were never finished must not take its place.
-    result = await db.execute(
-        select(Tournament).order_by(Tournament.id.desc()).limit(1)
-    )
-    return result.scalars().first()
 
 
 async def get_current_player(

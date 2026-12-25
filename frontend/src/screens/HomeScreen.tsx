@@ -2,7 +2,12 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { lockAdmin } from '../admin/adminAuth'
 import ChangePinDialog from '../admin/ChangePinDialog'
-import { getTournaments, cloneTournament, deleteTournament } from '../api/client'
+import {
+  activateTournament,
+  cloneTournament,
+  deleteTournament,
+  getTournaments,
+} from '../api/client'
 import type { Tournament, TournamentStatus } from '../api/types'
 import RenameTournamentDialog from '../components/RenameTournamentDialog'
 import { useTournament } from '../contexts/TournamentContext'
@@ -54,9 +59,15 @@ export default function HomeScreen() {
       .catch((err: Error) => setLoadError(err.message))
   }, [])
 
-  const handleResume = (tournament: Tournament) => {
-    setTournamentId(tournament.id)
-    navigate(targetRoute(tournament.status))
+  const handleResume = async (tournament: Tournament) => {
+    setActionError(null)
+    try {
+      await activateTournament(tournament.id)
+      setTournamentId(tournament.id)
+      navigate(targetRoute(tournament.status))
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Fortsetzen fehlgeschlagen')
+    }
   }
 
   const handleClone = async (tournament: Tournament) => {

@@ -28,8 +28,10 @@ from app.repositories.tournament_player_repo import (
     list_tournament_players,
 )
 from app.repositories.tournament_repo import (
+    activate_tournament,
     create_tournament,
     delete_tournament,
+    get_active_tournament,
     get_tournament_by_id,
     list_all_tournaments,
     update_tournament_status,
@@ -165,6 +167,19 @@ async def _get_tournament_or_404(db: AsyncSession, tournament_id: int):
     return tournament
 
 
+async def _announce_active_tournament(
+    previous: Tournament | None, current: Tournament | None
+) -> None:
+    """Make the phones, which still listen to the previous tournament, load again."""
+    current_id = current.id if current is not None else None
+    if previous is None or previous.id == current_id:
+        return
+    await manager.broadcast_tournament(
+        previous.id,
+        {"type": "active_tournament_changed", "data": {"tournament_id": current_id}},
+    )
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -194,6 +209,23 @@ async def rename_tournament(
     return TournamentRead.model_validate(tournament)
 
 
+@router.post(
+    "/{tournament_id}/activate",
+    status_code=204,
+    dependencies=[Depends(require_admin)],
+)
+async def activate_tournament_endpoint(
+    tournament_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """The main screen continues this tournament; the phones follow."""
+    tournament = await _get_tournament_or_404(db, tournament_id)
+    previous = await get_active_tournament(db)
+    await activate_tournament(db, tournament)
+    await db.commit()
+    await _announce_active_tournament(previous, tournament)
+
+
 @router.delete(
     "/{tournament_id}", status_code=204, dependencies=[Depends(require_admin)]
 )
@@ -202,8 +234,10 @@ async def delete_tournament_endpoint(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     await _get_tournament_or_404(db, tournament_id)
+    previous = await get_active_tournament(db)
     await delete_tournament(db, tournament_id)
     await db.commit()
+    await _announce_active_tournament(previous, await get_active_tournament(db))
 
 
 @router.post(
@@ -219,6 +253,7 @@ async def clone_tournament(
     """Deep-copy a tournament including all matches, visits, special events, and standings."""
     original = await _get_tournament_or_404(db, tournament_id)
     tp_rows = await list_tournament_players(db, tournament_id)
+    previous = await get_active_tournament(db)  # before the copy is the newest one
 
     original_name = original.name or f"Turnier {tournament_id}"
     new_name = original_name[: MAX_NAME_LENGTH - len(COPY_SUFFIX)] + COPY_SUFFIX
@@ -301,8 +336,12 @@ async def clone_tournament(
     # 6. Rumble with its order and visits
     await clone_rumble(db, tournament_id, new_tournament.id)
 
+    # 7. The main screen opens the copy
+    await activate_tournament(db, new_tournament)
+
     await db.commit()
     await db.refresh(new_tournament)
+    await _announce_active_tournament(previous, new_tournament)
     return TournamentRead.model_validate(new_tournament)
 
 
@@ -326,14 +365,17 @@ async def create_new_tournament(
     if len(set(body.player_ids)) != len(body.player_ids):
         raise bad_request("Duplicate player IDs in request.", "duplicate_player_ids")
 
+    previous = await get_active_tournament(db)
     tournament = await create_tournament(
         db, player_count=len(body.player_ids), mode=body.mode, name=body.name
     )
     for pid in body.player_ids:
         await add_player_to_tournament(db, tournament_id=tournament.id, player_id=pid)
+    await activate_tournament(db, tournament)
 
     await db.commit()
     await db.refresh(tournament)
+    await _announce_active_tournament(previous, tournament)
     return TournamentRead.model_validate(tournament)
 
 

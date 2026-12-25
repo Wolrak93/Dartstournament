@@ -53,6 +53,9 @@ Event protocol (all messages are JSON objects with a "type" field):
                                       — start, elimination or undo
   {"type": "rumble_opened",    "data": {"tournament_id": <id>, "rumble_id": <id>}}
                                       — the Rumble was started on a phone
+  {"type": "active_tournament_changed", "data": {"tournament_id": <id or null>}}
+                                      — sent to the previous tournament: the phones
+                                        now show another one
   referee_update with rumble_id instead of match_id for the Rumble
   {"type": "pong"}
 """
