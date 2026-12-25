@@ -143,6 +143,7 @@ Tasks:
 - [x] Bull throw with a phone referee: different marks for the best player and the best opponent on the phone; the selection appears live on the main screen, which opens with the first tap; in doubles the result also names the second thrower
 - [x] Phone referee: volunteering is only possible once the main screen has opened the bull throw of the match (in KO and Lightning after the walk-on) or the Rumble; also for Joachim
 - [x] Phone: an expired login leads to the login page automatically instead of "Spiele konnten nicht geladen werden" (on every page and also for the referee)
+- [ ] Main screen in a match: use the whole screen (larger scores, live score, checkout and names, with a phone referee and with the entry on the main screen) and a popup when Single-Out begins (Lightning Round: right at the start)
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
