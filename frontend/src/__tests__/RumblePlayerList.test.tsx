@@ -41,7 +41,7 @@ describe('RumblePlayerList', () => {
   })
 
   it('subtracts darts that are not confirmed', () => {
-    render(<RumblePlayerList state={makeFinishRumble()} pendingTotal={20} />)
+    render(<RumblePlayerList state={makeFinishRumble()} pending={{ total: 20, count: 1 }} />)
     expect(row('Anna').getByText('Rest 20 von 40')).toBeInTheDocument()
     expect(row('Cem').getByText('Rest 60')).toBeInTheDocument()
   })
@@ -53,8 +53,39 @@ describe('RumblePlayerList', () => {
   })
 
   it('names an overthrow before it is confirmed', () => {
-    render(<RumblePlayerList state={makeFinishRumble()} pendingTotal={60} />)
+    render(<RumblePlayerList state={makeFinishRumble()} pending={{ total: 60, count: 1 }} />)
     expect(row('Anna').getByText('Überworfen')).toBeInTheDocument()
+  })
+
+  describe('players who would be out', () => {
+    const marked = () => screen.queryAllByTitle('Scheidet bei einem Finish aus')
+      .map((item) => /Anna|Ben|Cem|Dora/.exec(item.textContent)?.[0])
+    /** Anna is throwing with this rest. */
+    const withRest = (remaining: number) => {
+      const state = makeFinishRumble()
+      state.players[0] = { ...state.players[0], target: remaining, remaining }
+      return state
+    }
+
+    it.each([
+      ['a possible finish', 40, { total: 0, count: 0 }, true],
+      ['the highest finish', 170, { total: 0, count: 0 }, true],
+      ['a bogey number', 169, { total: 0, count: 0 }, false],
+      ['a finish with the last dart', 40, { total: 0, count: 2 }, true],
+      ['too few darts left', 120, { total: 0, count: 1 }, false],
+      ['an odd rest for the last dart', 40, { total: 21, count: 2 }, false],
+      ['an entered finish', 40, { total: 40, count: 1 }, true],
+      ['no darts left', 40, { total: 20, count: 3 }, false],
+      ['an overthrow', 40, { total: 60, count: 1 }, false],
+    ])('follow %s', (_name, remaining, pending, isMarked) => {
+      render(<RumblePlayerList state={withRest(remaining)} pending={pending} />)
+      expect(marked()).toEqual(isMarked ? ['Ben', 'Dora'] : [])
+    })
+
+    it('are not marked in setup mode', () => {
+      render(<RumblePlayerList state={makeRumble()} />)
+      expect(marked()).toEqual([])
+    })
   })
 
   it('shows photos if there are any', () => {

@@ -29,6 +29,7 @@ export function makeRumble(overrides: Partial<RumbleState> = {}): RumbleState {
       makeRumblePlayer({ player_id: 3, name: 'Cem' }),
       makeRumblePlayer({ player_id: 4, name: 'Dora' }),
     ],
+    at_risk_ids: [],
     total_visits: 0,
     single_out_mode: false,
     checkout_suggestion: null,
@@ -44,6 +45,7 @@ export function makeFinishRumble(overrides: Partial<RumbleState> = {}): RumbleSt
   return makeRumble({
     hurdle: 60,
     total_visits: 4,
+    at_risk_ids: [2, 4],
     players: [
       makeRumblePlayer({ target: 40, remaining: 40, visits_left: 3 }),
       makeRumblePlayer({ player_id: 2, name: 'Ben' }),

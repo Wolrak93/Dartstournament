@@ -255,7 +255,9 @@ def test_last_checkout_of_a_safe_player(client: TestClient):
     _throw(client, rumble_id, "D20")
     _throw(client, rumble_id, "T20")  # stays in with a number of their own
     for _ in order[2:]:
+        assert _rumble_state(client, rumble_id)["at_risk_ids"] == []
         _throw(client, rumble_id)
+    assert _rumble_state(client, rumble_id)["at_risk_ids"] == order[2:]
     _throw(client, rumble_id, "D20")
 
     first, second, *_ = _rumble_state(client, rumble_id)["players"]

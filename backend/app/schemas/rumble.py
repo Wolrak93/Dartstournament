@@ -25,6 +25,7 @@ class RumbleStateResponse(BaseModel):
     current_player_id: int | None
     winner_id: int | None
     players: list[RumblePlayerRead]  # in the order of play
+    at_risk_ids: list[int]  # out if the current player checks out
     total_visits: int
     single_out_mode: bool = False
     # Only in finish mode; the plan as in MatchStateResponse

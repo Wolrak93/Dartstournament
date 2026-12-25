@@ -312,7 +312,7 @@ export default function RumbleScreen() {
   return (
     <div className="score-screen rumble-screen">
       <div className="rumble-main">
-        <RumblePlayerList state={state} photos={photos} pendingTotal={pending.total} />
+        <RumblePlayerList state={state} photos={photos} pending={pending} />
 
         <div className="rumble-stage">
           <h1 className="rumble-title">Rumble</h1>

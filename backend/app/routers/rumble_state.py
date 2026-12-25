@@ -9,6 +9,7 @@ from app.models.player import Player
 from app.repositories.rumble_repo import RumbleGame
 from app.routers.entry import suggest_checkout
 from app.schemas.rumble import RumblePlayerRead, RumbleStateResponse
+from app.services.rumble import players_at_risk
 
 
 async def build_rumble_state(
@@ -52,6 +53,7 @@ async def build_rumble_state(
             )
             for p in state.players
         ],
+        at_risk_ids=players_at_risk(state),
         total_visits=len(game.visits),
         checkout_suggestion=suggestion,
         checkout_plan=plan,

@@ -38,6 +38,12 @@
   border-left-color: #4fc3f7;
 }
 
+/* Out if the current player finishes in this visit */
+.rumble-player--at-risk {
+  background: #3d1620;
+  border-left-color: #ff5252;
+}
+
 .rumble-photo {
   flex-shrink: 0;
   width: 2.3rem;
@@ -62,6 +68,10 @@
 
 .rumble-player--current .rumble-name {
   color: #4fc3f7;
+}
+
+.rumble-player--at-risk .rumble-name {
+  color: #ff8a80;
 }
 
 .rumble-mode {

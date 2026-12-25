@@ -293,6 +293,7 @@ export interface RumbleState {
   current_player_id: number | null
   winner_id: number | null
   players: RumblePlayer[] // in the order of play
+  at_risk_ids: number[] // out if the current player checks out; empty in setup mode
   total_visits: number
   single_out_mode: boolean
   // Only in finish mode; the plan as in MatchStateResponse

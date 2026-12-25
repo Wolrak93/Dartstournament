@@ -10,6 +10,14 @@ function targetValue(target: string): number {
   return Number(target)
 }
 
+/** Whether a Double-Out checkout is possible with the darts that are left in the visit. */
+export function canCheckout(remaining: number, dartsLeft: number): boolean {
+  if (dartsLeft < 1) return false
+  const table: string[][] = doubleOutTable
+  const path = table[remaining]?.[3 - dartsLeft]?.trim() ?? ''
+  return path !== '' && !path.startsWith('No Finish')
+}
+
 /**
  * Standard suggestion for all darts that are left in the visit, in the same style as
  * the personal ones: "T20 D20" or "T20 T19 → Rest 40".
