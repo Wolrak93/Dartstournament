@@ -398,15 +398,15 @@ describe('ScoreEntryScreen', () => {
     })
   })
 
-  it('shows raw text from checkout table for non-finish suggestions', async () => {
+  it('shows the text of the server for non-finish suggestions', async () => {
     vi.mocked(getMatchState).mockResolvedValue(
       makeMatchState({
         remaining_p1: 229,
         checkout_suggestion: {
-          darts: ['T20'],
+          darts: ['T20', 'T20', 'T20'],
           is_finish: false,
-          leave: 169,
-          text: 'No Finish (T20)',
+          leave: 49,
+          text: 'T20 T20 T20 → Rest 49',
         },
       }),
     )
@@ -414,7 +414,7 @@ describe('ScoreEntryScreen', () => {
     renderScoreEntry()
 
     await waitFor(() => {
-      expect(screen.getByText('No Finish (T20)')).toBeInTheDocument()
+      expect(screen.getByText('T20 T20 T20 → Rest 49')).toBeInTheDocument()
     })
   })
 
@@ -482,10 +482,10 @@ describe('ScoreEntryScreen', () => {
     })
   })
 
-  it('updates single-out checkout to "No Finish (T20)" after one dart entered mid-visit', async () => {
+  it('updates single-out checkout to the rest of the visit after one dart entered mid-visit', async () => {
     // Remaining 123, single-out active: server suggestion for 3 darts = "T20 T20 S3".
     // After entering S20 (20 pts), remaining → 103, dartsLeft = 2.
-    // 103 cannot be finished in 2 darts single-out → expect "No Finish (T20)".
+    // 103 cannot be finished in 2 darts single-out → expect both darts and the rest.
     vi.mocked(getMatchState).mockResolvedValue(
       makeMatchState({
         remaining_p1: 123,
@@ -509,8 +509,8 @@ describe('ScoreEntryScreen', () => {
     // Enter single 20 (label "20", value 20) as first dart
     await user.click(screen.getByRole('button', { name: '20' }))
 
-    // Checkout should now show "No Finish (T20)" for remaining=103, 2 darts left
-    expect(screen.getByText('No Finish (T20)')).toBeInTheDocument()
+    // Checkout should now show a setup for remaining=103, 2 darts left
+    expect(screen.getByText('T20 T14 → Rest 1')).toBeInTheDocument()
     expect(screen.queryByText('T20 T20 S3')).not.toBeInTheDocument()
   })
 

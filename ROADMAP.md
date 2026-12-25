@@ -139,7 +139,7 @@ Tasks:
 - [x] Bull throw: "Reset" for a wrong selection instead of "Unentschieden" (main screen and phone); a tie is thrown again before the entry
 - [x] Phones show the tournament that was last opened on the main screen ("Fortsetzen", new or cloned) instead of the newest one, and switch without a reload
 - [x] "Game on" sound without delay: create the audio elements only when they are played instead of all 183 when a match is opened
-- [ ] Standard checkout suggestions in the style of the personal ones: all darts of the visit and the rest ("T20 T20 T20 → Rest 37") instead of "No Finish (T20)", for Double-Out and Single-Out
+- [ ] Standard checkout suggestions in the style of the personal ones: all darts of the visit and the rest ("T20 T20 T19 → Rest 40") instead of "No Finish (T20)", for Double-Out and Single-Out
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
