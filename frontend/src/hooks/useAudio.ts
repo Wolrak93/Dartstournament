@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import { API_BASE } from '../api/client'
 
 // ---------------------------------------------------------------------------
-// useAudio — score announcement, bust sound, win fanfare, and game-on jingle
+// useAudio — score announcement, bust sound, win fanfare with the song of the
+// winner, and game-on jingle
 //
 // An audio element is created only when its sound is played. Do not preload all
 // sounds: the browser prepares audio elements one after the other (about 30 per
@@ -14,29 +15,39 @@ import { API_BASE } from '../api/client'
 export function useAudio(): {
   playScore: (total: number) => void
   playBust: () => void
-  playWin: () => void
+  playWin: (musicPath?: string | null) => void
   playGameOn: () => void
+  stop: () => void
 } {
   // The audio element that was played last (if any)
   const currentRef = useRef<HTMLAudioElement | null>(null)
 
-  useEffect(
-    () => () => {
-      // Stop playback on unmount
-      currentRef.current?.pause()
-      currentRef.current = null
-    },
-    [],
-  )
+  function stop(): void {
+    currentRef.current?.pause()
+    currentRef.current = null
+  }
+
+  useEffect(() => stop, [])
+
+  /** `onDone` is called at the end of the sound, also if it cannot be played. */
+  function playFile(path: string, onDone?: () => void): void {
+    // Cancel any currently playing sound
+    stop()
+    const audio = new Audio(`${API_BASE}/${path}`)
+    currentRef.current = audio
+    const finish = () => {
+      // Stopped or replaced by another sound in the meantime
+      if (currentRef.current === audio) onDone?.()
+    }
+    audio.onended = finish
+    audio.play()?.catch((err: unknown) => {
+      console.warn(`[useAudio] Playback failed: ${path}`, err)
+      finish()
+    })
+  }
 
   function play(name: string): void {
-    // Cancel any currently playing sound
-    currentRef.current?.pause()
-    const audio = new Audio(`${API_BASE}/sounds/${name}.mp3`)
-    currentRef.current = audio
-    audio.play()?.catch((err: unknown) => {
-      console.warn(`[useAudio] Playback failed: ${name}.mp3`, err)
-    })
+    playFile(`sounds/${name}.mp3`)
   }
 
   function playScore(total: number): void {
@@ -48,9 +59,11 @@ export function useAudio(): {
     play('0')
   }
 
-  // Win fanfare: played when a match is finished
-  function playWin(): void {
-    play('gewonnen')
+  // Win fanfare: played when a leg is finished, followed by the music if there is one
+  function playWin(musicPath?: string | null): void {
+    playFile('sounds/gewonnen.mp3', () => {
+      if (musicPath) playFile(`music/${musicPath}`)
+    })
   }
 
   // Game-on jingle: played when a leg starts
@@ -58,5 +71,5 @@ export function useAudio(): {
     play('gameon')
   }
 
-  return { playScore, playBust, playWin, playGameOn }
+  return { playScore, playBust, playWin, playGameOn, stop }
 }

@@ -41,6 +41,7 @@ titles are never counted automatically.
 - 501 points, Double-Out; Single-Out after 25 visits
 - Final: 2 legs
 - Walk-on music + player photo for each match
+- The music of the winner is played after the match (not after a single leg)
 - Qualifikation: 6 spots via regular points, 2 spots via bonus points
   (top 6 by regular points qualify first, then 2 best bonus-point scores
   among remaining players; no player can qualify via both channels)
@@ -61,7 +62,8 @@ titles are never counted automatically.
 - A checkout makes the player safe until their next visit and eliminates the first
   group that is not empty: all unsafe players in setup mode; the lowest number in
   finish mode; the safe player with the lowest last checkout
-- The last player is the "Rumble-Sieger"; there is no third place
+- The last player is the "Rumble-Sieger"; there is no third place; the music of the
+  winner is played
 - No handicap, bull throw or walk-on; does not count towards averages, wins or losses
 - Older tournaments keep their third-place match
 

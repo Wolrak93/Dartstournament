@@ -29,7 +29,9 @@ vi.mock('../hooks/useWebSocket', () => ({
 }))
 
 vi.mock('../hooks/useAudio', () => ({
-  useAudio: vi.fn(() => ({ playScore: vi.fn(), playBust: vi.fn(), playWin: vi.fn(), playGameOn: vi.fn() })),
+  useAudio: vi.fn(() => ({
+    playScore: vi.fn(), playBust: vi.fn(), playWin: vi.fn(), playGameOn: vi.fn(), stop: vi.fn(),
+  })),
 }))
 
 import {
@@ -148,7 +150,9 @@ async function waitForLoaded() {
 // Tests
 // ---------------------------------------------------------------------------
 
-const audio = { playScore: vi.fn(), playBust: vi.fn(), playWin: vi.fn(), playGameOn: vi.fn() }
+const audio = {
+  playScore: vi.fn(), playBust: vi.fn(), playWin: vi.fn(), playGameOn: vi.fn(), stop: vi.fn(),
+}
 
 let onEvent: ((event: WsEvent) => void) | undefined
 /** Delivers an event of the match channel. */
@@ -1073,6 +1077,82 @@ describe('ScoreEntryScreen', () => {
       await emit('referee_update', { referee_id: null, referee_name: null, released_by: 'laptop' })
       expect(await screen.findByRole('button', { name: /korrigieren/ })).toBeInTheDocument()
       expect(screen.queryByText('Standings')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('song of the winner', () => {
+    const won = { leg_finished: true, match_finished: true, winner_id: 10 }
+    const fromPhone = { source: 'phone', player_id: 10, total: 60, is_bust: false, special_events: [] }
+    const serve = (roundType: MatchRead['round_type'], finished: boolean) => {
+      const status = finished ? 'finished' : 'in_progress'
+      vi.mocked(getMatch).mockResolvedValue(
+        makeMatch({ round_type: roundType, status, winner_id: finished ? 10 : null }),
+      )
+      vi.mocked(getMatchState).mockResolvedValue(makeMatchState({ round_type: roundType, status }))
+    }
+
+    beforeEach(() => {
+      vi.mocked(getPlayers).mockResolvedValue([
+        { ...makePlayer(10, 'Lars'), music_path: 'Lars.mp3' },
+        { ...makePlayer(20, 'Mike'), music_path: 'Mike.mp3' },
+      ])
+    })
+
+    it('is played after a KO match entered on the main screen', async () => {
+      serve('ko', false)
+      vi.mocked(recordVisit).mockResolvedValue(makeVisitResponse(won))
+      renderScoreEntry()
+      await waitForLoaded()
+      await userEvent.click(screen.getByRole('button', { name: 'T20' }))
+      serve('ko', true)
+      await userEvent.click(screen.getByRole('button', { name: '✓' }))
+      expect(await screen.findByText('Sieger: Lars')).toBeInTheDocument()
+      expect(audio.playWin).toHaveBeenCalledExactlyOnceWith('Lars.mp3')
+    })
+
+    it.each([
+      ['a KO match', 'ko', won, 'Lars.mp3'],
+      ['a KO match won by the opponent', 'ko', { ...won, winner_id: 20 }, 'Mike.mp3'],
+      ['a leg of the final', 'ko', { ...won, match_finished: false, winner_id: null }, null],
+      ['a match of the Vorrunde', 'vorrunde', won, null],
+      ['a Lightning match', 'lightning', won, null],
+    ] as const)('phone referee: %s', async (_name, roundType, result, song) => {
+      serve(roundType, false)
+      renderScoreEntry()
+      await waitForLoaded()
+      serve(roundType, result.match_finished)
+      await emit('score_update', { ...fromPhone, ...result })
+      expect(audio.playWin).toHaveBeenCalledExactlyOnceWith(song)
+    })
+
+    it('stops when the last visit is corrected on the main screen', async () => {
+      serve('ko', true)
+      vi.mocked(undoLastVisit).mockResolvedValue({ undone_visit_id: 1, match_id: 1 })
+      renderScoreEntry()
+      const dialog = await screen.findByRole('dialog')
+      expect(audio.playWin).not.toHaveBeenCalled()
+      serve('ko', false)
+      await userEvent.click(within(dialog).getByRole('button', { name: /korrigieren/ }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(audio.stop).toHaveBeenCalled()
+    })
+
+    it.each(['visit_undone', 'match_state'])('stops after a correction (%s)', async (type) => {
+      serve('ko', true)
+      renderScoreEntry()
+      await screen.findByRole('dialog')
+      serve('ko', false)
+      await emit(type)
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(audio.stop).toHaveBeenCalled()
+    })
+
+    it('does not cut off "Game on" when the connection is opened', async () => {
+      serve('ko', false)
+      renderScoreEntry()
+      await waitForLoaded()
+      await emit('match_state')
+      expect(audio.stop).not.toHaveBeenCalled()
     })
   })
 

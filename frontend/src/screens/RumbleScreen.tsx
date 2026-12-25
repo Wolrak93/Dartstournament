@@ -55,7 +55,7 @@ export default function RumbleScreen() {
   const [eventPopupKey, setEventPopupKey] = useState(0)
   const [elimination, setElimination] = useState<{ ids: number[]; key: number } | null>(null)
 
-  const { playScore, playBust, playWin, playGameOn } = useAudio()
+  const { playScore, playBust, playWin, playGameOn, stop } = useAudio()
 
   // ---- loading ----
 
@@ -114,11 +114,20 @@ export default function RumbleScreen() {
     if (state?.status === 'in_progress') announceStart()
   }, [state?.status])
 
+  // The song of the winner ends when a correction reopens the Rumble.
+  const stopSong = useEffectEvent(() => stop())
+  useEffect(() => {
+    if (state?.status !== 'finished') return undefined
+    return () => stopSong()
+  }, [state?.status])
+
   // ---- results and WebSocket events ----
 
   function announceVisit(visit: RumbleVisitResult) {
     if (visit.is_checkout) {
-      playWin()
+      // Followed by the song of the winner after the last checkout
+      const winningPlayer = players.find((player) => player.id === visit.winner_id)
+      playWin(winningPlayer?.music_path ?? null)
     } else if (visit.is_bust) {
       playBust()
     } else {

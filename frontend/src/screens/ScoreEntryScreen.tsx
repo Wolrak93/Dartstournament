@@ -119,7 +119,7 @@ export default function ScoreEntryScreen() {
   const singleOutAnnounced = useRef(false)
 
   // ---- audio ----
-  const { playScore, playBust, playWin, playGameOn } = useAudio()
+  const { playScore, playBust, playWin, playGameOn, stop: stopAudio } = useAudio()
   const gameOnPlayedRef = useRef(false)
 
   // ---------------------------------------------------------------------------
@@ -181,9 +181,15 @@ export default function ScoreEntryScreen() {
   // Results and WebSocket events
   // ---------------------------------------------------------------------------
 
+  /** Music of the winner, only at the end of a KO match. */
+  function winnerSong(visit: VisitResult): string | null {
+    if (!visit.match_finished || visit.winner_id === null || match?.round_type !== 'ko') return null
+    return playerMap.get(visit.winner_id)?.music_path ?? null
+  }
+
   function announceVisit(visit: VisitResult) {
     if (visit.leg_finished) {
-      playWin()
+      playWin(winnerSong(visit))
     } else if (visit.is_bust) {
       playBust()
     } else {
@@ -204,6 +210,8 @@ export default function ScoreEntryScreen() {
   }
 
   function reopenMatch() {
+    // Every new connection leads here as well and must not cut off "Game on".
+    if (matchFinished) stopAudio()
     setMatchFinished(false)
     setWinnerId(null)
   }
