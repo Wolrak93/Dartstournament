@@ -136,7 +136,7 @@ Tasks:
 - [x] Dark start page and player management: create and edit players by hand (name, nickname, titles, fun fact, best performance, photo, music, PIN)
 - [x] Tournament names: optional name in "Neues Turnier", rename at any time on the start page; without a name the date is shown
 - [x] Start page: show the creation time of a tournament in local time instead of UTC
-- [ ] Bull throw: "Reset" for a wrong selection instead of "Unentschieden" (main screen and phone); a tie is thrown again before the entry
+- [x] Bull throw: "Reset" for a wrong selection instead of "Unentschieden" (main screen and phone); a tie is thrown again before the entry
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
