@@ -17,6 +17,7 @@ vi.mock('../api/client', () => ({
   getPlayers: vi.fn(),
   createTournament: vi.fn(),
   startTournament: vi.fn(),
+  getTournamentById: () => new Promise(() => {}),
 }))
 
 import { getPlayers, createTournament, startTournament } from '../api/client'
@@ -97,6 +98,7 @@ describe('SetupScreen', () => {
       player_count: 9,
       mode: 'swiss',
       status: 'pending',
+      has_lightning: true,
     }
     vi.mocked(createTournament).mockResolvedValue(mockTournament)
     vi.mocked(startTournament).mockResolvedValue(undefined)
@@ -122,6 +124,7 @@ describe('SetupScreen', () => {
       expect(createTournament).toHaveBeenCalledWith({
         player_ids: [1, 2, 3, 4, 5, 6, 7, 8, 9],
         mode: 'swiss',
+        has_lightning: true,
       })
     })
     expect(startTournament).toHaveBeenCalledWith(42)
@@ -138,6 +141,24 @@ describe('SetupScreen', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Name (optional)' }), typed)
     await userEvent.click(screen.getByRole('button', { name: 'Turnier starten' }))
     expect(vi.mocked(createTournament).mock.calls[0][0].name).toBe(name)
+  })
+
+  it('creates a tournament without a Lightning Round', async () => {
+    vi.mocked(getPlayers).mockResolvedValue(makePlayers(9))
+    vi.mocked(createTournament).mockRejectedValue(new Error('Stop'))
+    renderSetup()
+    for (const checkbox of await screen.findAllByRole('checkbox')) await userEvent.click(checkbox)
+    const withLightning = screen.getByRole('button', { name: 'Mit Lightning Round' })
+    const withoutLightning = screen.getByRole('button', { name: 'Ohne Lightning Round' })
+    expect(withLightning).toHaveAttribute('aria-pressed', 'true')
+
+    await userEvent.click(withoutLightning)
+    expect(withLightning).toHaveAttribute('aria-pressed', 'false')
+    expect(withoutLightning).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText(/erst im Rumble wieder/)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turnier starten' }))
+    expect(vi.mocked(createTournament).mock.calls[0][0].has_lightning).toBe(false)
   })
 
   it('mode toggle switches between Swiss and Feste Auslosung', async () => {

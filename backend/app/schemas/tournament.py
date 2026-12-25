@@ -28,6 +28,7 @@ class TournamentRead(BaseModel):
     player_count: int
     mode: TournamentMode
     status: TournamentStatus
+    has_lightning: bool
 
 
 class TournamentPlayerUpdate(BaseModel):

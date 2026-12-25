@@ -50,13 +50,15 @@ def client():
 # ---------------------------------------------------------------------------
 
 
-def _start_tournament(client: TestClient, count: int, mode: str = "fixed") -> int:
+def _start_tournament(
+    client: TestClient, count: int, mode: str = "fixed", **options
+) -> int:
     ids = [
         client.post("/players", json={"name": f"P{i}"}).json()["id"]
         for i in range(count)
     ]
-    r = client.post("/tournaments", json={"player_ids": ids, "mode": mode})
-    tournament_id = r.json()["id"]
+    body = {"player_ids": ids, "mode": mode, **options}
+    tournament_id = client.post("/tournaments", json=body).json()["id"]
     assert client.post(f"/tournaments/{tournament_id}/start").status_code == 201
     return tournament_id
 
@@ -395,6 +397,77 @@ def test_undo_blocked_once_next_ko_round_exists(client: TestClient):
     assert r.status_code == 409
     assert r.json()["code"] == "next_ko_round_started"
     assert client.get(f"/matches/{match_id}").json()["status"] == "finished"
+
+
+# ---------------------------------------------------------------------------
+# Tournaments without a Lightning Round
+# ---------------------------------------------------------------------------
+
+
+def _mobile(client: TestClient, path: str) -> dict:
+    token = create_mobile_token(player_id=1, name="P")
+    r = client.get(f"/mobile/{path}", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 200
+    return r.json()
+
+
+@pytest.mark.parametrize("mode", ["fixed", "swiss"])
+def test_without_lightning_only_ko_matches_and_the_rumble(
+    client: TestClient, mode: str
+):
+    tournament_id = _start_tournament(client, 13, mode, has_lightning=False)
+    while client.get(f"/tournaments/{tournament_id}").json()["status"] == "vorrunde":
+        for match in client.get(f"/tournaments/{tournament_id}/matches/next").json():
+            _finish(client, match)
+        step = "ko/start" if mode == "fixed" else "next-round"
+        assert client.post(f"/tournaments/{tournament_id}/{step}").status_code == 201
+
+    for count in (4, 2, 1):  # quarter-finals, semi-finals, final
+        queue = client.get(f"/tournaments/{tournament_id}/matches/next").json()
+        assert [m["round_type"] for m in queue] == ["ko"] * count
+        assert _bracket(client, tournament_id)["lightning_player_ids"] == []
+        for match in queue:
+            _finish(client, match)
+        _next_round(client, tournament_id)
+
+    # Everybody except the finalists still plays the Rumble.
+    assert _lightning(client, tournament_id) == []
+    assert len(_rumble(client, tournament_id)["players"]) == 11
+    _finish_rumble(client, tournament_id)
+    tournament = client.get(f"/tournaments/{tournament_id}").json()
+    assert tournament["status"] == "finished"
+
+
+@pytest.mark.parametrize("has_lightning", [True, False])
+def test_every_client_learns_about_the_lightning_round(
+    client: TestClient, has_lightning: bool
+):
+    original = _start_tournament(client, 9, has_lightning=has_lightning)
+    copy = client.post(f"/tournaments/{original}/clone").json()["id"]
+    listed = client.get("/tournaments").json()
+    assert {t["id"]: t["has_lightning"] for t in listed} == {
+        original: has_lightning,
+        copy: has_lightning,
+    }
+    detail = client.get(f"/tournaments/{copy}").json()
+    assert detail["has_lightning"] is has_lightning
+    assert _mobile(client, "matches")["has_lightning"] is has_lightning
+    assert _mobile(client, "bracket")["has_lightning"] is has_lightning
+
+
+def test_lightning_round_is_the_default(client: TestClient):
+    tournament_id = _start_ko(client, 10)
+    detail = client.get(f"/tournaments/{tournament_id}").json()
+    assert detail["has_lightning"] is True
+    assert len(_lightning(client, tournament_id)) == 1
+
+
+def test_profile_without_lightning_does_not_mention_it(client: TestClient):
+    tournament_id = _start_tournament(client, 9, has_lightning=False)
+    client.post(f"/tournaments/{tournament_id}/ko/start")
+    quarter_finals = _bracket(client, tournament_id)["quarter_finals"]
+    (not_qualified,) = set(range(1, 10)) - set().union(*map(_players, quarter_finals))
+    assert _standing(client, not_qualified) == "In der Vorrunde ausgeschieden"
 
 
 # ---------------------------------------------------------------------------

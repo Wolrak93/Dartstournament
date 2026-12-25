@@ -24,6 +24,7 @@ const NO_LEGS = { legs_p1: null, legs_p2: null }
 
 const makeBracket = (overrides: Partial<MobileBracketResponse> = {}): MobileBracketResponse => ({
   tournament_id: 1,
+  has_lightning: true,
   ko_rounds: [
     {
       label: 'Viertelfinale',
@@ -96,6 +97,21 @@ describe('BracketPage', () => {
     expect(await screen.findByText('Das KO-Bracket beginnt nach der Vorrunde.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: 'Nebenrunde' }))
     expect(screen.getByText('Die Nebenrunde beginnt nach der Vorrunde.')).toBeInTheDocument()
+  })
+
+  it('shows the KO rounds without tabs if there is no Lightning Round', async () => {
+    const { rerender } = render(<BracketPage />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Nebenrunde' }))
+
+    // The main screen opens a tournament without a Lightning Round.
+    vi.mocked(getMobileBracket).mockResolvedValue(
+      makeBracket({ has_lightning: false, nebenrunde: [] }),
+    )
+    lastEvent = { type: 'active_tournament_changed', data: {} }
+    rerender(<BracketPage />)
+    expect(await screen.findByRole('region', { name: 'Viertelfinale' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Nebenrunde/)).not.toBeInTheDocument()
   })
 
   it('refreshes on any tournament event, because a finished KO match sends standings_update', async () => {

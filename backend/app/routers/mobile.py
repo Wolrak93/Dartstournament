@@ -214,6 +214,7 @@ async def mobile_matches(
 
     return MobileMatchesResponse(
         tournament_id=tournament.id,
+        has_lightning=tournament.has_lightning,
         live=live,
         upcoming=upcoming,
         completed=completed,
@@ -292,11 +293,14 @@ _KO_RESULTS = {
 }
 
 
-def _ko_standing(ko_matches: list[Match], player_id: int) -> str | None:
+def _ko_standing(
+    ko_matches: list[Match], player_id: int, has_lightning: bool
+) -> str | None:
     """How far a participant has come; None until the KO phase has started."""
     if not ko_matches:
         return None
-    standing = "In der Nebenrunde"  # not qualified for the quarter-finals
+    # Not qualified for the quarter-finals
+    standing = "In der Nebenrunde" if has_lightning else "In der Vorrunde ausgeschieden"
     for label, matches, _slots in _ko_stages(ko_matches):
         for m in matches:
             if player_id not in (m.player1_id, m.player2_id):
@@ -373,6 +377,7 @@ async def mobile_bracket(
     rumble = await load_tournament_rumble(db, tournament.id)
     return MobileBracketResponse(
         tournament_id=tournament.id,
+        has_lightning=tournament.has_lightning,
         ko_rounds=ko_rounds,
         nebenrunde=nebenrunde,
         rumble=await build_rumble_state(db, rumble) if rumble is not None else None,
@@ -513,7 +518,9 @@ async def mobile_me(
         if entry.player_id == current_player.id:
             profile.rank = entry.rank
             profile.ko_standing = _ko_standing(
-                await _list_ko_matches(db, tournament), current_player.id
+                await _list_ko_matches(db, tournament),
+                current_player.id,
+                tournament.has_lightning,
             )
             profile.total_points = entry.total_points
             profile.bonus_points = entry.bonus_points

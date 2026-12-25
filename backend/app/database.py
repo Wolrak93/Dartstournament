@@ -92,6 +92,14 @@ async def init_db() -> None:
                     "ADD COLUMN activation INTEGER NOT NULL DEFAULT 0"
                 )
             )
+        # Migration: all tournaments so far were played with a Lightning Round
+        if "has_lightning" not in columns:
+            await conn.execute(
+                text(
+                    "ALTER TABLE tournaments "
+                    "ADD COLUMN has_lightning BOOLEAN NOT NULL DEFAULT 1"
+                )
+            )
         result = await conn.execute(text("PRAGMA table_info(players)"))
         columns = [row[1] for row in result.fetchall()]
         if "pin" not in columns:

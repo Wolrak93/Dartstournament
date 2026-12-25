@@ -47,6 +47,8 @@ titles are never counted automatically.
   among remaining players; no player can qualify via both channels)
 
 ### Nebenrunde (Lightning Round)
+- Optional: chosen in "Neues Turnier" (default: with). Without it, eliminated players
+  have no matches until the Rumble, and no screen mentions the Nebenrunde
 - Anyone eliminated after Vorrunde or in KO goes here
 - Each KO round should produce a parallel Lightning Round match if possible,
   except the final: these players are in the Rumble

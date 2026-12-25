@@ -74,6 +74,7 @@ class MobileRumble(BaseModel):
 
 class MobileMatchesResponse(BaseModel):
     tournament_id: int | None
+    has_lightning: bool = True
     live: list[MobileLiveMatch]
     upcoming: list[MobileUpcomingMatch]
     completed: list[MobileCompletedMatch]
@@ -130,6 +131,7 @@ class MobileNebenrundeMatch(BaseModel):
 
 class MobileBracketResponse(BaseModel):
     tournament_id: int | None
+    has_lightning: bool = True
     ko_rounds: list[MobileBracketRound]
     nebenrunde: list[MobileNebenrundeMatch]
     rumble: RumbleStateResponse | None = None

@@ -100,6 +100,7 @@ describe('StandingsScreen', () => {
       mode: 'fixed',
       status: 'vorrunde',
       player_count: 9,
+      has_lightning: true,
       swiss_rounds_left: 0,
     })
   })
@@ -175,6 +176,7 @@ describe('StandingsScreen', () => {
       mode: 'fixed',
       status: 'ko',
       player_count: 9,
+      has_lightning: true,
       swiss_rounds_left: 0,
     })
     renderStandings()
@@ -182,6 +184,23 @@ describe('StandingsScreen', () => {
     await waitFor(() => expect(getTournamentById).toHaveBeenCalledTimes(2))
     expect(screen.queryByRole('button', { name: /KO-Runde/i })).not.toBeInTheDocument()
   })
+
+  it.each(['fixed', 'swiss'] as const)(
+    'does not mention the Nebenrunde without a Lightning Round (%s)',
+    async (mode) => {
+      vi.mocked(getTournamentById).mockResolvedValue({
+        id: 1,
+        mode,
+        status: 'vorrunde',
+        player_count: 9,
+        has_lightning: false,
+        swiss_rounds_left: 0,
+      })
+      renderStandings()
+      expect(await screen.findByRole('button', { name: 'KO-Runde starten' })).toBeInTheDocument()
+      expect(screen.queryByText(/Nebenrunde/)).not.toBeInTheDocument()
+    },
+  )
 
   describe('KO start in Swiss mode', () => {
     const KO_START = 'KO-Runde & Nebenrunde starten'
@@ -193,6 +212,7 @@ describe('StandingsScreen', () => {
         mode: 'swiss',
         status: 'vorrunde',
         player_count: 9,
+        has_lightning: true,
         swiss_rounds_left: roundsLeft,
       })
       vi.mocked(startKOPhase).mockResolvedValue({} as KOBracketResponse)

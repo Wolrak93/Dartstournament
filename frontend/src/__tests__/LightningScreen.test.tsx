@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LightningScreen from '../screens/LightningScreen'
 import type { LightningMatchRead, Player } from '../api/types'
 
+let hasLightning = true
 vi.mock('../contexts/TournamentContext', () => ({
-  useTournament: () => ({ tournamentId: 1 }),
+  useTournament: () => ({ tournamentId: 1, hasLightning }),
 }))
 vi.mock('../api/client', () => ({
   playerPhotoUrl: (path: string) => path,
@@ -55,6 +56,7 @@ const receive = (lastEvent: WsEvent | null) =>
 describe('LightningScreen', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    hasLightning = true
     receive(null)
     vi.mocked(getPlayers).mockResolvedValue(PLAYERS)
   })
@@ -82,6 +84,14 @@ describe('LightningScreen', () => {
     receive({ type: 'standings_update', data: {} })
     rerender(page())
     expect(await screen.findByText('Sieger: Mike')).toBeInTheDocument()
+  })
+
+  it('does not announce matches in a tournament without a Lightning Round', async () => {
+    hasLightning = false
+    vi.mocked(getLightning).mockResolvedValue({ matches: [] })
+    render(page())
+    expect(await screen.findByText(/ohne Lightning Round gespielt/)).toBeInTheDocument()
+    expect(screen.queryByText(/beginnt, wenn/)).not.toBeInTheDocument()
   })
 
   it('explains when the first matches appear', async () => {
