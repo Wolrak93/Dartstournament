@@ -7,6 +7,7 @@ import { TournamentProvider, useTournament } from '../contexts/TournamentContext
 import type { Tournament, TournamentStatus } from '../api/types'
 
 vi.mock('../api/client', () => ({
+  activateTournament: vi.fn(),
   getTournaments: vi.fn(),
   cloneTournament: vi.fn(),
   deleteTournament: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock('../api/client', () => ({
 }))
 
 import {
+  activateTournament,
   cloneTournament,
   deleteTournament,
   getTournaments,
@@ -71,7 +73,16 @@ describe('HomeScreen', () => {
   ])('continues a tournament with the status %s on the right page', async (status, target) => {
     renderHome([makeTournament(1), makeTournament(2, status)])
     await userEvent.click((await card(2)).getByRole('button', { name: 'Fortsetzen' }))
-    expect(screen.getByText(target)).toBeInTheDocument()
+    expect(await screen.findByText(target)).toBeInTheDocument()
+    expect(activateTournament).toHaveBeenCalledExactlyOnceWith(2)
+  })
+
+  it('stays on the start page if the phones cannot follow', async () => {
+    vi.mocked(activateTournament).mockRejectedValue(new Error('Server nicht erreichbar'))
+    renderHome([makeTournament(1)])
+    await userEvent.click((await card(1)).getByRole('button', { name: 'Fortsetzen' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Server nicht erreichbar')
+    expect(localStorage.getItem('main_screen_tournament_id')).toBeNull()
   })
 
   it('opens the copy, not the original', async () => {

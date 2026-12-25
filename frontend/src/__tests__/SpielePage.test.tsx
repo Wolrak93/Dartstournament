@@ -151,6 +151,16 @@ describe('SpielePage', () => {
     expect(useWebSocket).toHaveBeenCalledWith('tournament', 1)
   })
 
+  it('follows the main screen to another tournament', async () => {
+    const { rerender } = render(page())
+    await screen.findByText('201')
+    vi.mocked(getMobileMatches).mockResolvedValue(makeMatches({ tournament_id: 2, live: [] }))
+    events.tournament = { type: 'active_tournament_changed', data: { tournament_id: 2 } }
+    rerender(page())
+    expect(await screen.findByText('Gerade läuft kein Match.')).toBeInTheDocument()
+    expect(useWebSocket).toHaveBeenLastCalledWith('tournament', 2)
+  })
+
   it('shows upcoming matches with their round', async () => {
     render(page())
     const upcoming = await screen.findByRole('region', { name: 'Nächste Matches' })

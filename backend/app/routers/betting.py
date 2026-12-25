@@ -30,8 +30,8 @@ from app.repositories.rumble_repo import (
     load_tournament_rumble,
 )
 from app.repositories.tournament_player_repo import list_tournament_players
-from app.repositories.tournament_repo import get_tournament_by_id
-from app.routers.mobile import get_active_tournament, get_current_player
+from app.repositories.tournament_repo import get_active_tournament, get_tournament_by_id
+from app.routers.mobile import get_current_player
 from app.schemas.betting import (
     BetRequest,
     BettingMatch,

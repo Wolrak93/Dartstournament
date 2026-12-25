@@ -147,6 +147,7 @@ GUARDED = [
     ("POST", "/tournaments"),
     ("POST", "/tournaments/1/clone"),
     ("POST", "/tournaments/1/start"),
+    ("POST", "/tournaments/1/activate"),
     ("PATCH", "/tournaments/1"),
     ("DELETE", "/tournaments/1"),
 ]

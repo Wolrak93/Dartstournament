@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -33,6 +33,25 @@ async def create_tournament(
     db.add(tournament)
     await db.flush()
     return tournament
+
+
+async def get_active_tournament(db: AsyncSession) -> Tournament | None:
+    """Tournament on the phones: the one last opened on the main screen.
+
+    Its status does not matter: phones keep showing a tournament after its final.
+    """
+    stmt = select(Tournament).order_by(
+        Tournament.activation.desc(), Tournament.id.desc()
+    )
+    result = await db.execute(stmt.limit(1))
+    return result.scalars().first()
+
+
+async def activate_tournament(db: AsyncSession, tournament: Tournament) -> None:
+    """Show this tournament on the phones."""
+    highest = await db.scalar(select(func.max(Tournament.activation)))
+    tournament.activation = (highest or 0) + 1
+    await db.flush()
 
 
 async def list_all_tournaments(db: AsyncSession) -> list[Tournament]:
