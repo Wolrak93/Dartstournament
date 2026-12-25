@@ -140,6 +140,7 @@ Tasks:
 - [x] Phones show the tournament that was last opened on the main screen ("Fortsetzen", new or cloned) instead of the newest one, and switch without a reload
 - [x] "Game on" sound without delay: create the audio elements only when they are played instead of all 183 when a match is opened
 - [x] Standard checkout suggestions in the style of the personal ones: all darts of the visit and the rest ("T20 T20 T19 → Rest 40") instead of "No Finish (T20)", for Double-Out and Single-Out
+- [ ] Bull throw with a phone referee: different marks for the best player and the best opponent on the phone; the selection appears live on the main screen, which opens with the first tap; in doubles the result also names the second thrower
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
