@@ -147,7 +147,7 @@ Tasks:
 - [x] Winner song: when a KO match (quarter-final, semi-final, final) or the Rumble is won, the main screen plays the music of the winner after the "gewonnen" sound, until the screen is left or the last visit is corrected; not after a single leg of the final, not in the Vorrunde or the Lightning Round
 - [x] Rumble display and pot: system bet of 10 ¥$ instead of 50 ¥$ per participant; in setup mode the points still needed in this visit ("noch min 13"); in finish mode the own rest instead of the hurdle as the big number; "Rest 8 von 28" once a finish has begun; "SAFE (33)" with the last checkout; players who would be out are marked in red while the current player can still finish in this visit
 - [x] KO bracket: once the final and the Rumble are finished, a podium to the right of the bracket with photo and name of the tournament winner, the runner-up and the Rumble winner (older tournaments: third place)
-- [ ] Optional Lightning Round: choose with or without it in "Neues Turnier" (existing tournaments keep it, copies take it over); without it, no Lightning matches are created and every hint at the Nebenrunde disappears (navigation bar, start button of the KO phase, bracket tabs, home tile and profile on the phone)
+- [x] Optional Lightning Round: choose with or without it in "Neues Turnier" (existing tournaments keep it, copies take it over); without it, no Lightning matches are created and every hint at the Nebenrunde disappears (navigation bar, start button of the KO phase, bracket tabs, home tile and profile on the phone)
 - [ ] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
