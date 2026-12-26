@@ -19,11 +19,11 @@ export function canCheckout(remaining: number, dartsLeft: number): boolean {
 }
 
 /**
- * Standard suggestion for all darts that are left in the visit, in the same style as
- * the personal ones: "T20 D20" or "T20 T19 → Rest 40".
+ * Suggestion from the fixed tables for all darts that are left in the visit, in the
+ * same style as the calculated ones: "T20 D20" or "T20 T19 → Rest 40".
  * Returns null if the tables have no entry, e.g. after a bust.
  */
-function standardCheckoutText(
+function tableCheckoutText(
   remaining: number,
   dartsLeft: number,
   singleOut: boolean,
@@ -37,7 +37,7 @@ function standardCheckoutText(
   const target = path.match(/^No Finish \((.+)\)$/)?.[1]
   if (target === undefined) return path
   const leave = remaining - targetValue(target)
-  const following = dartsLeft > 1 ? standardCheckoutText(leave, dartsLeft - 1, singleOut) : null
+  const following = dartsLeft > 1 ? tableCheckoutText(leave, dartsLeft - 1, singleOut) : null
   return `${target} ${following ?? `→ Rest ${leave}`}`
 }
 
@@ -59,8 +59,8 @@ export function currentCheckoutText(
   const left = remaining - pending.total
   const dartsLeft = 3 - pending.count
   if (state.checkout_plan != null) {
-    // Never mixed with the standard tables; no entry e.g. after a bust
+    // Never mixed with the fixed tables; no entry e.g. after a bust
     return state.checkout_plan[dartsLeft]?.[left] ?? null
   }
-  return standardCheckoutText(left, dartsLeft, state.single_out_mode)
+  return tableCheckoutText(left, dartsLeft, state.single_out_mode)
 }

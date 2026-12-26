@@ -319,7 +319,7 @@ def test_suggestion_only_in_finish_mode(client: TestClient):
         _throw(client, rumble_id)
     state = _rumble_state(client, rumble_id)
     assert "D20" in state["checkout_suggestion"]["text"]
-    assert state["checkout_plan"] is None
+    assert state["checkout_plan"] is not None
     assert state["single_out_mode"] is False
 
 
@@ -332,17 +332,20 @@ def _save_profile(client: TestClient, player_id: int, sigma: int = 30) -> None:
 def test_personal_suggestion_is_used(client: TestClient):
     rumble_id, _, _ = _rumble(client)
     order = _play_until_checkout(client, rumble_id)
-    _save_profile(client, order[0])
-    assert _rumble_state(client, rumble_id)["checkout_plan"] is not None
+    standard = _rumble_state(client, rumble_id)["checkout_plan"]
+    _save_profile(client, order[0], sigma=60)
+    assert _rumble_state(client, rumble_id)["checkout_plan"] != standard
 
 
-def test_last_visit_always_goes_for_the_finish(client: TestClient):
+@pytest.mark.parametrize("has_profile", [True, False])
+def test_last_visit_always_goes_for_the_finish(client: TestClient, has_profile: bool):
     """A lay-up would be good advice in a match, but here it means failing."""
     rumble_id, _, _ = _rumble(client)
     order = _order(client, rumble_id)
-    _save_profile(client, order[0], sigma=40)
+    if has_profile:
+        _save_profile(client, order[0], sigma=40)
     _start_rumble(client, rumble_id)
-    _throw(client, rumble_id, "T20")
+    _throw(client, rumble_id, "T20", "T20")
     for _ in range(2 * len(order) - 1):
         _throw(client, rumble_id)
     state = _rumble_state(client, rumble_id)
@@ -354,7 +357,7 @@ def test_last_visit_always_goes_for_the_finish(client: TestClient):
     state = _rumble_state(client, rumble_id)
     assert state["players"][0]["visits_left"] == 1
     assert state["checkout_suggestion"]["is_finish"]
-    # The texts between the darts come from the standard table as well.
+    # The texts between the darts come from the table as well.
     assert state["checkout_plan"] is None
 
 

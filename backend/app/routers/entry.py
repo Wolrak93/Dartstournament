@@ -10,6 +10,7 @@ from app.exceptions import bad_request
 from app.repositories.throw_profile_repo import get_throw_profile
 from app.schemas.match import CheckoutSuggestionResponse, VisitRequest
 from app.services.checkout_plans import (
+    STANDARD_VALUES,
     ThrowValues,
     VisitSuggestions,
     suggest_visit,
@@ -85,21 +86,21 @@ def parse_darts(body: VisitRequest) -> list[Dart]:
     ]
 
 
-async def _personal_suggestions(
+async def _calculated_suggestions(
     db: AsyncSession, player_id: int, remaining: int, single_out: bool
 ) -> VisitSuggestions | None:
-    """Suggestions from the throw profile, or None for the standard tables."""
+    """Suggestions for the accuracy of the player, or None if that fails."""
     profile = await get_throw_profile(db, player_id)
-    if profile is None:
-        return None
-    values = ThrowValues(
-        profile.sigma, profile.strong_sigma, frozenset(profile.strong_fields)
-    )
+    values = STANDARD_VALUES
+    if profile is not None:
+        values = ThrowValues(
+            profile.sigma, profile.strong_sigma, frozenset(profile.strong_fields)
+        )
     try:
         return await suggest_visit(values, remaining, single_out)
     except Exception:
         # The referee must be able to go on in any case.
-        logger.exception("No personal checkouts for player %d", player_id)
+        logger.exception("No calculated checkouts for player %d", player_id)
         return None
 
 
@@ -111,36 +112,36 @@ async def suggest_checkout(
     *,
     is_last_visit: bool = False,
 ) -> tuple[CheckoutSuggestionResponse | None, dict[int, dict[int, str]] | None]:
-    """Suggestion for three darts, and the personal plan for the rest of the visit.
+    """Suggestion for three darts, and the calculated plan for the rest of the visit.
 
-    The plan is None if the player has no throw profile. In the last visit of a limited
-    number, the standard tables apply to everybody: personal suggestions minimise the
-    visits of a whole leg, so they may set up a finish for a visit that never comes.
+    The plan is None if the fixed tables are used: as a fallback, and for everybody in
+    the last visit of a limited number. Calculated suggestions minimise the visits of a
+    whole leg, so they may set up a finish for a visit that never comes.
     """
-    personal = None
+    calculated = None
     if not is_last_visit:
-        personal = await _personal_suggestions(db, player_id, remaining, single_out)
-    if personal is not None:
-        first = personal.first
+        calculated = await _calculated_suggestions(db, player_id, remaining, single_out)
+    if calculated is not None:
+        first = calculated.first
         if first is None:
-            return None, personal.later
+            return None, calculated.later
         suggestion = CheckoutSuggestionResponse(
             darts=first.darts,
             is_finish=first.leave == 0,
             leave=first.leave,
             text=first.text,
         )
-        return suggestion, personal.later
+        return suggestion, calculated.later
 
-    standard = get_checkout_suggestion(
+    from_table = get_checkout_suggestion(
         remaining=remaining, darts_remaining=3, single_out=single_out
     )
-    if standard is None:
+    if from_table is None:
         return None, None
     suggestion = CheckoutSuggestionResponse(
-        darts=standard.darts,
-        is_finish=standard.is_finish,
-        leave=standard.leave,
-        text=standard.text,
+        darts=from_table.darts,
+        is_finish=from_table.is_finish,
+        leave=from_table.leave,
+        text=from_table.text,
     )
     return suggestion, None

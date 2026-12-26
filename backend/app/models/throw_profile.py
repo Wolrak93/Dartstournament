@@ -5,7 +5,7 @@ from app.database import Base
 
 
 class ThrowProfile(Base):
-    """Accuracy of a player. Without a row, the standard checkouts are suggested."""
+    """Accuracy of a player. Without a row, STANDARD_VALUES are used."""
 
     __tablename__ = "throw_profiles"
 
