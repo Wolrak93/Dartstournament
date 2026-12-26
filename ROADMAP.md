@@ -163,6 +163,10 @@ A test with 27 phone photos of 9 darts found 8 of them; the ninth was hidden beh
 - [ ] Entry: the camera fills in the darts on the phone and the main screen, the referee corrects and confirms
 - [ ] Trial tournament with the cameras
 
+Independent of the cameras:
+
+- [ ] Calculated standard checkouts: players without a throw profile get suggestions for a spread of 35 mm without strong fields; the old tables stay for the last visit in the Rumble and as a fallback if the calculation fails
+
 ---
 
 ## Clarified Decisions
