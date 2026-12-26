@@ -153,9 +153,15 @@ Tasks:
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
 
-- [ ] Webcam integration
-- [ ] Computer vision: detect dart positions and calculate score
-- [ ] Referee override UI (correct misread scores)
+Three USB cameras on the light ring (at the 3, 9 and 4) recognise where the darts land. Each camera sees a dart as a line; the point where the lines meet on the board is the hit. The camera only suggests the darts: the referee corrects and confirms them, and enters bounces and Robin Hoods by hand. Without cameras, everything works as before. Runs offline on the laptop.
+
+A test with 27 phone photos of 9 darts found 8 of them; the ninth was hidden behind another dart for two of the three cameras.
+
+- [ ] Live test without the app (throwaway script): three cameras on the ring, 100 darts of different players. Go on only if at least 95 are correct; otherwise decide again (e.g. connect Autodarts, which works with the same cameras)
+- [ ] Calibration of the board in the app
+- [ ] Detection of the darts and of pulling them out; uncertain darts are marked instead of guessed
+- [ ] Entry: the camera fills in the darts on the phone and the main screen, the referee corrects and confirms
+- [ ] Trial tournament with the cameras
 
 ---
 
