@@ -168,6 +168,9 @@ class MatchStateResponse(BaseModel):
     # Calculated suggestions for the rest of the visit (darts left → remaining score →
     # text); None if the fixed tables are used
     checkout_plan: dict[int, dict[int, str]] | None = None
+    # Routes with the best chance to finish in this visit (as above, also for 3 darts);
+    # only where they differ from the normal suggestion
+    finish_plan: dict[int, dict[int, str]] = {}
     total_visits: int  # whole match, all players
     betting_closed: bool
     referee_id: int | None  # None: the match is entered on the laptop

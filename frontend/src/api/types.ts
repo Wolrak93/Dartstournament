@@ -263,6 +263,9 @@ export interface MatchStateResponse {
   // Calculated suggestions for the rest of the visit: darts left → remaining score →
   // text. null: the fixed tables are used
   checkout_plan: Record<number, Record<number, string>> | null
+  // Routes with the best chance to finish in this visit (as above, also for 3 darts);
+  // only where they differ from the normal suggestion
+  finish_plan: Record<number, Record<number, string>>
   total_visits: number
   betting_closed: boolean
   // Referee on a phone; null: the match is entered on the laptop
@@ -299,9 +302,10 @@ export interface RumbleState {
   at_risk_ids: number[] // out if the current player checks out; empty in setup mode
   total_visits: number
   single_out_mode: boolean
-  // Only in finish mode; the plan as in MatchStateResponse
+  // Only in finish mode; the plans as in MatchStateResponse
   checkout_suggestion: CheckoutSuggestion | null
   checkout_plan: Record<number, Record<number, string>> | null
+  finish_plan: Record<number, Record<number, string>>
   // Referee on a phone; null: the Rumble is entered on the laptop
   referee_id: number | null
   referee_name: string | null

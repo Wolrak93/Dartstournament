@@ -25,7 +25,7 @@ import { SingleOutPopup } from '../components/SingleOutPopup'
 import { SpecialEventPopup } from '../components/SpecialEventPopup'
 import { useAudio } from '../hooks/useAudio'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
-import { currentCheckoutText } from '../utils/checkout'
+import { currentCheckoutText, currentFinishText } from '../utils/checkout'
 import { toVisitRequest, type DartField } from '../utils/dartFields'
 import './ScoreEntryScreen.css'
 
@@ -349,14 +349,25 @@ export default function ScoreEntryScreen() {
     roundType !== 'lightning' &&
     activePlayerId != null
 
-  // Dynamic checkout suggestion: recalculated as darts are entered mid-visit
-  function activeCheckoutText(): string | null {
-    if (!matchState || activePlayerId == null || matchFinished) return null
-    const team1Active = team1Ids.includes(activePlayerId)
-    return currentCheckoutText(
-      matchState,
-      team1Active ? matchState.remaining_p1 : matchState.remaining_p2,
-      { total: shownTotal, count: shownCount },
+  // Both suggestions follow the darts that are entered mid-visit. Without a text, the
+  // lines keep their place.
+  function renderSuggestions(isThrowing: boolean, remaining: number) {
+    if (!matchState || matchFinished) return null
+    const pending = { total: shownTotal, count: shownCount }
+    const checkout = isThrowing ? currentCheckoutText(matchState, remaining, pending) : null
+    const finish = isThrowing ? currentFinishText(matchState, remaining, pending) : null
+    return (
+      <div className="score-suggestions">
+        <div
+          className="score-checkout"
+          style={{ visibility: checkout !== null ? 'visible' : 'hidden' }}
+        >
+          {checkout ?? '\u00A0'}
+        </div>
+        <div className="score-finish" style={{ visibility: finish !== null ? 'visible' : 'hidden' }}>
+          {finish ?? '\u00A0'}
+        </div>
+      </div>
     )
   }
 
@@ -523,14 +534,7 @@ export default function ScoreEntryScreen() {
               <span className="score-last-visit">({matchState.remaining_p1 - shownTotal})</span>
             )}
           </div>
-          {!matchFinished && (
-            <div
-              className="score-checkout"
-              style={{ visibility: isTeam1Active && activeCheckoutText() != null ? 'visible' : 'hidden' }}
-            >
-              {isTeam1Active ? activeCheckoutText() ?? '\u00A0' : '\u00A0'}
-            </div>
-          )}
+          {renderSuggestions(isTeam1Active, matchState.remaining_p1)}
         </div>
 
         {hasLegs ? (
@@ -571,14 +575,7 @@ export default function ScoreEntryScreen() {
               <span className="score-last-visit">({matchState.remaining_p2 - shownTotal})</span>
             )}
           </div>
-          {!matchFinished && (
-            <div
-              className="score-checkout"
-              style={{ visibility: !isTeam1Active && activePlayerId != null && activeCheckoutText() != null ? 'visible' : 'hidden' }}
-            >
-              {!isTeam1Active && activePlayerId != null ? activeCheckoutText() ?? '\u00A0' : '\u00A0'}
-            </div>
-          )}
+          {renderSuggestions(!isTeam1Active && activePlayerId != null, matchState.remaining_p2)}
         </div>
       </div>
 

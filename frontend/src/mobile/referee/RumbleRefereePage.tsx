@@ -10,7 +10,7 @@ import {
 } from '../../api/client'
 import type { PendingDart, RumblePlayer, RumbleState } from '../../api/types'
 import { useWebSocket } from '../../hooks/useWebSocket'
-import { currentCheckoutText } from '../../utils/checkout'
+import { currentCheckoutText, currentFinishText } from '../../utils/checkout'
 import { toVisitRequest, type DartField } from '../../utils/dartFields'
 import { neededText, remainingText, visitsLeftText } from '../../utils/rumble'
 import { getStoredPlayerId } from '../mobileAuth'
@@ -33,6 +33,8 @@ function Task({ state, player, pending }: TaskProps) {
   const setupScore = pending.count > 0 ? `${pending.total} geworfen` : needed
   const checkout =
     player.remaining !== null ? currentCheckoutText(state, player.remaining, pending) : null
+  const finish =
+    player.remaining !== null ? currentFinishText(state, player.remaining, pending) : null
 
   return (
     <>
@@ -65,6 +67,8 @@ function Task({ state, player, pending }: TaskProps) {
           </strong>
         )}
       </p>
+      {/* Always there, so that the buttons do not move */}
+      <p className="referee-throw referee-finish">{finish ?? '\u00A0'}</p>
     </>
   )
 }

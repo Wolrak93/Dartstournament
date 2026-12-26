@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.player import Player
 from app.repositories.rumble_repo import RumbleGame
-from app.routers.entry import suggest_checkout
+from app.routers.entry import CheckoutAdvice, suggest_checkout
 from app.schemas.rumble import RumblePlayerRead, RumbleStateResponse
 from app.services.rumble import players_at_risk
 
@@ -20,12 +20,12 @@ async def build_rumble_state(
     result = await db.execute(select(Player.id, Player.name).where(Player.id.in_(ids)))
     names = {player_id: name for player_id, name in result.all()}
 
-    suggestion, plan = None, None
+    checkout = CheckoutAdvice()
     current = next(
         (p for p in state.players if p.player_id == state.current_player_id), None
     )
     if current is not None and current.remaining is not None:
-        suggestion, plan = await suggest_checkout(
+        checkout = await suggest_checkout(
             db,
             current.player_id,
             current.remaining,
@@ -55,8 +55,9 @@ async def build_rumble_state(
         ],
         at_risk_ids=players_at_risk(state),
         total_visits=len(game.visits),
-        checkout_suggestion=suggestion,
-        checkout_plan=plan,
+        checkout_suggestion=checkout.suggestion,
+        checkout_plan=checkout.plan,
+        finish_plan=checkout.finish_plan,
         referee_id=rumble.referee_id,
         referee_name=names.get(rumble.referee_id),
     )

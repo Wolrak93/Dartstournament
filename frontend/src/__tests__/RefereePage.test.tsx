@@ -76,6 +76,7 @@ const STATE: MatchStateResponse = {
   single_out_mode: false,
   checkout_suggestion: null,
   checkout_plan: null,
+  finish_plan: {},
   total_visits: 4,
   betting_closed: true,
   referee_id: 7,
@@ -377,13 +378,16 @@ describe('RefereePage', () => {
       serve({
         remaining_p1: 100,
         checkout_suggestion: { darts: [], is_finish: true, leave: 0, text: 'T20 D20' },
+        finish_plan: { 3: { 100: '20 D20 D20' } },
       })
       render(page())
       expect(await screen.findByText(/T20 D20/)).toBeInTheDocument()
+      expect(screen.getByText('Jetzt: 20 D20 D20')).toBeInTheDocument()
       await tap('Triple')
       await tap('T20')
       expect(screen.getByText('(40)')).toBeInTheDocument()
       expect(screen.queryByText(/T20 D20/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Jetzt/)).not.toBeInTheDocument()
       expect(screen.getByText(/D20/)).toBeInTheDocument()
     })
 

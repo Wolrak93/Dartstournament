@@ -95,6 +95,12 @@ describe('RumbleRefereePage', () => {
     expect(await entry()).toBeInTheDocument()
   })
 
+  it('shows the finish for this visit in finish mode', async () => {
+    serve(makeFinishRumble({ finish_plan: { 3: { 40: '20 D10' } } }))
+    render(page())
+    expect(await screen.findByText('Jetzt: 20 D10')).toBeInTheDocument()
+  })
+
   it('shows the task in setup mode', async () => {
     serve(makeFinishRumble({ current_player_id: 2, checkout_suggestion: null }))
     render(page())

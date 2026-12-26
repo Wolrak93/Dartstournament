@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canCheckout, currentCheckoutText } from '../utils/checkout'
+import { canCheckout, currentCheckoutText, currentFinishText } from '../utils/checkout'
 
 const standard = (left: number, dartsLeft: number, singleOut: boolean) =>
   currentCheckoutText(
@@ -25,6 +25,19 @@ describe('canCheckout', () => {
 
   it('needs a dart', () => {
     expect(canCheckout(20, 0)).toBe(false)
+  })
+})
+
+describe('finish in this visit', () => {
+  const state = { finish_plan: { 3: { 100: 'T20 D20' }, 2: { 80: '20 D20' }, 1: {} } }
+
+  it.each([
+    ['before the first dart', 0, 0, 'Jetzt: T20 D20'],
+    ['after a dart', 20, 1, 'Jetzt: 20 D20'],
+    ['without an entry', 60, 1, null],
+    ['after the last dart', 60, 3, null],
+  ])('%s', (_name, total, count, text) => {
+    expect(currentFinishText(state, 100, { total, count })).toBe(text)
   })
 })
 

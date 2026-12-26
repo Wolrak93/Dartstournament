@@ -86,6 +86,7 @@ const makeState = (overrides: Partial<MatchStateResponse> = {}): MatchStateRespo
   single_out_mode: false,
   checkout_suggestion: null,
   checkout_plan: null,
+  finish_plan: {},
   total_visits: 0,
   betting_closed: true,
   referee_id: null,

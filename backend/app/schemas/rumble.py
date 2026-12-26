@@ -28,9 +28,10 @@ class RumbleStateResponse(BaseModel):
     at_risk_ids: list[int]  # out if the current player checks out
     total_visits: int
     single_out_mode: bool = False
-    # Only in finish mode; the plan as in MatchStateResponse
+    # Only in finish mode; the plans as in MatchStateResponse
     checkout_suggestion: CheckoutSuggestionResponse | None
     checkout_plan: dict[int, dict[int, str]] | None
+    finish_plan: dict[int, dict[int, str]]
     referee_id: int | None  # None: the Rumble is entered on the laptop
     referee_name: str | None
 

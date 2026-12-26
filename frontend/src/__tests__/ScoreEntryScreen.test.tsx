@@ -97,6 +97,7 @@ function makeMatchState(overrides: Partial<MatchStateResponse> = {}): MatchState
     single_out_mode: false,
     checkout_suggestion: null,
     checkout_plan: null,
+    finish_plan: {},
     total_visits: 0,
     betting_closed: true,
     referee_id: null,
@@ -633,6 +634,25 @@ describe('ScoreEntryScreen', () => {
     expect(screen.getByText('D16', { selector: '.score-checkout' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '16' }))
     expect(screen.getByText('8 → Rest 8')).toBeInTheDocument()
+  })
+
+  it('shows the finish for this visit below the normal suggestion', async () => {
+    vi.mocked(getMatchState).mockResolvedValue(
+      personalState({ finish_plan: { 3: { 40: 'D20' }, 2: { 32: '16 D8' }, 1: {} } }),
+    )
+    const user = userEvent.setup()
+    const { container } = renderScoreEntry()
+    await waitForLoaded()
+    expect(screen.getByText('Jetzt: D20')).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: '8' }))
+    expect(screen.getByText('D16', { selector: '.score-checkout' })).toBeVisible()
+    expect(screen.getByText('Jetzt: 16 D8')).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: '16' }))
+    container.querySelectorAll('.score-finish').forEach((line) => {
+      expect(line).not.toBeVisible()
+    })
   })
 
   it('shows nothing instead of a standard checkout if the plan has no entry', async () => {

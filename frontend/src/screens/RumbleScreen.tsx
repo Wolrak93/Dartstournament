@@ -25,7 +25,7 @@ import RumblePlayerList from '../components/RumblePlayerList'
 import { SpecialEventPopup } from '../components/SpecialEventPopup'
 import { useAudio } from '../hooks/useAudio'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
-import { currentCheckoutText } from '../utils/checkout'
+import { currentCheckoutText, currentFinishText } from '../utils/checkout'
 import { toVisitRequest, type DartField } from '../utils/dartFields'
 import { neededText } from '../utils/rumble'
 import './ScoreEntryScreen.css'
@@ -285,6 +285,10 @@ export default function RumbleScreen() {
     isRunning && current != null && current.remaining !== null
       ? currentCheckoutText(state, current.remaining, pending)
       : null
+  const finish =
+    isRunning && current != null && current.remaining !== null
+      ? currentFinishText(state, current.remaining, pending)
+      : null
   const popupsDone = eventQueue.length === 0
 
   const refereeBar = hasReferee && (
@@ -335,6 +339,11 @@ export default function RumbleScreen() {
               {checkout !== null && (
                 <span className="score-checkout" aria-label="Checkout-Vorschlag" role="note">
                   {checkout}
+                </span>
+              )}
+              {finish !== null && (
+                <span className="score-finish" aria-label="Finish in dieser Aufnahme" role="note">
+                  {finish}
                 </span>
               )}
             </div>
