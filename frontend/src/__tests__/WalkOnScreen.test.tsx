@@ -113,6 +113,10 @@ function makeStanding(
   }
 }
 
+// The names are also in the odds bar.
+const shownPlayer = (name: string) => screen.getByText(name, { selector: '.walkon-name' })
+const oddsBar = () => screen.getByRole('region', { name: 'Quoten' })
+
 function renderWalkOn(matchId = '42') {
   return render(
     <MemoryRouter initialEntries={[`/walkon/${matchId}`]}>
@@ -156,7 +160,7 @@ describe('WalkOnScreen', () => {
     renderWalkOn()
 
     await waitFor(() => {
-      expect(screen.getByText('Lars')).toBeInTheDocument()
+      expect(shownPlayer('Lars')).toBeInTheDocument()
       expect(screen.getByText('"Der Hammer"')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /musik starten/i })).toBeInTheDocument()
     })
@@ -192,7 +196,7 @@ describe('WalkOnScreen', () => {
 
     expect(mockPause).toHaveBeenCalled()
     await waitFor(() => {
-      expect(screen.getByText('Mike')).toBeInTheDocument()
+      expect(shownPlayer('Mike')).toBeInTheDocument()
       expect(screen.getByText('"Speedy"')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /musik starten/i })).toBeInTheDocument()
     })
@@ -252,7 +256,7 @@ describe('WalkOnScreen', () => {
     renderWalkOn()
 
     await waitFor(() => {
-      expect(screen.getByText('Kahn')).toBeInTheDocument()
+      expect(shownPlayer('Kahn')).toBeInTheDocument()
     })
     // No nickname rendered
     expect(screen.queryByText(/"/)).not.toBeInTheDocument()
@@ -270,7 +274,9 @@ describe('WalkOnScreen', () => {
     const user = userEvent.setup()
     const startButton = await renderReady()
     expect(closeBetting).not.toHaveBeenCalled()
-    expect(screen.queryByText('Wetten geschlossen')).not.toBeInTheDocument()
+    // The bar is there from the start, so nothing moves when the music begins.
+    expect(await screen.findByText('Letzte Chance zu wetten!')).toBeInTheDocument()
+    expect(oddsBar()).toHaveTextContent('LarsQuote ???Letzte Chance zu wetten!Quote ???Mike')
 
     vi.mocked(getBetting).mockResolvedValue(
       makeOverview({ matches: [makeClosedMatch({ match_id: 42 })] }),
@@ -279,19 +285,21 @@ describe('WalkOnScreen', () => {
     expect(closeBetting).toHaveBeenCalledWith(42)
     expect(await screen.findByText('Wetten geschlossen')).toBeInTheDocument()
     expect(screen.getByText('1,55')).toBeInTheDocument()
+    expect(oddsBar()).not.toHaveTextContent(/\?\?\?|Letzte Chance/)
 
     await user.click(screen.getByRole('button', { name: /ready/i }))
     await user.click(screen.getByRole('button', { name: /musik starten/i }))
     expect(closeBetting).toHaveBeenCalledTimes(1)
   })
 
-  it('goes on without the odds bar when betting fails', async () => {
+  it('goes on without odds when betting fails', async () => {
     vi.mocked(getBetting).mockRejectedValue(new Error('offline'))
     vi.mocked(closeBetting).mockRejectedValue(new Error('offline'))
     const user = userEvent.setup()
     await user.click(await renderReady())
     expect(await screen.findByRole('button', { name: /ready/i })).toBeInTheDocument()
     expect(mockPlay).toHaveBeenCalledTimes(1)
-    expect(screen.queryByText('Wetten geschlossen')).not.toBeInTheDocument()
+    // Nobody knows whether bets are still possible, so the bar does not claim anything.
+    expect(oddsBar()).toHaveTextContent(/^LarsQuote \?\?\?Quote \?\?\?Mike$/)
   })
 })

@@ -185,7 +185,14 @@ export default function WalkOnScreen() {
           {buttonLabel}
         </button>
       </div>
-      <OddsBar overview={betting} matchId={match.id} />
+      <OddsBar
+        overview={betting}
+        matchId={match.id}
+        names={[
+          playerMap.get(match.player1_id)?.name ?? '—',
+          playerMap.get(match.player2_id)?.name ?? '—',
+        ]}
+      />
     </div>
   )
 }
