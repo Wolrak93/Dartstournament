@@ -64,3 +64,16 @@ export function currentCheckoutText(
   }
   return tableCheckoutText(left, dartsLeft, state.single_out_mode)
 }
+
+/**
+ * Second suggestion, for a finish in this visit: "Jetzt: T20 D20". Returns null if no
+ * finish is possible or if it is the same as the normal suggestion.
+ */
+export function currentFinishText(
+  state: Pick<MatchStateResponse, 'finish_plan'>,
+  remaining: number,
+  pending: { total: number; count: number },
+): string | null {
+  const text = state.finish_plan[3 - pending.count]?.[remaining - pending.total]
+  return text === undefined ? null : `Jetzt: ${text}`
+}

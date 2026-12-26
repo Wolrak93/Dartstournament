@@ -111,6 +111,15 @@ def solve(hits: HitTable, double_out: bool) -> Solution:
     return Solution(rules, visits)
 
 
+def _describe(rules: _Rules, row: int, remaining: int) -> tuple[str, int]:
+    """Label of a target and the points if it is hit."""
+    points = int(rules.points[row, remaining])
+    label = TARGETS[row].field
+    if label == BULL:
+        label = "BE" if points == 50 else "B"
+    return label, points
+
+
 def plan_visit(solution: Solution, start: int) -> VisitPlan:
     """Best target for every situation in a visit that starts at `start`."""
     start_visits = solution.visits[start] if start <= MAX_REMAINING else 0.0
@@ -120,11 +129,29 @@ def plan_visit(solution: Solution, start: int) -> VisitPlan:
     plan: VisitPlan = {}
     for darts_left, (low, rows) in enumerate(best_rows, start=1):
         for remaining, row in enumerate(rows, start=low):
-            points = int(solution.rules.points[row, remaining])
-            label = TARGETS[row].field
-            if label == BULL:
-                label = "BE" if points == 50 else "B"
-            plan[remaining, darts_left] = (label, points)
+            plan[remaining, darts_left] = _describe(solution.rules, row, remaining)
+    return plan
+
+
+def plan_finish(solution: Solution) -> VisitPlan:
+    """Targets with the best chance to finish within the darts that are left.
+
+    Has only the situations in which a finish is possible. Every target leads to the
+    finish if it is hit, even if another one had more lucky misses.
+    """
+    rules = solution.rules
+    left = np.arange(MAX_REMAINING + 1) - rules.points
+    chance = np.zeros(MAX_REMAINING + 1)  # of finishing, by remaining score
+    plan: VisitPlan = {}
+    for darts_left in range(1, DARTS_PER_VISIT + 1):
+        after_dart = np.where(rules.is_bust, 0, chance[np.maximum(rules.after, 0)])
+        chances = rules.hits @ after_dart.T + rules.finish
+        leads_to_finish = (left == 0) | (chance[np.maximum(left, 0)] > 0)
+        chances[rules.is_excluded | ~leads_to_finish] = 0
+        rows = chances.argmax(axis=0)
+        chance = chances.max(axis=0)
+        for remaining in np.flatnonzero(chance).tolist():
+            plan[remaining, darts_left] = _describe(rules, rows[remaining], remaining)
     return plan
 
 

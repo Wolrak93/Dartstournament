@@ -26,7 +26,7 @@ from app.repositories.visit_repo import (
     list_visits_by_match,
     list_visits_by_match_recent_first,
 )
-from app.routers.entry import parse_darts, suggest_checkout
+from app.routers.entry import CheckoutAdvice, parse_darts, suggest_checkout
 from app.routers.mobile import get_optional_player
 from app.schemas.match import (
     BullThrowRequest,
@@ -614,15 +614,14 @@ async def get_match_state(
         single_out_mode = round_type_str == "lightning"
 
     # Checkout suggestion for current player
-    checkout = None
-    checkout_plan = None
+    checkout = CheckoutAdvice()
     if current_player_id is not None and match.status == MatchStatus.in_progress:
         if current_player_id in team1_ids:
             remaining_for_current = remaining_p1
         else:
             remaining_for_current = remaining_p2
 
-        checkout, checkout_plan = await suggest_checkout(
+        checkout = await suggest_checkout(
             db, current_player_id, remaining_for_current, single_out_mode
         )
 
@@ -652,8 +651,9 @@ async def get_match_state(
         avg_p4=avg_p4,
         last_visit_total=last_visit_total,
         single_out_mode=single_out_mode,
-        checkout_suggestion=checkout,
-        checkout_plan=checkout_plan,
+        checkout_suggestion=checkout.suggestion,
+        checkout_plan=checkout.plan,
+        finish_plan=checkout.finish_plan,
         total_visits=len(all_visits),
         betting_closed=match.betting_closed,
         referee_id=match.referee_id,

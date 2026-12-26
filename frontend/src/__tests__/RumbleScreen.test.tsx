@@ -153,12 +153,17 @@ describe('RumbleScreen', () => {
   })
 
   it('shows the suggestion only in finish mode', async () => {
-    vi.mocked(getRumbleState).mockResolvedValue(makeFinishRumble())
+    vi.mocked(getRumbleState).mockResolvedValue(
+      makeFinishRumble({ finish_plan: { 3: { 40: '20 D10' } } }),
+    )
     await renderScreen()
     const checkout = () => screen.queryByLabelText('Checkout-Vorschlag')
+    const finish = () => screen.queryByLabelText('Finish in dieser Aufnahme')
     expect(checkout()).toHaveTextContent('D20')
+    expect(finish()).toHaveTextContent('Jetzt: 20 D10')
     await click('20')
     expect(checkout()).toHaveTextContent('D10')
+    expect(finish()).not.toBeInTheDocument()
 
     vi.mocked(getRumbleState).mockResolvedValue(
       makeFinishRumble({ current_player_id: 2, total_visits: 5, checkout_suggestion: null }),

@@ -16,10 +16,11 @@ from app.services.checkout_solver import (
     Solution,
     VisitPlan,
     follow_plan,
+    plan_finish,
     plan_visit,
     solve,
 )
-from app.services.dartboard import build_hit_table
+from app.services.dartboard import MAX_DART, build_hit_table
 
 
 @dataclass(frozen=True)
@@ -48,17 +49,29 @@ class Route:
         return targets if self.leave == 0 else f"{targets} → Rest {self.leave}"
 
 
+# Darts left → remaining score → text
+PlanTexts = dict[int, dict[int, str]]
+
+
 @dataclass(frozen=True)
 class VisitSuggestions:
+    """Routes for the fewest visits per leg, and those for a finish in this visit."""
+
     first: Route | None  # before the first dart
-    # Texts for the rest of the visit: darts left → remaining score → text
-    later: dict[int, dict[int, str]]
+    later: PlanTexts  # for the rest of the visit
+    finish_first: Route | None  # None if no finish is possible
+    finish_later: PlanTexts
 
 
 @lru_cache(maxsize=64)
 def _solve_profile(values: ThrowValues) -> dict[bool, Solution]:
     hits = build_hit_table(values.sigma, values.strong_sigma, values.strong_fields)
     return {double_out: solve(hits, double_out) for double_out in (True, False)}
+
+
+@lru_cache(maxsize=128)
+def _finish_plan(values: ThrowValues, double_out: bool) -> VisitPlan:
+    return plan_finish(_solve_profile(values)[double_out])
 
 
 async def prepare_profile(values: ThrowValues) -> dict[bool, Solution]:
@@ -76,11 +89,23 @@ async def suggest_visit(
     """Suggestions for a visit that starts with `remaining` points left."""
     solutions = await prepare_profile(values)
     plan = plan_visit(solutions[not single_out], remaining)
-    later: dict[int, dict[int, str]] = {n: {} for n in range(1, DARTS_PER_VISIT)}
+    later: PlanTexts = {n: {} for n in range(1, DARTS_PER_VISIT)}
     for score, darts_left in plan:
         if darts_left < DARTS_PER_VISIT:
             later[darts_left][score] = _route(plan, score, darts_left).text
     first = None
     if remaining <= MAX_REMAINING:
         first = _route(plan, remaining, DARTS_PER_VISIT)
-    return VisitSuggestions(first, later)
+
+    finish_plan = _finish_plan(values, not single_out)
+    finish_later: PlanTexts = {n: {} for n in range(1, DARTS_PER_VISIT)}
+    for score, darts_left in finish_plan:
+        lowest = remaining - (DARTS_PER_VISIT - darts_left) * MAX_DART
+        if darts_left < DARTS_PER_VISIT and lowest <= score <= remaining:
+            finish_later[darts_left][score] = _route(
+                finish_plan, score, darts_left
+            ).text
+    finish_first = None
+    if (remaining, DARTS_PER_VISIT) in finish_plan:
+        finish_first = _route(finish_plan, remaining, DARTS_PER_VISIT)
+    return VisitSuggestions(first, later, finish_first, finish_later)

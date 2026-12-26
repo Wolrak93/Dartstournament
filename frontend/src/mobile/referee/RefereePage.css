@@ -189,6 +189,11 @@
   white-space: nowrap;
 }
 
+/* Second suggestion: a finish in this visit */
+.referee-finish {
+  color: #ffcc80;
+}
+
 .referee-slots {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

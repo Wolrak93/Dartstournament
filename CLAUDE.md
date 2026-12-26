@@ -88,7 +88,11 @@ titles are never counted automatically.
 - The main screen follows the phone (display, sounds, popups) and can take over the entry
 - A popup on the main screen announces Single-Out when it begins (Lightning Round: right at
   the start of the match; in the final once per leg)
-- Checkout suggestions displayed at all times
+- Checkout suggestions displayed at all times, calculated from the throw profile of the
+  player (without one: 35 mm spread, no strong fields)
+  - First: fewest visits per leg on average
+  - Second ("Jetzt: ..."): best chance to finish in this visit; only if a finish is
+    possible and the route differs. It is the only one in the last visit of the Rumble
 - Scores announced via audio (MP3 files in user_input/sound/)
 - Walk-on music + player photo only in KO/Lightning rounds
 

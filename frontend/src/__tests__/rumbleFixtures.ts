@@ -34,6 +34,7 @@ export function makeRumble(overrides: Partial<RumbleState> = {}): RumbleState {
     single_out_mode: false,
     checkout_suggestion: null,
     checkout_plan: null,
+    finish_plan: {},
     referee_id: null,
     referee_name: null,
     ...overrides,

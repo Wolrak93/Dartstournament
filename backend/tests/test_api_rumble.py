@@ -357,8 +357,10 @@ def test_last_visit_always_goes_for_the_finish(client: TestClient, has_profile: 
     state = _rumble_state(client, rumble_id)
     assert state["players"][0]["visits_left"] == 1
     assert state["checkout_suggestion"]["is_finish"]
-    # The texts between the darts come from the table as well.
-    assert state["checkout_plan"] is None
+    # Also between the darts; a second suggestion would have the same aim.
+    assert state["checkout_plan"]["2"]["60"] == "20 D20"
+    assert not any("Rest" in t for t in state["checkout_plan"]["1"].values())
+    assert state["finish_plan"] == {}
 
 
 def test_new_profile_updates_a_running_rumble(client: TestClient, events: list):

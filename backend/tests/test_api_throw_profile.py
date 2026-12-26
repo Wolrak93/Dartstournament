@@ -191,6 +191,8 @@ def test_without_profile_a_spread_of_35_mm_is_used(client: TestClient):
     # The table says "T20 T11 D14".
     assert standard["checkout_suggestion"]["text"] == "T7 T7 T19 → Rest 22"
     assert standard["checkout_plan"]["2"]["100"] == "T7 T19 → Rest 22"
+    assert standard["finish_plan"]["3"] == {"121": "T17 20 BE"}
+    assert standard["finish_plan"]["2"]["100"] == "T20 D20"
 
     _save(client, match["player1_id"], sigma=35, strong_sigma=35, strong_fields=[])
     assert _state(client, match["id"]) == standard
@@ -215,6 +217,24 @@ def test_profile_changes_the_suggestion_of_a_running_match(client: TestClient):
     assert _state(client, match["id"])["checkout_suggestion"]["text"] == "D20"
 
 
+def test_finish_is_only_sent_if_it_differs(client: TestClient):
+    match = _match_with_40_left(client)
+    state = _state(client, match["id"])
+    assert state["checkout_suggestion"]["text"] == "D20"
+    assert "3" not in state["finish_plan"]
+    for darts_left in ("1", "2"):
+        for score, text in state["finish_plan"][darts_left].items():
+            assert "Rest" not in text
+            assert text != state["checkout_plan"][darts_left][score]
+
+
+def test_finish_uses_the_profile(client: TestClient):
+    match = _match_with_40_left(client)
+    before = _state(client, match["id"])["finish_plan"]
+    _save(client, match["player1_id"])
+    assert _state(client, match["id"])["finish_plan"] != before
+
+
 def test_first_dart_above_230_leads_to_a_plan(client: TestClient):
     match = _start_match(client, 9)
     _save(client, match["player1_id"])
@@ -224,6 +244,7 @@ def test_first_dart_above_230_leads_to_a_plan(client: TestClient):
     assert state["remaining_p1"] == 250
     assert state["checkout_suggestion"] is None
     assert state["checkout_plan"]["2"]["190"] == "T19 T19 → Rest 76"
+    assert state["finish_plan"] == {"1": {}, "2": {}}
 
 
 def test_doubles_use_the_profile_of_the_thrower(client: TestClient):
@@ -276,3 +297,4 @@ def test_failed_calculation_falls_back_to_the_table(
     state = _state(client, match["id"])
     assert state["checkout_suggestion"]["text"] == "D20"
     assert state["checkout_plan"] is None
+    assert state["finish_plan"] == {}

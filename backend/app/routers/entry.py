@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, field
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,10 +12,13 @@ from app.repositories.throw_profile_repo import get_throw_profile
 from app.schemas.match import CheckoutSuggestionResponse, VisitRequest
 from app.services.checkout_plans import (
     STANDARD_VALUES,
+    PlanTexts,
+    Route,
     ThrowValues,
     VisitSuggestions,
     suggest_visit,
 )
+from app.services.checkout_solver import DARTS_PER_VISIT
 from app.services.match import (
     Dart,
     DartBand,
@@ -104,6 +108,42 @@ async def _calculated_suggestions(
         return None
 
 
+@dataclass(frozen=True)
+class CheckoutAdvice:
+    """Checkout fields of a match or Rumble state, see MatchStateResponse."""
+
+    suggestion: CheckoutSuggestionResponse | None = None
+    plan: PlanTexts | None = None
+    finish_plan: PlanTexts = field(default_factory=dict)
+
+
+def _to_response(route: Route | None) -> CheckoutSuggestionResponse | None:
+    if route is None:
+        return None
+    return CheckoutSuggestionResponse(
+        darts=route.darts,
+        is_finish=route.leave == 0,
+        leave=route.leave,
+        text=route.text,
+    )
+
+
+def _other_finishes(calculated: VisitSuggestions, remaining: int) -> PlanTexts:
+    """Finishes in this visit, without those that are the normal suggestion anyway."""
+    finishes: PlanTexts = {
+        darts_left: {
+            score: text
+            for score, text in texts.items()
+            if text != calculated.later[darts_left].get(score)
+        }
+        for darts_left, texts in calculated.finish_later.items()
+    }
+    finish = calculated.finish_first
+    if finish is not None and finish != calculated.first:
+        finishes[DARTS_PER_VISIT] = {remaining: finish.text}
+    return finishes
+
+
 async def suggest_checkout(
     db: AsyncSession,
     player_id: int,
@@ -111,37 +151,35 @@ async def suggest_checkout(
     single_out: bool,
     *,
     is_last_visit: bool = False,
-) -> tuple[CheckoutSuggestionResponse | None, dict[int, dict[int, str]] | None]:
-    """Suggestion for three darts, and the calculated plan for the rest of the visit.
+) -> CheckoutAdvice:
+    """Suggestions for three darts and for the rest of the visit.
 
-    The plan is None if the fixed tables are used: as a fallback, and for everybody in
-    the last visit of a limited number. Calculated suggestions minimise the visits of a
-    whole leg, so they may set up a finish for a visit that never comes.
+    The normal suggestion minimises the visits of a whole leg, so it may set up a finish
+    for a later visit. In the last visit of a limited number, only a finish in this
+    visit counts. The fixed tables are the fallback if the calculation fails.
     """
-    calculated = None
-    if not is_last_visit:
-        calculated = await _calculated_suggestions(db, player_id, remaining, single_out)
+    calculated = await _calculated_suggestions(db, player_id, remaining, single_out)
     if calculated is not None:
-        first = calculated.first
-        if first is None:
-            return None, calculated.later
-        suggestion = CheckoutSuggestionResponse(
-            darts=first.darts,
-            is_finish=first.leave == 0,
-            leave=first.leave,
-            text=first.text,
+        if is_last_visit:
+            return CheckoutAdvice(
+                _to_response(calculated.finish_first), calculated.finish_later
+            )
+        return CheckoutAdvice(
+            _to_response(calculated.first),
+            calculated.later,
+            _other_finishes(calculated, remaining),
         )
-        return suggestion, calculated.later
 
     from_table = get_checkout_suggestion(
         remaining=remaining, darts_remaining=3, single_out=single_out
     )
     if from_table is None:
-        return None, None
-    suggestion = CheckoutSuggestionResponse(
-        darts=from_table.darts,
-        is_finish=from_table.is_finish,
-        leave=from_table.leave,
-        text=from_table.text,
+        return CheckoutAdvice()
+    return CheckoutAdvice(
+        CheckoutSuggestionResponse(
+            darts=from_table.darts,
+            is_finish=from_table.is_finish,
+            leave=from_table.leave,
+            text=from_table.text,
+        )
     )
-    return suggestion, None
