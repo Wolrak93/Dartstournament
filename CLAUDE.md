@@ -22,6 +22,13 @@ The start page, "Neues Turnier" and "Spieler verwalten" need the admin PIN; the 
 of a running tournament do not. All player data is edited by hand in "Spieler verwalten";
 titles are never counted automatically.
 
+## WORKING RULES
+
+- Play a complete trial tournament (main screen and phone) early in every cycle
+- Large new features get a cycle of their own
+- Develop in a separate git worktree: the running dev servers reload every change and
+  migrate the real database (backend/darts.db)
+
 ## TOURNAMENT STRUCTURE
 
 ### Vorrunde (Preliminary Round)

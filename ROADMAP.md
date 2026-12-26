@@ -149,7 +149,7 @@ Tasks:
 - [x] KO bracket: once the final and the Rumble are finished, a podium to the right of the bracket with photo and name of the tournament winner, the runner-up and the Rumble winner (older tournaments: third place)
 - [x] Optional Lightning Round: choose with or without it in "Neues Turnier" (existing tournaments keep it, copies take it over); without it, no Lightning matches are created and every hint at the Nebenrunde disappears (navigation bar, start button of the KO phase, bracket tabs, home tile and profile on the phone)
 - [x] Walk-on: show the odds bar from the start, so that nothing moves when the music begins; until betting closes it says "Quote ???" and "Letzte Chance zu wetten!"; player photos are always shown completely
-- [ ] Lessons-learned session
+- [x] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
 
