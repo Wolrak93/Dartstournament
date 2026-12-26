@@ -165,8 +165,8 @@ class MatchStateResponse(BaseModel):
     last_visit_total: int | None  # score of the most recent visit
     single_out_mode: bool
     checkout_suggestion: CheckoutSuggestionResponse | None
-    # Personal suggestions for the rest of the visit (darts left → remaining score →
-    # text); None if the current player has no throw profile
+    # Calculated suggestions for the rest of the visit (darts left → remaining score →
+    # text); None if the fixed tables are used
     checkout_plan: dict[int, dict[int, str]] | None = None
     total_visits: int  # whole match, all players
     betting_closed: bool

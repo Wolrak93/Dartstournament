@@ -182,11 +182,18 @@ def test_failed_calculation_keeps_the_old_profile(client: TestClient, monkeypatc
 # ---------------------------------------------------------------------------
 
 
-def test_without_profile_the_standard_table_is_used(client: TestClient):
-    match = _match_with_40_left(client)
-    state = _state(client, match["id"])
-    assert state["checkout_suggestion"]["text"] == "D20"
-    assert state["checkout_plan"] is None
+def test_without_profile_a_spread_of_35_mm_is_used(client: TestClient):
+    match = _start_match(client, 9)
+    _throw(client, match["id"], match["player1_id"], 60, 60, 60)
+    _throw(client, match["id"], match["player2_id"], 0, 0, 0)
+    standard = _state(client, match["id"])
+    assert standard["remaining_p1"] == 121
+    # The table says "T20 T11 D14".
+    assert standard["checkout_suggestion"]["text"] == "T7 T7 T19 → Rest 22"
+    assert standard["checkout_plan"]["2"]["100"] == "T7 T19 → Rest 22"
+
+    _save(client, match["player1_id"], sigma=35, strong_sigma=35, strong_fields=[])
+    assert _state(client, match["id"]) == standard
 
 
 def test_profile_changes_the_suggestion_of_a_running_match(client: TestClient):
@@ -232,10 +239,11 @@ def test_doubles_use_the_profile_of_the_thrower(client: TestClient):
         plans[thrower] = state["checkout_plan"]
         _throw(client, match["id"], thrower, 0, 0, 0)
     assert set(plans) == set(order)
-    assert plans[match["player1_id"]] is not None
-    assert plans[match["player3_id"]] is not None
-    assert plans[match["player2_id"]] is None
-    assert plans[match["player4_id"]] is None
+    # The opponents have no profile: both get the standard suggestions.
+    standard = plans[match["player2_id"]]
+    assert plans[match["player4_id"]] == standard
+    assert plans[match["player1_id"]] != standard
+    assert plans[match["player3_id"]] != standard
 
 
 def test_lightning_round_uses_single_out(client: TestClient):
@@ -253,11 +261,13 @@ def test_lightning_round_uses_single_out(client: TestClient):
     assert state["checkout_suggestion"]["text"] == "B"
 
 
-def test_failed_calculation_falls_back_to_the_standard_table(
-    client: TestClient, monkeypatch
+@pytest.mark.parametrize("has_profile", [True, False])
+def test_failed_calculation_falls_back_to_the_table(
+    client: TestClient, monkeypatch, has_profile: bool
 ):
     match = _match_with_40_left(client)
-    _save(client, match["player1_id"])
+    if has_profile:
+        _save(client, match["player1_id"])
 
     async def fail(*_args):
         raise RuntimeError("broken")

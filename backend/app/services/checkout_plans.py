@@ -1,4 +1,4 @@
-"""Personal checkout suggestions as display text.
+"""Calculated checkout suggestions as display text.
 
 Solved profiles are kept in memory. The key contains all profile values, so a
 changed profile can never use an outdated result.
@@ -29,6 +29,10 @@ class ThrowValues:
     sigma: int
     strong_sigma: int
     strong_fields: frozenset[str]
+
+
+# For players without a throw profile
+STANDARD_VALUES = ThrowValues(sigma=35, strong_sigma=35, strong_fields=frozenset())
 
 
 @dataclass(frozen=True)

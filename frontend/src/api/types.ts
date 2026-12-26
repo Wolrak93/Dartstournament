@@ -260,8 +260,8 @@ export interface MatchStateResponse {
   last_visit_total: number | null
   single_out_mode: boolean
   checkout_suggestion: CheckoutSuggestion | null
-  // Personal suggestions for the rest of the visit: darts left → remaining score →
-  // text. null: the current player has no throw profile
+  // Calculated suggestions for the rest of the visit: darts left → remaining score →
+  // text. null: the fixed tables are used
   checkout_plan: Record<number, Record<number, string>> | null
   total_visits: number
   betting_closed: boolean
