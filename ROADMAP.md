@@ -166,6 +166,7 @@ A test with 27 phone photos of 9 darts found 8 of them; the ninth was hidden beh
 Independent of the cameras:
 
 - [ ] Calculated standard checkouts: players without a throw profile get suggestions for a spread of 35 mm without strong fields; the old tables stay for the last visit in the Rumble and as a fallback if the calculation fails
+- [ ] Second checkout suggestion for everybody ("Jetzt: T20 T20 BE"): the route with the best chance to finish in this visit, calculated from the accuracy of the player; shown below the first one on the main screen and the referee phone, only if a finish is possible and the route is a different one. In the last visit of the Rumble it is the only suggestion and replaces the table
 
 ---
 
