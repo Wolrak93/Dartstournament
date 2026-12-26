@@ -22,7 +22,8 @@ class SpecialEvent(Base):
     event_type: Mapped[EventType] = mapped_column(
         Enum(EventType), nullable=False
     )
-    # bonus_value is 0 for KO/Lightning matches (events tracked but no points)
+    # For all hits of the visit together (count is already included).
+    # 0 for KO/Lightning matches (events tracked but no points)
     bonus_value: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # For events that can trigger multiple times per visit (e.g. Tripel, Bull)
     count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

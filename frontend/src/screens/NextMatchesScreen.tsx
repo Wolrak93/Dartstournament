@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTournament } from '../contexts/TournamentContext'
+import { useOpenRefereedMatch } from '../hooks/useOpenRefereedMatch'
 import { useWebSocket } from '../hooks/useWebSocket'
 import { getPlayers } from '../api/client'
 import type { Player } from '../api/types'
@@ -24,7 +25,8 @@ export default function NextMatchesScreen() {
       .catch(() => {})
   }, [])
 
-  const { lastEvent } = useWebSocket('tournament', tournamentId ?? 0)
+  const openRefereedMatch = useOpenRefereedMatch()
+  const { lastEvent } = useWebSocket('tournament', tournamentId ?? 0, openRefereedMatch)
 
   if (tournamentId === null) {
     return (

@@ -406,13 +406,13 @@ async def test_sum_bonus_by_player_and_tournament(db_session: AsyncSession) -> N
         visit_id=visit.id,
         player_id=p1.id,
         event_type=EventType.TRIPEL_20,
-        bonus_value=17,
+        bonus_value=51,  # for all three hits, as detect_events() returns it
         count=3,
     )
     await db_session.commit()
 
     total = await sum_bonus_by_player_and_tournament(db_session, t.id, p1.id)
-    assert total == 1800 + 17 * 3  # 1851
+    assert total == 1800 + 51
 
 
 async def test_sum_bonus_excludes_ko_matches(db_session: AsyncSession) -> None:

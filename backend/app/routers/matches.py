@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import logging
-
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.exceptions import bad_request, conflict, not_found
-from app.models.match import Match, MatchStatus, RoundType
-from app.models.tournament import TournamentStatus
+from app.models.match import MatchStatus, RoundType
+from app.models.player import Player
 from app.repositories.bet_repo import betting_lock
 from app.repositories.match_repo import (
     get_match_by_id,
@@ -23,17 +21,16 @@ from app.repositories.match_repo import (
     update_standings_after_vorrunde_match,
 )
 from app.repositories.special_event_repo import count_event_by_type_in_tournament
-from app.repositories.throw_profile_repo import get_throw_profile
-from app.repositories.tournament_repo import update_tournament_status
 from app.repositories.visit_repo import (
     get_last_visit_by_match,
     list_visits_by_match,
     list_visits_by_match_recent_first,
 )
+from app.routers.entry import parse_darts, suggest_checkout
+from app.routers.mobile import get_optional_player
 from app.schemas.match import (
     BullThrowRequest,
     BullThrowResponse,
-    CheckoutSuggestionResponse,
     FinishMatchRequest,
     MatchRead,
     MatchStateResponse,
@@ -43,27 +40,24 @@ from app.schemas.match import (
     VisitRequest,
     VisitResponse,
 )
-from app.services.checkout_plans import (
-    ThrowValues,
-    VisitSuggestions,
-    suggest_visit,
-)
 from app.services.events import detect_events
 from app.services.match import (
-    Dart,
-    DartBand,
     compute_leg_status,
-    dart_from_score,
-    get_checkout_suggestion,
     persist_visit,
     process_visit,
     record_doubles_bull_throw,
     record_singles_bull_throw,
     should_switch_to_single_out,
 )
+from app.services.referee import (
+    ensure_bull_throw_possible,
+    ensure_current,
+    ensure_may_enter,
+    hold_match_lock,
+    pending_bull_throws,
+)
+from app.services.tournament_status import sync_tournament_status
 from app.websocket import broadcast_betting_update, manager
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/matches", tags=["matches"])
 
@@ -81,51 +75,6 @@ async def _get_match_or_404(db: AsyncSession, match_id: int):
     if match is None:
         raise not_found("Match", match_id)
     return match
-
-
-_BAND_MAP: dict[str, DartBand] = {
-    "single": DartBand.SINGLE,
-    "double": DartBand.DOUBLE,
-    "triple": DartBand.TRIPLE,
-    "bull": DartBand.BULL,
-    "bullseye": DartBand.BULLSEYE,
-    "miss": DartBand.MISS,
-}
-
-
-def _build_dart(score: int, bounce: bool, robin_hood: bool, band: str = "") -> Dart:
-    """Build a Dart object from a raw score, special flags, and an explicit band.
-
-    The explicit band avoids ambiguous inference: e.g. score=36 is both D18 and T12.
-    If band is empty or unrecognised, the score is inferred via dart_from_score().
-    """
-    _miss = Dart(score=0, band=DartBand.MISS, number=0)
-
-    if bounce:
-        base = dart_from_score(score) if score > 0 else _miss
-        return Dart(score=base.score, band=base.band, number=base.number, bounce=True)
-    if robin_hood:
-        base = dart_from_score(score) if score > 0 else _miss
-        return Dart(
-            score=base.score, band=base.band, number=base.number, robin_hood=True
-        )
-    if score == 0:
-        return _miss
-
-    explicit_band = _BAND_MAP.get(band)
-    if explicit_band is not None:
-        number = 0
-        if explicit_band in (DartBand.BULL, DartBand.BULLSEYE):
-            number = 25
-        elif explicit_band == DartBand.SINGLE:
-            number = score
-        elif explicit_band == DartBand.DOUBLE:
-            number = score // 2
-        elif explicit_band == DartBand.TRIPLE:
-            number = score // 3
-        return Dart(score=score, band=explicit_band, number=number)
-
-    return dart_from_score(score)
 
 
 def _compute_remaining(visits, starting_score: int) -> int:
@@ -191,26 +140,6 @@ def _current_player_id(
     return turn_order[total_visits % 4]
 
 
-async def _sync_tournament_status(db: AsyncSession, match: Match) -> None:
-    """Finish the tournament once final and third-place match are over.
-
-    Also reopens it when one of the two is reopened by an undo.
-    """
-    if match.round_type != RoundType.ko or match.round_number != 3:
-        return
-    last_round = [
-        m
-        for m in await list_matches_by_tournament(db, match.tournament_id)
-        if m.round_type == RoundType.ko and m.round_number == 3
-    ]
-    finished = all(m.status == MatchStatus.finished for m in last_round)
-    await update_tournament_status(
-        db,
-        match.tournament_id,
-        TournamentStatus.finished if finished else TournamentStatus.ko,
-    )
-
-
 # ---------------------------------------------------------------------------
 # GET /matches/{id}
 # ---------------------------------------------------------------------------
@@ -225,24 +154,44 @@ async def get_match(
 
 
 # ---------------------------------------------------------------------------
+# POST /matches/{id}/open
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/{match_id}/open",
+    status_code=204,
+    dependencies=[Depends(hold_match_lock)],
+)
+async def open_match(match_id: int, db: AsyncSession = Depends(get_db)) -> None:
+    """The main screen shows the bull throw, so a referee can volunteer now."""
+    match = await _get_match_or_404(db, match_id)
+    if match.is_opened:
+        return
+    match.is_opened = True
+    await db.commit()
+    await _broadcast_matches_update(match.tournament_id)
+
+
+# ---------------------------------------------------------------------------
 # POST /matches/{id}/bull-throw
 # ---------------------------------------------------------------------------
 
 
-@router.post("/{match_id}/bull-throw", response_model=BullThrowResponse)
+@router.post(
+    "/{match_id}/bull-throw",
+    response_model=BullThrowResponse,
+    dependencies=[Depends(hold_match_lock)],
+)
 async def record_bull_throw(
     match_id: int,
     body: BullThrowRequest,
+    player: Player | None = Depends(get_optional_player),
     db: AsyncSession = Depends(get_db),
 ) -> BullThrowResponse:
     match = await _get_match_or_404(db, match_id)
-
-    if match.status != MatchStatus.pending:
-        raise conflict(
-            f"Bull throw can only be recorded when match is 'pending', "
-            f"currently '{match.status}'.",
-            "invalid_match_status",
-        )
+    ensure_may_enter(match, player)
+    ensure_bull_throw_possible(match, player)
 
     is_doubles = match.player3_id is not None
 
@@ -283,6 +232,7 @@ async def record_bull_throw(
             second_player_id=second_player_id,
         )
         await db.commit()
+    pending_bull_throws.pop(match_id, None)
     await broadcast_betting_update(match.tournament_id)
 
     await manager.broadcast_match(
@@ -297,6 +247,15 @@ async def record_bull_throw(
             },
         },
     )
+    if player is not None:
+        # The laptop may still show an overview page.
+        await manager.broadcast_tournament(
+            match.tournament_id,
+            {
+                "type": "match_opened",
+                "data": {"tournament_id": match.tournament_id, "match_id": match_id},
+            },
+        )
 
     return BullThrowResponse(
         starting_player_id=starting_player_id,
@@ -313,7 +272,7 @@ async def _broadcast_bracket_update(tournament_id: int) -> None:
 
 
 async def _broadcast_matches_update(tournament_id: int) -> None:
-    """Tell tournament subscribers that a match became live (again)."""
+    """Tell tournament subscribers that a match was opened or became live (again)."""
     await manager.broadcast_tournament(
         tournament_id,
         {"type": "matches_update", "data": {"tournament_id": tournament_id}},
@@ -325,12 +284,18 @@ async def _broadcast_matches_update(tournament_id: int) -> None:
 # ---------------------------------------------------------------------------
 
 
-@router.post("/{match_id}/start", response_model=dict)
+@router.post(
+    "/{match_id}/start",
+    response_model=dict,
+    dependencies=[Depends(hold_match_lock)],
+)
 async def start_match(
     match_id: int,
+    player: Player | None = Depends(get_optional_player),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     match = await _get_match_or_404(db, match_id)
+    ensure_may_enter(match, player)
 
     if match.status != MatchStatus.bull_throw:
         raise conflict(
@@ -358,13 +323,22 @@ async def start_match(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/{match_id}/visits", response_model=VisitResponse, status_code=201)
+@router.post(
+    "/{match_id}/visits",
+    response_model=VisitResponse,
+    status_code=201,
+    dependencies=[Depends(hold_match_lock)],
+)
 async def record_visit(
     match_id: int,
     body: VisitRequest,
+    player: Player | None = Depends(get_optional_player),
     db: AsyncSession = Depends(get_db),
 ) -> VisitResponse:
     match = await _get_match_or_404(db, match_id)
+    ensure_may_enter(match, player)
+    all_visits = await list_visits_by_match(db, match_id)
+    ensure_current(body.known_visits, len(all_visits))
 
     if match.status != MatchStatus.in_progress:
         raise conflict(
@@ -385,15 +359,10 @@ async def record_visit(
             "player_not_in_match",
         )
 
-    # Validate bounce/robin_hood flags length
-    if len(body.bounce_flags) != 3 or len(body.robin_hood_flags) != 3:
-        raise bad_request(
-            "bounce_flags and robin_hood_flags must each have exactly 3 elements.",
-            "invalid_flags_length",
-        )
+    darts = parse_darts(body)
 
     # Everything below refers to the current leg only.
-    legs = compute_leg_status(match, await list_visits_by_match(db, match_id))
+    legs = compute_leg_status(match, all_visits)
     visit_number = sum(v.player_id == body.player_id for v in legs.visits) + 1
 
     # Determine which team the player is on and compute remaining
@@ -418,13 +387,6 @@ async def record_visit(
     else:
         team_visit_number = len(team_visits) + 1
         single_out_mode = should_switch_to_single_out(team_visit_number, round_type_str)
-
-    # Build Dart objects
-    scores = [body.dart1, body.dart2, body.dart3]
-    bounces = body.bounce_flags
-    robins = body.robin_hood_flags
-    bands = body.dart_bands if len(body.dart_bands) == 3 else ["", "", ""]
-    darts = [_build_dart(scores[i], bounces[i], robins[i], bands[i]) for i in range(3)]
 
     # Process visit
     visit_result = process_visit(
@@ -465,7 +427,7 @@ async def record_visit(
         await update_match_winner(db, match_id=match_id, winner_id=winner_id)
         if match.round_type == RoundType.vorrunde:
             await update_standings_after_vorrunde_match(db, match, winner_id)
-        await _sync_tournament_status(db, match)
+        await sync_tournament_status(db, match.tournament_id)
 
     await db.commit()
 
@@ -495,6 +457,7 @@ async def record_visit(
             "type": "score_update",
             "data": {
                 "match_id": match_id,
+                "source": "laptop" if player is None else "phone",
                 "player_id": body.player_id,
                 "visit_number": visit_number,
                 "total": visit_result.total,
@@ -510,6 +473,7 @@ async def record_visit(
                         "event_type": e.event_type,
                         "bonus_value": e.bonus_value,
                         "count": e.count,
+                        "tournament_count": e.tournament_count,
                     }
                     for e in event_items
                 ],
@@ -572,24 +536,6 @@ async def record_visit(
 # ---------------------------------------------------------------------------
 # GET /matches/{id}/state
 # ---------------------------------------------------------------------------
-
-
-async def _personal_suggestions(
-    db: AsyncSession, player_id: int, remaining: int, single_out: bool
-) -> VisitSuggestions | None:
-    """Suggestions from the throw profile, or None for the standard tables."""
-    profile = await get_throw_profile(db, player_id)
-    if profile is None:
-        return None
-    values = ThrowValues(
-        profile.sigma, profile.strong_sigma, frozenset(profile.strong_fields)
-    )
-    try:
-        return await suggest_visit(values, remaining, single_out)
-    except Exception:
-        # The referee must be able to go on in any case.
-        logger.exception("No personal checkouts for player %d", player_id)
-        return None
 
 
 @router.get("/{match_id}/state", response_model=MatchStateResponse)
@@ -676,31 +622,13 @@ async def get_match_state(
         else:
             remaining_for_current = remaining_p2
 
-        personal = await _personal_suggestions(
+        checkout, checkout_plan = await suggest_checkout(
             db, current_player_id, remaining_for_current, single_out_mode
         )
-        if personal is not None:
-            checkout_plan = personal.later
-            if personal.first is not None:
-                checkout = CheckoutSuggestionResponse(
-                    darts=personal.first.darts,
-                    is_finish=personal.first.leave == 0,
-                    leave=personal.first.leave,
-                    text=personal.first.text,
-                )
-        else:
-            suggestion = get_checkout_suggestion(
-                remaining=remaining_for_current,
-                darts_remaining=3,
-                single_out=single_out_mode,
-            )
-            if suggestion is not None:
-                checkout = CheckoutSuggestionResponse(
-                    darts=suggestion.darts,
-                    is_finish=suggestion.is_finish,
-                    leave=suggestion.leave,
-                    text=suggestion.text,
-                )
+
+    referee = (
+        await db.get(Player, match.referee_id) if match.referee_id is not None else None
+    )
 
     return MatchStateResponse(
         match_id=match_id,
@@ -726,6 +654,10 @@ async def get_match_state(
         single_out_mode=single_out_mode,
         checkout_suggestion=checkout,
         checkout_plan=checkout_plan,
+        total_visits=len(all_visits),
+        betting_closed=match.betting_closed,
+        referee_id=match.referee_id,
+        referee_name=referee.name if referee else None,
     )
 
 
@@ -761,12 +693,20 @@ async def get_match_visits(
 # ---------------------------------------------------------------------------
 
 
-@router.delete("/{match_id}/visits/last", response_model=UndoVisitResponse)
+@router.delete(
+    "/{match_id}/visits/last",
+    response_model=UndoVisitResponse,
+    dependencies=[Depends(hold_match_lock)],
+)
 async def undo_last_visit(
     match_id: int,
+    known_visits: int | None = None,
+    player: Player | None = Depends(get_optional_player),
     db: AsyncSession = Depends(get_db),
 ) -> UndoVisitResponse:
     match = await _get_match_or_404(db, match_id)
+    ensure_may_enter(match, player)
+    ensure_current(known_visits, len(await list_visits_by_match(db, match_id)))
 
     if match.status not in (MatchStatus.in_progress, MatchStatus.finished):
         raise conflict(
@@ -811,7 +751,7 @@ async def undo_last_visit(
         if match.round_type == RoundType.vorrunde and former_winner_id is not None:
             await undo_standings_after_vorrunde_match(db, match, former_winner_id)
         await reopen_match(db, match_id)
-        await _sync_tournament_status(db, match)
+        await sync_tournament_status(db, match.tournament_id)
 
     await db.commit()
 
@@ -870,7 +810,7 @@ async def finish_match(
 
     tournament_id = match.tournament_id
     await update_match_winner(db, match_id=match_id, winner_id=body.winner_id)
-    await _sync_tournament_status(db, match)
+    await sync_tournament_status(db, match.tournament_id)
     await db.commit()
 
     await manager.broadcast_match(

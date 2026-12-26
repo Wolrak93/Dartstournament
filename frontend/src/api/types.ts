@@ -5,13 +5,36 @@ export type TournamentStatus = 'pending' | 'vorrunde' | 'ko' | 'finished'
 export type MatchStatus = 'pending' | 'bull_throw' | 'in_progress' | 'finished'
 export type RoundType = 'vorrunde' | 'ko' | 'lightning'
 
+export interface AdminStatus {
+  configured: boolean
+  unlocked: boolean
+}
+
+export interface AdminToken {
+  token: string
+}
+
 export interface Player {
   id: number
   name: string
   photo_path: string | null
   music_path: string | null
   championship_count: number
+  nickname: string | null
+  fun_fact: string | null
+  best_performance: string | null
+  has_pin: boolean
   is_spectator: boolean
+}
+
+export interface PlayerInput {
+  name: string
+  nickname: string
+  championship_count: number
+  fun_fact: string
+  best_performance: string
+  /** Missing: the stored PIN stays. */
+  pin?: string
 }
 
 export interface Tournament {
@@ -21,6 +44,7 @@ export interface Tournament {
   player_count: number
   mode: TournamentMode
   status: TournamentStatus
+  has_lightning: boolean
 }
 
 export interface TournamentDetail {
@@ -28,12 +52,15 @@ export interface TournamentDetail {
   player_count: number
   mode: TournamentMode
   status: TournamentStatus
+  has_lightning: boolean
+  swiss_rounds_left: number // rounds not created yet; 0 with a fixed draw
 }
 
 export interface TournamentCreateRequest {
   player_ids: number[]
   mode: TournamentMode
   name?: string
+  has_lightning: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -44,6 +71,13 @@ export interface BullThrowRequest {
   winner_id?: number | null
   best_player_id?: number | null
   best_opponent_id?: number | null
+}
+
+/** Selected on the phone, but not confirmed yet */
+export interface PendingBullThrow {
+  best_player_id: number | null
+  /** Doubles only */
+  best_opponent_id: number | null
 }
 
 export interface BullThrowResponse {
@@ -84,7 +118,10 @@ export interface MatchRead {
   legs_to_win: number
   winner_id: number | null
   starting_player_id: number | null
+  /** Doubles only */
+  second_player_id: number | null
   status: MatchStatus
+  referee_id: number | null
 }
 
 // ---------------------------------------------------------------------------
@@ -116,7 +153,7 @@ export interface KOBracketResponse {
   quarter_finals: KOMatchupRead[]
   semi_finals: KOMatchupRead[]
   final: KOMatchupRead | null
-  third_place: KOMatchupRead | null
+  third_place: KOMatchupRead | null // only in tournaments from before the Rumble
   lightning_player_ids: number[]
 }
 
@@ -149,6 +186,8 @@ export interface VisitRequest {
   bounce_flags: boolean[]
   robin_hood_flags: boolean[]
   dart_bands: string[]
+  // Visits of the game the sender knows; the server rejects a different number
+  known_visits?: number
 }
 
 export interface SpecialEventItem {
@@ -171,6 +210,12 @@ export interface VisitResponse {
   match_finished: boolean
   winner_id: number | null
   special_events: SpecialEventItem[]
+}
+
+/** Dart entered on the referee's phone, but not confirmed yet. */
+export interface PendingDart {
+  label: string
+  value: number
 }
 
 export interface CheckoutSuggestion {
@@ -218,6 +263,61 @@ export interface MatchStateResponse {
   // Personal suggestions for the rest of the visit: darts left → remaining score →
   // text. null: the current player has no throw profile
   checkout_plan: Record<number, Record<number, string>> | null
+  total_visits: number
+  betting_closed: boolean
+  // Referee on a phone; null: the match is entered on the laptop
+  referee_id: number | null
+  referee_name: string | null
+}
+
+// ---------------------------------------------------------------------------
+// Rumble
+// ---------------------------------------------------------------------------
+
+export interface RumblePlayer {
+  player_id: number
+  name: string
+  // Own number and remaining score; null in setup mode
+  target: number | null
+  remaining: number | null
+  visits_left: number
+  is_safe: boolean
+  // 0 before the first checkout; decides who is out if all are safe
+  last_checkout: number
+  // 1 = first out; players who are out together share it
+  out_position: number | null
+}
+
+export interface RumbleState {
+  rumble_id: number
+  tournament_id: number
+  status: MatchStatus
+  hurdle: number
+  current_player_id: number | null
+  winner_id: number | null
+  players: RumblePlayer[] // in the order of play
+  at_risk_ids: number[] // out if the current player checks out; empty in setup mode
+  total_visits: number
+  single_out_mode: boolean
+  // Only in finish mode; the plan as in MatchStateResponse
+  checkout_suggestion: CheckoutSuggestion | null
+  checkout_plan: Record<number, Record<number, string>> | null
+  // Referee on a phone; null: the Rumble is entered on the laptop
+  referee_id: number | null
+  referee_name: string | null
+}
+
+export interface RumbleVisitResult {
+  player_id: number
+  total: number
+  is_bust: boolean
+  remaining_after: number | null
+  new_target: number | null // set if the visit led into finish mode
+  has_failed: boolean
+  is_checkout: boolean
+  eliminated_ids: number[]
+  winner_id: number | null
+  special_events: SpecialEventItem[]
 }
 
 // ---------------------------------------------------------------------------
@@ -247,6 +347,11 @@ export interface MobileLiveMatch {
   player3_name: string | null
   player4_id: number | null
   player4_name: string | null
+  // Referee on a phone; null: the match is entered on the laptop
+  referee_id: number | null
+  referee_name: string | null
+  // Whether the logged-in person could take the role now
+  can_referee: boolean
 }
 
 export interface MobileUpcomingMatch {
@@ -256,6 +361,11 @@ export interface MobileUpcomingMatch {
   player2_name: string
   player3_name: string | null
   player4_name: string | null
+  // Referee on a phone; null: the match is entered on the laptop
+  referee_id: number | null
+  referee_name: string | null
+  // Whether the logged-in person could take the role now
+  can_referee: boolean
 }
 
 export interface MobileCompletedMatch {
@@ -268,11 +378,19 @@ export interface MobileCompletedMatch {
   winner_name: string
 }
 
+export interface MobileRumble {
+  state: RumbleState
+  // Whether the logged-in person could take the role now
+  can_referee: boolean
+}
+
 export interface MobileMatchesResponse {
   tournament_id: number | null
+  has_lightning: boolean
   live: MobileLiveMatch[]
   upcoming: MobileUpcomingMatch[]
   completed: MobileCompletedMatch[]
+  rumble: MobileRumble | null // in any status
 }
 
 export interface MobileStandingEntry {
@@ -321,8 +439,10 @@ export interface MobileNebenrundeMatch {
 
 export interface MobileBracketResponse {
   tournament_id: number | null
+  has_lightning: boolean
   ko_rounds: MobileBracketRound[]
   nebenrunde: MobileNebenrundeMatch[]
+  rumble: RumbleState | null
 }
 
 export interface MobilePlayerStats {
@@ -355,12 +475,15 @@ export interface MobileProfileResponse {
   name: string
   is_spectator: boolean
   photo_url: string | null
+  nickname: string | null
+  fun_fact: string | null
   // Vorrunde standings; rank is null for players who do not take part
   rank: number | null
   total_points: number
   bonus_points: number
   // How far the player has come, e.g. "Im Halbfinale"; null in the Vorrunde
   ko_standing: string | null
+  is_rumble_winner: boolean
   // Whole tournament
   wins: number
   losses: number
@@ -402,6 +525,26 @@ export interface BettingMatch {
   winner_side: BetSide | null
 }
 
+export interface RumbleStake {
+  player_id: number
+  name: string
+  pick_id: number
+  amount: number
+  // Free stake of a participant on themselves
+  is_system: boolean
+}
+
+export interface BettingRumble {
+  rumble_id: number
+  is_open: boolean
+  pot: number
+  bet_count: number
+  winner_id: number | null
+  // In the order of play; the odds are null and the stakes empty while betting is open
+  participants: { player_id: number; name: string; odds: number | null }[]
+  stakes: RumbleStake[]
+}
+
 export interface BettingLeaderboardEntry {
   rank: number
   player_id: number
@@ -415,6 +558,7 @@ export interface BettingOverview {
   tournament_name: string | null
   is_finished: boolean
   matches: BettingMatch[]
+  rumble: BettingRumble | null
   leaderboard: BettingLeaderboardEntry[]
 }
 
@@ -431,10 +575,20 @@ export interface MobileWinning {
   payout: number
 }
 
+export interface MobileRumbleBet {
+  pick_id: number
+  amount: number
+  // Null while the Rumble is undecided, 0 for a lost bet
+  payout: number | null
+}
+
 export interface MobileBettingResponse extends BettingOverview {
   player_id: number
   available: number
   open_stakes: number
   my_bets: MobileBet[]
   my_winnings: MobileWinning[]
+  my_rumble_bet: MobileRumbleBet | null
+  // Payout of the own system stake
+  my_rumble_winnings: number | null
 }

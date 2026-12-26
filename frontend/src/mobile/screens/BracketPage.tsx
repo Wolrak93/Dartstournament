@@ -1,6 +1,12 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { getMobileBracket } from '../../api/client'
-import type { MobileBracketMatch, MobileNebenrundeMatch } from '../../api/types'
+import type {
+  MobileBracketMatch,
+  MobileBracketRound,
+  MobileNebenrundeMatch,
+  RumbleState,
+} from '../../api/types'
+import RumbleLive from '../RumbleLive'
 import TournamentData from '../TournamentData'
 import './BracketPage.css'
 
@@ -56,11 +62,27 @@ function Round({ label, matches }: { label: string; matches: BracketMatch[] }) {
   )
 }
 
-function KORounds({ rounds }: { rounds: { label: string; matches: MobileBracketMatch[] }[] }) {
+function KORounds({
+  rounds,
+  rumble,
+}: {
+  rounds: MobileBracketRound[]
+  rumble: RumbleState | null
+}) {
   if (rounds.length === 0) {
     return <p className="mobile-hint">Das KO-Bracket beginnt nach der Vorrunde.</p>
   }
-  return rounds.map(({ label, matches }) => <Round key={label} label={label} matches={matches} />)
+  return rounds.map(({ label, matches }) => (
+    <Fragment key={label}>
+      {label === 'Finale' && rumble !== null && (
+        <section aria-label="Rumble">
+          <h2 className="mobile-heading">Rumble</h2>
+          <RumbleLive state={rumble} />
+        </section>
+      )}
+      <Round label={label} matches={matches} />
+    </Fragment>
+  ))
 }
 
 function NebenrundeRounds({ matches }: { matches: MobileNebenrundeMatch[] }) {
@@ -82,7 +104,7 @@ export default function BracketPage() {
 
   return (
     <TournamentData load={getMobileBracket} errorText="Bracket konnte nicht geladen werden.">
-      {(data) => (
+      {(data) => data.has_lightning ? (
         <>
           <div className="mobile-bracket-tabs" role="tablist">
             {TABS.map(({ id, label }) => (
@@ -106,12 +128,16 @@ export default function BracketPage() {
             aria-labelledby={`bracket-tab-${tab}`}
           >
             {tab === 'ko' ? (
-              <KORounds rounds={data.ko_rounds} />
+              <KORounds rounds={data.ko_rounds} rumble={data.rumble} />
             ) : (
               <NebenrundeRounds matches={data.nebenrunde} />
             )}
           </div>
         </>
+      ) : (
+        <div className="mobile-page">
+          <KORounds rounds={data.ko_rounds} rumble={data.rumble} />
+        </div>
       )}
     </TournamentData>
   )

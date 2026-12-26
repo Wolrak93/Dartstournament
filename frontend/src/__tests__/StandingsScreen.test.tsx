@@ -1,8 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import StandingsScreen from '../screens/StandingsScreen'
-import type { StandingEntry, Player } from '../api/types'
+import type { KOBracketResponse, MatchRead, StandingEntry, Player } from '../api/types'
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -24,6 +25,7 @@ vi.mock('../api/client', () => ({
   getPlayers: vi.fn(),
   getStandings: vi.fn(),
   getNextMatches: vi.fn(),
+  getRumble: vi.fn(() => Promise.resolve(null)),
   getTournamentById: vi.fn(),
   triggerNextRound: vi.fn(),
   startKOPhase: vi.fn(),
@@ -33,7 +35,14 @@ vi.mock('../hooks/useWebSocket', () => ({
   useWebSocket: vi.fn(() => ({ lastEvent: null, isConnected: false })),
 }))
 
-import { getPlayers, getStandings, getNextMatches, getTournamentById } from '../api/client'
+import {
+  getPlayers,
+  getStandings,
+  getNextMatches,
+  getTournamentById,
+  startKOPhase,
+  triggerNextRound,
+} from '../api/client'
 import { useWebSocket } from '../hooks/useWebSocket'
 
 // ---------------------------------------------------------------------------
@@ -45,7 +54,7 @@ const MOCK_PLAYERS: Player[] = Array.from({ length: 9 }, (_, i) => ({
   name: `Player ${i + 1}`,
   photo_path: null,
   music_path: null,
-  championship_count: 0, is_spectator: false,
+  championship_count: 0, nickname: null, fun_fact: null, best_performance: null, has_pin: true, is_spectator: false,
 }))
 
 function makeStandings(): StandingEntry[] {
@@ -61,13 +70,19 @@ function makeStandings(): StandingEntry[] {
   }))
 }
 
-function renderStandings() {
-  return render(
+function standingsPage() {
+  return (
     <MemoryRouter initialEntries={['/standings']}>
-      <StandingsScreen />
-    </MemoryRouter>,
+      <Routes>
+        <Route path="/standings" element={<StandingsScreen />} />
+        <Route path="/next-matches" element={<p>Next matches</p>} />
+        <Route path="/bracket" element={<p>Bracket</p>} />
+      </Routes>
+    </MemoryRouter>
   )
 }
+
+const renderStandings = () => render(standingsPage())
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -85,6 +100,8 @@ describe('StandingsScreen', () => {
       mode: 'fixed',
       status: 'vorrunde',
       player_count: 9,
+      has_lightning: true,
+      swiss_rounds_left: 0,
     })
   })
 
@@ -144,11 +161,7 @@ describe('StandingsScreen', () => {
       isConnected: true,
     })
 
-    rerender(
-      <MemoryRouter initialEntries={['/standings']}>
-        <StandingsScreen />
-      </MemoryRouter>,
-    )
+    rerender(standingsPage())
 
     await waitFor(() => expect(getStandings).toHaveBeenCalledTimes(2))
   })
@@ -163,10 +176,104 @@ describe('StandingsScreen', () => {
       mode: 'fixed',
       status: 'ko',
       player_count: 9,
+      has_lightning: true,
+      swiss_rounds_left: 0,
     })
     renderStandings()
     await waitFor(() => expect(screen.getByText('Player 1')).toBeInTheDocument())
     await waitFor(() => expect(getTournamentById).toHaveBeenCalledTimes(2))
     expect(screen.queryByRole('button', { name: /KO-Runde/i })).not.toBeInTheDocument()
+  })
+
+  it.each(['fixed', 'swiss'] as const)(
+    'does not mention the Nebenrunde without a Lightning Round (%s)',
+    async (mode) => {
+      vi.mocked(getTournamentById).mockResolvedValue({
+        id: 1,
+        mode,
+        status: 'vorrunde',
+        player_count: 9,
+        has_lightning: false,
+        swiss_rounds_left: 0,
+      })
+      renderStandings()
+      expect(await screen.findByRole('button', { name: 'KO-Runde starten' })).toBeInTheDocument()
+      expect(screen.queryByText(/Nebenrunde/)).not.toBeInTheDocument()
+    },
+  )
+
+  describe('KO start in Swiss mode', () => {
+    const KO_START = 'KO-Runde & Nebenrunde starten'
+    const NEXT_ROUND = 'Nächste Swiss Runde starten'
+
+    function renderSwiss(roundsLeft: number) {
+      vi.mocked(getTournamentById).mockResolvedValue({
+        id: 1,
+        mode: 'swiss',
+        status: 'vorrunde',
+        player_count: 9,
+        has_lightning: true,
+        swiss_rounds_left: roundsLeft,
+      })
+      vi.mocked(startKOPhase).mockResolvedValue({} as KOBracketResponse)
+      renderStandings()
+    }
+
+    it.each([
+      [1, /es fehlt noch 1 Swiss-Runde\./i],
+      [2, /es fehlen noch 2 Swiss-Runden\./i],
+    ])('asks first while %i rounds are missing', async (roundsLeft, text) => {
+      renderSwiss(roundsLeft)
+      await userEvent.click(await screen.findByRole('button', { name: KO_START }))
+
+      expect(screen.getByRole('alertdialog')).toHaveTextContent(text)
+      expect(startKOPhase).not.toHaveBeenCalled()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Trotzdem starten' }))
+      expect(startKOPhase).toHaveBeenCalledExactlyOnceWith(1)
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+
+    it.each(['button', 'Escape'])('can be cancelled with the %s', async (way) => {
+      renderSwiss(2)
+      await userEvent.click(await screen.findByRole('button', { name: KO_START }))
+      expect(screen.getByRole('button', { name: 'Abbrechen' })).toHaveFocus()
+
+      if (way === 'button') {
+        await userEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+      } else {
+        await userEvent.keyboard('{Escape}')
+      }
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      expect(startKOPhase).not.toHaveBeenCalled()
+    })
+
+    it('starts at once after the last round and offers no further round', async () => {
+      renderSwiss(0)
+      const start = await screen.findByRole('button', { name: KO_START })
+      expect(screen.queryByRole('button', { name: NEXT_ROUND })).not.toBeInTheDocument()
+
+      await userEvent.click(start)
+      expect(startKOPhase).toHaveBeenCalledExactlyOnceWith(1)
+    })
+
+    it('shows the matches of the next round', async () => {
+      renderSwiss(1)
+      vi.mocked(triggerNextRound).mockResolvedValue([{ id: 5 } as MatchRead])
+      await userEvent.click(await screen.findByRole('button', { name: NEXT_ROUND }))
+      expect(triggerNextRound).toHaveBeenCalledExactlyOnceWith(1)
+      expect(await screen.findByText('Next matches')).toBeInTheDocument()
+    })
+
+    it.each([
+      [NEXT_ROUND, triggerNextRound],
+      [KO_START, startKOPhase],
+    ])('stays on the page and shows the error if "%s" fails', async (name, request) => {
+      renderSwiss(name === KO_START ? 0 : 1)
+      vi.mocked(request).mockRejectedValue(new Error('Runde 2 läuft noch.'))
+      await userEvent.click(await screen.findByRole('button', { name }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Runde 2 läuft noch.')
+      expect(screen.getByRole('button', { name })).toBeEnabled()
+    })
   })
 })

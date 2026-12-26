@@ -10,36 +10,53 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.exceptions import bad_request, conflict, forbidden, not_found
 from app.models.bet import Bet
-from app.models.match import Match
+from app.models.match import Match, MatchStatus
 from app.models.player import Player
 from app.models.tournament import Tournament, TournamentStatus
 from app.repositories.bet_repo import (
     betting_lock,
     delete_bet,
+    delete_rumble_bet,
     list_bets_by_tournament,
+    list_rumble_bets,
     save_bet,
+    save_rumble_bet,
 )
 from app.repositories.match_repo import get_match_by_id, list_matches_by_tournament
 from app.repositories.player_repo import list_all_players
+from app.repositories.rumble_repo import (
+    RumbleGame,
+    load_rumble,
+    load_tournament_rumble,
+)
 from app.repositories.tournament_player_repo import list_tournament_players
-from app.repositories.tournament_repo import get_tournament_by_id
-from app.routers.mobile import get_active_tournament, get_current_player
+from app.repositories.tournament_repo import get_active_tournament, get_tournament_by_id
+from app.routers.mobile import get_current_player
 from app.schemas.betting import (
     BetRequest,
     BettingMatch,
     BettingOverview,
+    BettingRumble,
     BettingStake,
     LeaderboardEntry,
     MobileBet,
     MobileBettingResponse,
+    MobileRumbleBet,
     MobileWinning,
+    RumbleBetRequest,
+    RumbleParticipantOdds,
+    RumbleStake,
 )
 from app.services.betting import (
+    RUMBLE_SYSTEM_STAKE,
     START_BALANCE_CENTS,
     Account,
+    RumbleBook,
     compute_accounts,
     compute_odds,
     compute_payouts,
+    compute_rumble_odds,
+    compute_rumble_payouts,
     is_betting_open,
     rank_accounts,
     side_of,
@@ -48,7 +65,7 @@ from app.services.betting import (
     team_ids,
     winning_side,
 )
-from app.websocket import broadcast_betting_update
+from app.websocket import broadcast_betting_update, manager
 
 router = APIRouter(tags=["betting"])
 
@@ -68,9 +85,23 @@ class _BettingData:
     names: dict[int, str]
     participant_ids: set[int]
     accounts: dict[int, Account]
+    rumble: RumbleGame | None
+    rumble_book: RumbleBook | None  # None without a Rumble
 
     def bets_on(self, match: Match) -> list[Bet]:
         return [bet for bet in self.bets if bet.match_id == match.id]
+
+
+async def _load_rumble_book(
+    db: AsyncSession, game: RumbleGame | None
+) -> RumbleBook | None:
+    if game is None:
+        return None
+    return RumbleBook(
+        participant_ids=game.player_ids,
+        winner_id=game.state.winner_id,
+        bets=await list_rumble_bets(db, game.rumble.id),
+    )
 
 
 async def _load_betting_data(db: AsyncSession, tournament: Tournament) -> _BettingData:
@@ -78,13 +109,17 @@ async def _load_betting_data(db: AsyncSession, tournament: Tournament) -> _Betti
     bets = await list_bets_by_tournament(db, tournament.id)
     participants = await list_tournament_players(db, tournament.id)
     participant_ids = {entry.player_id for entry in participants}
+    rumble = await load_tournament_rumble(db, tournament.id)
+    rumble_book = await _load_rumble_book(db, rumble)
     return _BettingData(
         tournament=tournament,
         matches=matches,
         bets=bets,
         names={player.id: player.name for player in await list_all_players(db)},
         participant_ids=participant_ids,
-        accounts=compute_accounts(participant_ids, matches, bets),
+        accounts=compute_accounts(participant_ids, matches, bets, rumble_book),
+        rumble=rumble,
+        rumble_book=rumble_book,
     )
 
 
@@ -131,12 +166,52 @@ def _match_view(data: _BettingData, match: Match) -> BettingMatch:
     )
 
 
+def _rumble_view(data: _BettingData) -> BettingRumble | None:
+    game, book = data.rumble, data.rumble_book
+    if game is None or book is None:
+        return None
+    is_open = game.status == MatchStatus.pending
+    odds: dict[int, float] = {}
+    entries: list[tuple[int, int, int, bool]] = []
+    # The split of the pot stays secret until betting is closed.
+    if not is_open:
+        odds = compute_rumble_odds(book)
+        entries = [(b.player_id, b.pick_id, b.amount, False) for b in book.bets]
+        entries += [
+            (pid, pid, RUMBLE_SYSTEM_STAKE, True) for pid in book.participant_ids
+        ]
+    return BettingRumble(
+        rumble_id=game.rumble.id,
+        is_open=is_open,
+        pot=book.pot,
+        bet_count=len(book.bets),
+        winner_id=book.winner_id,
+        participants=[
+            RumbleParticipantOdds(
+                player_id=pid, name=data.names[pid], odds=odds.get(pid)
+            )
+            for pid in book.participant_ids
+        ],
+        stakes=[
+            RumbleStake(
+                player_id=pid,
+                name=data.names[pid],
+                pick_id=pick_id,
+                amount=amount,
+                is_system=is_system,
+            )
+            for pid, pick_id, amount, is_system in entries
+        ],
+    )
+
+
 def _overview(data: _BettingData) -> BettingOverview:
     return BettingOverview(
         tournament_id=data.tournament.id,
         tournament_name=data.tournament.name,
         is_finished=data.tournament.status == TournamentStatus.finished,
         matches=[_match_view(data, match) for match in data.matches],
+        rumble=_rumble_view(data),
         leaderboard=[
             LeaderboardEntry(
                 rank=rank,
@@ -192,6 +267,7 @@ async def get_mobile_betting(
                         payout=payout,
                     )
                 )
+    my_rumble_bet, my_rumble_winnings = _own_rumble_results(data, player.id)
     return MobileBettingResponse(
         **_overview(data).model_dump(),
         player_id=player.id,
@@ -199,6 +275,30 @@ async def get_mobile_betting(
         open_stakes=account.open_cents // 100,
         my_bets=my_bets,
         my_winnings=my_winnings,
+        my_rumble_bet=my_rumble_bet,
+        my_rumble_winnings=my_rumble_winnings,
+    )
+
+
+def _own_rumble_results(
+    data: _BettingData, player_id: int
+) -> tuple[MobileRumbleBet | None, float | None]:
+    """The own bet on the Rumble, and the payout of the own system stake."""
+    book = data.rumble_book
+    if book is None:
+        return None, None
+    payouts = compute_rumble_payouts(book)
+    winnings = payouts.get((player_id, True))
+    own_bet = next((bet for bet in book.bets if bet.player_id == player_id), None)
+    return (
+        MobileRumbleBet(
+            pick_id=own_bet.pick_id,
+            amount=own_bet.amount,
+            payout=payouts.get((player_id, False), 0) / 100 if payouts else None,
+        )
+        if own_bet is not None
+        else None,
+        winnings / 100 if winnings is not None else None,
     )
 
 
@@ -224,6 +324,28 @@ async def _get_open_match(db: AsyncSession, match_id: int, player_id: int) -> Ma
     return match
 
 
+async def _ensure_affordable(
+    db: AsyncSession,
+    tournament_id: int,
+    player_id: int,
+    amount: int,
+    *,
+    match_id: int | None = None,
+) -> None:
+    """Check the balance for a bet on this match, or on the Rumble without a match."""
+    matches = await list_matches_by_tournament(db, tournament_id)
+    bets = await list_bets_by_tournament(db, tournament_id)
+    book = await _load_rumble_book(db, await load_tournament_rumble(db, tournament_id))
+    # A changed bet replaces the old one, so its stake is available again.
+    if match_id is not None:
+        bets = [b for b in bets if (b.match_id, b.player_id) != (match_id, player_id)]
+    elif book is not None:
+        book.bets = [b for b in book.bets if b.player_id != player_id]
+    account = compute_accounts([player_id], matches, bets, book)[player_id]
+    if amount * 100 > account.available_cents:
+        raise bad_request("Dein Guthaben reicht dafür nicht.", "insufficient_balance")
+
+
 @router.put("/mobile/bets/{match_id}", status_code=204)
 async def place_bet(
     match_id: int,
@@ -234,18 +356,9 @@ async def place_bet(
     """Place a bet or change the existing one."""
     async with betting_lock:
         match = await _get_open_match(db, match_id, player.id)
-        matches = await list_matches_by_tournament(db, match.tournament_id)
-        # A changed bet replaces the old one, so its stake is available again.
-        other_bets = [
-            bet
-            for bet in await list_bets_by_tournament(db, match.tournament_id)
-            if (bet.match_id, bet.player_id) != (match_id, player.id)
-        ]
-        account = compute_accounts([player.id], matches, other_bets)[player.id]
-        if body.amount * 100 > account.available_cents:
-            raise bad_request(
-                "Dein Guthaben reicht dafür nicht.", "insufficient_balance"
-            )
+        await _ensure_affordable(
+            db, match.tournament_id, player.id, body.amount, match_id=match_id
+        )
         await save_bet(db, match_id, player.id, body.side, body.amount)
         await db.commit()
     await broadcast_betting_update(match.tournament_id)
@@ -264,6 +377,57 @@ async def withdraw_bet(
     await broadcast_betting_update(match.tournament_id)
 
 
+async def _get_open_rumble(db: AsyncSession, rumble_id: int) -> RumbleGame:
+    """Rumble of the active tournament, if betting on it is still open."""
+    tournament = await get_active_tournament(db)
+    game = await load_rumble(db, rumble_id)
+    if (
+        game is None
+        or tournament is None
+        or game.rumble.tournament_id != tournament.id
+    ):
+        raise not_found("Rumble", rumble_id)
+    if game.status != MatchStatus.pending:
+        raise conflict(
+            "Die Wetten für den Rumble sind geschlossen.", "betting_closed"
+        )
+    return game
+
+
+@router.put("/mobile/rumbles/{rumble_id}/bet", status_code=204)
+async def place_rumble_bet(
+    rumble_id: int,
+    body: RumbleBetRequest,
+    player: Player = Depends(get_current_player),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Bet on the winner, or change the existing bet. Participants may bet as well."""
+    async with betting_lock:
+        game = await _get_open_rumble(db, rumble_id)
+        if body.pick_id not in game.player_ids:
+            raise bad_request(
+                "Diese Person spielt im Rumble nicht mit.", "unknown_pick"
+            )
+        tournament_id = game.rumble.tournament_id
+        await _ensure_affordable(db, tournament_id, player.id, body.amount)
+        await save_rumble_bet(db, rumble_id, player.id, body.pick_id, body.amount)
+        await db.commit()
+    await broadcast_betting_update(tournament_id)
+
+
+@router.delete("/mobile/rumbles/{rumble_id}/bet", status_code=204)
+async def withdraw_rumble_bet(
+    rumble_id: int,
+    player: Player = Depends(get_current_player),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    async with betting_lock:
+        game = await _get_open_rumble(db, rumble_id)
+        await delete_rumble_bet(db, rumble_id, player.id)
+        await db.commit()
+    await broadcast_betting_update(game.rumble.tournament_id)
+
+
 # ---------------------------------------------------------------------------
 # Closing
 # ---------------------------------------------------------------------------
@@ -279,4 +443,12 @@ async def close_betting(match_id: int, db: AsyncSession = Depends(get_db)) -> di
         match.betting_closed = True
         await db.commit()
     await broadcast_betting_update(match.tournament_id)
+    # The referee's phone waits for this before the bull throw.
+    await manager.broadcast_match(
+        match_id,
+        {
+            "type": "match_state",
+            "data": {"match_id": match_id, "status": match.status},
+        },
+    )
     return {"match_id": match_id, "betting_closed": True}

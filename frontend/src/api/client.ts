@@ -1,5 +1,8 @@
 import type {
+  AdminStatus,
+  AdminToken,
   Player,
+  PlayerInput,
   Tournament,
   TournamentDetail,
   TournamentCreateRequest,
@@ -24,9 +27,14 @@ import type {
   BettingOverview,
   MobileBettingResponse,
   BetSide,
+  PendingBullThrow,
+  PendingDart,
+  RumbleState,
+  RumbleVisitResult,
 } from './types'
 
-import { getToken } from '../mobile/mobileAuth'
+import { getAdminToken, lockAdmin } from '../admin/adminAuth'
+import { expireLogin, getToken } from '../mobile/mobileAuth'
 
 // Defaults to the same-origin /api prefix, which Vite proxies to the backend
 // (see vite.config.ts), so phones only need the address of the frontend.
@@ -64,8 +72,8 @@ async function apiDelete<T>(path: string): Promise<T> {
   return response.json() as Promise<T>
 }
 
-async function apiDeleteNoContent(path: string): Promise<void> {
-  const response = await fetch(`${API_BASE}${path}`, { method: 'DELETE' })
+async function apiSendNoContent(method: 'POST' | 'DELETE', path: string): Promise<void> {
+  const response = await fetch(`${API_BASE}${path}`, { method })
   if (!response.ok) {
     const err = await response.json().catch(() => ({ detail: response.statusText }))
     throw new Error((err as { detail?: string }).detail ?? response.statusText)
@@ -85,11 +93,13 @@ async function apiPost<T, B = unknown>(path: string, body?: B): Promise<T> {
   return response.json() as Promise<T>
 }
 
+// Requests of the phone. Without a valid token the login page comes back.
 async function apiGetAuth<T>(path: string): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     headers: { Authorization: `Bearer ${getToken() ?? ''}` },
   })
   if (!response.ok) {
+    if (response.status === 401) expireLogin()
     const err = await response.json().catch(() => ({ detail: response.statusText }))
     throw new Error((err as { detail?: string }).detail ?? response.statusText)
   }
@@ -97,7 +107,7 @@ async function apiGetAuth<T>(path: string): Promise<T> {
 }
 
 async function apiSendAuth(
-  method: 'PUT' | 'DELETE',
+  method: 'POST' | 'PUT' | 'DELETE',
   path: string,
   body?: unknown,
 ): Promise<void> {
@@ -110,16 +120,72 @@ async function apiSendAuth(
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
   if (!response.ok) {
+    if (response.status === 401) expireLogin()
     const err = await response.json().catch(() => ({ detail: response.statusText }))
     throw new Error((err as { detail?: string }).detail ?? response.statusText)
   }
 }
+
+// Requests of the start page. Without a valid admin token the PIN page comes back.
+async function apiAdmin<T>(
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const isFile = body instanceof Blob
+  const token = getAdminToken()
+  const response = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: {
+      ...(token !== null && { Authorization: `Bearer ${token}` }),
+      ...(body !== undefined && !isFile && { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined || isFile ? body : JSON.stringify(body),
+  })
+  if (!response.ok) {
+    const err = (await response.json().catch(() => ({ detail: response.statusText }))) as {
+      detail?: string
+      code?: string
+    }
+    if (err.code === 'admin_required') lockAdmin()
+    throw new Error(err.detail ?? response.statusText)
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+// ---------------------------------------------------------------------------
+// Admin PIN
+// ---------------------------------------------------------------------------
+
+export const getAdminStatus = (): Promise<AdminStatus> =>
+  apiAdmin<AdminStatus>('GET', '/admin/status')
+
+export const setFirstAdminPin = (pin: string): Promise<AdminToken> =>
+  apiPost<AdminToken>('/admin/setup', { pin })
+
+export const adminLogin = (pin: string): Promise<AdminToken> =>
+  apiPost<AdminToken>('/admin/login', { pin })
+
+export const changeAdminPin = (currentPin: string, newPin: string): Promise<AdminToken> =>
+  apiAdmin<AdminToken>('PUT', '/admin/pin', { current_pin: currentPin, new_pin: newPin })
 
 // ---------------------------------------------------------------------------
 // Player endpoints
 // ---------------------------------------------------------------------------
 
 export const getPlayers = (): Promise<Player[]> => apiGet<Player[]>('/players')
+
+export const createPlayer = (input: PlayerInput): Promise<Player> =>
+  apiAdmin<Player>('POST', '/players', input)
+
+export const updatePlayer = (playerId: number, input: PlayerInput): Promise<Player> =>
+  apiAdmin<Player>('PATCH', `/players/${playerId}`, input)
+
+export const uploadPlayerPhoto = (playerId: number, file: File): Promise<Player> =>
+  apiAdmin<Player>('PUT', `/players/${playerId}/photo`, file)
+
+export const uploadPlayerMusic = (playerId: number, file: File): Promise<Player> =>
+  apiAdmin<Player>('PUT', `/players/${playerId}/music`, file)
 
 export const getMatch = (matchId: number): Promise<MatchRead> =>
   apiGet<MatchRead>(`/matches/${matchId}`)
@@ -137,18 +203,30 @@ export const getTournamentById = (tournamentId: number): Promise<TournamentDetai
 export const startKOPhase = (tournamentId: number): Promise<KOBracketResponse> =>
   apiPost<KOBracketResponse>(`/tournaments/${tournamentId}/ko/start`)
 
-// Creates the semi-finals, or afterwards the third-place match and the final.
+// Creates the semi-finals, or afterwards the final and the Rumble.
 export const startNextKORound = (tournamentId: number): Promise<KOBracketResponse> =>
   apiPost<KOBracketResponse>(`/tournaments/${tournamentId}/ko/next-round`)
 
 export const createTournament = (body: TournamentCreateRequest): Promise<Tournament> =>
-  apiPost<Tournament, TournamentCreateRequest>('/tournaments', body)
+  apiAdmin<Tournament>('POST', '/tournaments', body)
 
 export const cloneTournament = (tournamentId: number): Promise<Tournament> =>
-  apiPost<Tournament>(`/tournaments/${tournamentId}/clone`)
+  apiAdmin<Tournament>('POST', `/tournaments/${tournamentId}/clone`)
+
+// The phones show the tournament that the main screen has opened last.
+export const activateTournament = (tournamentId: number): Promise<void> =>
+  apiAdmin<void>('POST', `/tournaments/${tournamentId}/activate`)
+
+// An empty name removes the name; the date is shown instead.
+export const renameTournament = (tournamentId: number, name: string): Promise<Tournament> =>
+  apiAdmin<Tournament>('PATCH', `/tournaments/${tournamentId}`, { name })
 
 export const startTournament = (tournamentId: number): Promise<unknown> =>
-  apiPost<unknown>(`/tournaments/${tournamentId}/start`)
+  apiAdmin<unknown>('POST', `/tournaments/${tournamentId}/start`)
+
+// The main screen shows the bull throw: a referee can volunteer on the phone now.
+export const openMatch = (matchId: number): Promise<void> =>
+  apiSendNoContent('POST', `/matches/${matchId}/open`)
 
 export const recordBullThrow = (
   matchId: number,
@@ -186,8 +264,38 @@ export const getMatchVisits = (matchId: number): Promise<VisitHistoryItem[]> =>
 export const undoLastVisit = (matchId: number): Promise<{ undone_visit_id: number; match_id: number }> =>
   apiDelete(`/matches/${matchId}/visits/last`)
 
+// Ends the role of the referee on the phone, so that the laptop can enter again.
+export const endRefereeRole = (matchId: number): Promise<void> =>
+  apiSendNoContent('DELETE', `/matches/${matchId}/referee`)
+
+// null: tournaments before the last round, and older ones with a third-place match
+export const getRumble = (tournamentId: number): Promise<RumbleState | null> =>
+  apiGet<RumbleState | null>(`/tournaments/${tournamentId}/rumble`)
+
+export const getRumbleState = (rumbleId: number): Promise<RumbleState> =>
+  apiGet<RumbleState>(`/rumbles/${rumbleId}/state`)
+
+// The main screen shows the Rumble: a referee can volunteer on the phone now.
+export const openRumble = (rumbleId: number): Promise<void> =>
+  apiSendNoContent('POST', `/rumbles/${rumbleId}/open`)
+
+export const startRumble = (rumbleId: number): Promise<RumbleState> =>
+  apiPost<RumbleState>(`/rumbles/${rumbleId}/start`)
+
+export const recordRumbleVisit = (
+  rumbleId: number,
+  body: VisitRequest,
+): Promise<RumbleVisitResult> =>
+  apiPost<RumbleVisitResult, VisitRequest>(`/rumbles/${rumbleId}/visits`, body)
+
+export const undoRumbleVisit = (rumbleId: number, knownVisits: number): Promise<void> =>
+  apiSendNoContent('DELETE', `/rumbles/${rumbleId}/visits/last?known_visits=${knownVisits}`)
+
+export const endRumbleRefereeRole = (rumbleId: number): Promise<void> =>
+  apiSendNoContent('DELETE', `/rumbles/${rumbleId}/referee`)
+
 export const deleteTournament = (tournamentId: number): Promise<void> =>
-  apiDeleteNoContent(`/tournaments/${tournamentId}`)
+  apiAdmin<void>('DELETE', `/tournaments/${tournamentId}`)
 
 // ---------------------------------------------------------------------------
 // Mobile endpoints
@@ -230,6 +338,74 @@ export const saveThrowProfile = (profile: ThrowProfile): Promise<void> =>
 export const deleteThrowProfile = (): Promise<void> =>
   apiSendAuth('DELETE', '/mobile/throw-profile')
 
+// ---------------------------------------------------------------------------
+// Referee on the phone (the laptop uses the functions without a token above)
+// ---------------------------------------------------------------------------
+
+export const claimReferee = (matchId: number): Promise<void> =>
+  apiSendAuth('PUT', `/mobile/matches/${matchId}/referee`)
+
+export const releaseReferee = (matchId: number): Promise<void> =>
+  apiSendAuth('DELETE', `/mobile/matches/${matchId}/referee`)
+
+// Shows the darts entered so far on the laptop.
+export const sendPendingDarts = (
+  matchId: number,
+  knownVisits: number,
+  darts: PendingDart[],
+): Promise<void> =>
+  apiSendAuth('POST', `/mobile/matches/${matchId}/darts`, {
+    known_visits: knownVisits,
+    darts,
+  })
+
+// Shows the current selection of the bull throw on the laptop.
+export const sendPendingBullThrow = (
+  matchId: number,
+  selection: PendingBullThrow,
+): Promise<void> => apiSendAuth('POST', `/mobile/matches/${matchId}/bull-throw`, selection)
+
+export const refereeBullThrow = (matchId: number, body: BullThrowRequest): Promise<void> =>
+  apiSendAuth('POST', `/matches/${matchId}/bull-throw`, body)
+
+export const refereeStartMatch = (matchId: number): Promise<void> =>
+  apiSendAuth('POST', `/matches/${matchId}/start`)
+
+export const refereeRecordVisit = (matchId: number, body: VisitRequest): Promise<void> =>
+  apiSendAuth('POST', `/matches/${matchId}/visits`, body)
+
+export const refereeUndoVisit = (matchId: number, knownVisits: number): Promise<void> =>
+  apiSendAuth('DELETE', `/matches/${matchId}/visits/last?known_visits=${knownVisits}`)
+
+export const claimRumbleReferee = (rumbleId: number): Promise<void> =>
+  apiSendAuth('PUT', `/mobile/rumbles/${rumbleId}/referee`)
+
+export const releaseRumbleReferee = (rumbleId: number): Promise<void> =>
+  apiSendAuth('DELETE', `/mobile/rumbles/${rumbleId}/referee`)
+
+export const sendRumblePendingDarts = (
+  rumbleId: number,
+  knownVisits: number,
+  darts: PendingDart[],
+): Promise<void> =>
+  apiSendAuth('POST', `/mobile/rumbles/${rumbleId}/darts`, {
+    known_visits: knownVisits,
+    darts,
+  })
+
+export const refereeStartRumble = (rumbleId: number): Promise<void> =>
+  apiSendAuth('POST', `/rumbles/${rumbleId}/start`)
+
+export const refereeRecordRumbleVisit = (rumbleId: number, body: VisitRequest): Promise<void> =>
+  apiSendAuth('POST', `/rumbles/${rumbleId}/visits`, body)
+
+export const refereeUndoRumbleVisit = (rumbleId: number, knownVisits: number): Promise<void> =>
+  apiSendAuth('DELETE', `/rumbles/${rumbleId}/visits/last?known_visits=${knownVisits}`)
+
+// ---------------------------------------------------------------------------
+// Betting
+// ---------------------------------------------------------------------------
+
 export const getBetting = (tournamentId: number): Promise<BettingOverview> =>
   apiGet<BettingOverview>(`/tournaments/${tournamentId}/betting`)
 
@@ -244,3 +420,9 @@ export const placeBet = (matchId: number, side: BetSide, amount: number): Promis
 
 export const withdrawBet = (matchId: number): Promise<void> =>
   apiSendAuth('DELETE', `/mobile/bets/${matchId}`)
+
+export const placeRumbleBet = (rumbleId: number, pickId: number, amount: number): Promise<void> =>
+  apiSendAuth('PUT', `/mobile/rumbles/${rumbleId}/bet`, { pick_id: pickId, amount })
+
+export const withdrawRumbleBet = (rumbleId: number): Promise<void> =>
+  apiSendAuth('DELETE', `/mobile/rumbles/${rumbleId}/bet`)

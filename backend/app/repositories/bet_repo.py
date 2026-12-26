@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bet import Bet
 from app.models.match import Match
+from app.models.rumble import RumbleBet
 
 # Held while a bet is checked and saved and while betting closes. Without it, two
 # quick taps could spend the same money and a bet could slip in after closing.
@@ -44,4 +45,41 @@ async def save_bet(
 async def delete_bet(db: AsyncSession, match_id: int, player_id: int) -> None:
     await db.execute(
         delete(Bet).where(Bet.match_id == match_id, Bet.player_id == player_id)
+    )
+
+
+# --- Rumble ---
+
+
+async def list_rumble_bets(db: AsyncSession, rumble_id: int) -> list[RumbleBet]:
+    result = await db.scalars(
+        select(RumbleBet)
+        .where(RumbleBet.rumble_id == rumble_id)
+        .order_by(RumbleBet.id)
+    )
+    return list(result)
+
+
+async def save_rumble_bet(
+    db: AsyncSession, rumble_id: int, player_id: int, pick_id: int, amount: int
+) -> None:
+    """Create the bet or replace the previous one of this person."""
+    bet = await db.scalar(
+        select(RumbleBet).where(
+            RumbleBet.rumble_id == rumble_id, RumbleBet.player_id == player_id
+        )
+    )
+    if bet is None:
+        bet = RumbleBet(rumble_id=rumble_id, player_id=player_id)
+        db.add(bet)
+    bet.pick_id = pick_id
+    bet.amount = amount
+    await db.flush()
+
+
+async def delete_rumble_bet(db: AsyncSession, rumble_id: int, player_id: int) -> None:
+    await db.execute(
+        delete(RumbleBet).where(
+            RumbleBet.rumble_id == rumble_id, RumbleBet.player_id == player_id
+        )
     )

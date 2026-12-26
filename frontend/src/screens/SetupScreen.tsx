@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { getPlayers, createTournament, startTournament, playerPhotoUrl } from '../api/client'
 import type { Player, TournamentMode } from '../api/types'
 import { useTournament } from '../contexts/TournamentContext'
+import { MAX_TOURNAMENT_NAME } from '../utils/tournamentName'
 import './SetupScreen.css'
 
 const MIN_PLAYERS = 9
@@ -14,7 +15,9 @@ export default function SetupScreen() {
 
   const [players, setPlayers] = useState<Player[]>([])
   const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [name, setName] = useState('')
   const [mode, setMode] = useState<TournamentMode>('swiss')
+  const [hasLightning, setHasLightning] = useState(true)
   const [loading, setLoading] = useState(false)
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -53,6 +56,8 @@ export default function SetupScreen() {
       const tournament = await createTournament({
         player_ids: [...selected],
         mode,
+        name: name.trim() || undefined,
+        has_lightning: hasLightning,
       })
       await startTournament(tournament.id)
       setTournamentId(tournament.id)
@@ -82,6 +87,22 @@ export default function SetupScreen() {
           Spieler konnten nicht geladen werden: {fetchError}
         </p>
       )}
+
+      <section>
+        <h3 className="setup-section-title">
+          <label htmlFor="tournament-name">Name (optional)</label>
+        </h3>
+        <input
+          id="tournament-name"
+          type="text"
+          className="setup-name-input"
+          value={name}
+          maxLength={MAX_TOURNAMENT_NAME}
+          placeholder="Ohne Namen wird das Datum angezeigt"
+          autoComplete="off"
+          onChange={(event) => setName(event.target.value)}
+        />
+      </section>
 
       <section className="setup-players">
         <h3 className="setup-section-title">
@@ -138,6 +159,33 @@ export default function SetupScreen() {
             Feste Auslosung
           </button>
         </div>
+      </section>
+
+      <section>
+        <h3 className="setup-section-title">Lightning Round (Nebenrunde)</h3>
+        <div className="mode-toggle">
+          <button
+            type="button"
+            className={`mode-btn${hasLightning ? ' mode-btn--active' : ''}`}
+            aria-pressed={hasLightning}
+            onClick={() => setHasLightning(true)}
+          >
+            Mit Lightning Round
+          </button>
+          <button
+            type="button"
+            className={`mode-btn${hasLightning ? '' : ' mode-btn--active'}`}
+            aria-pressed={!hasLightning}
+            onClick={() => setHasLightning(false)}
+          >
+            Ohne Lightning Round
+          </button>
+        </div>
+        <p className="setup-hint">
+          {hasLightning
+            ? 'Wer ausgeschieden ist, spielt parallel zur KO-Runde weiter.'
+            : 'Wer ausgeschieden ist, spielt erst im Rumble wieder.'}
+        </p>
       </section>
 
       {submitError && (

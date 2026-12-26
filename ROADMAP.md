@@ -3,7 +3,8 @@
 ## Goal
 
 A clean, reusable darts tournament application for the annual Backsberger Open.
-The main screen runs in a browser on a Windows touch PC operated by a referee.
+The main screen runs in a browser on a Windows PC, with or without a touchscreen.
+A referee enters the matches on the phone or on the main screen.
 Players and guests access a responsive web interface on their phones.
 Designed to work year after year with varying player counts (9–13).
 
@@ -111,12 +112,44 @@ Tasks:
 
 ### Cycle 6 — Polish, Testing & Hardening
 
-- [ ] Full test suite (pytest for backend, Vitest for frontend)
-- [ ] End-to-end tournament simulation for each player count (9–13)
-- [ ] Edge cases: all-bets-on-one-side, handicap extremes, bust on last visit
-- [ ] WebSocket reconnect handling (phone goes to sleep, refreshes page)
-- [ ] Performance check (latency, touch responsiveness)
-- [ ] Lessons-learned session
+- [x] Development setup: frontend tests on Node.js 25+, ignore `user_input/`, document the dev dependencies
+- [x] Distinguish both players named Jens: rename "Jens" to "Jens W", add "Jens T"
+- [x] Phone access: correct the firewall instructions, add hints for the tournament day
+- [x] Phone referee: the role in the backend (first volunteer, Joachim can always take over, no guests)
+- [x] Phone referee: bull throw and score entry on the phone
+- [x] Phone referee: the laptop follows the phone (display, sounds, popups)
+- [x] Rumble: rules (replaces the third-place match; hurdle, finish mode, eliminations)
+- [x] Rumble: storage and API
+- [x] Rumble: main screen, created together with the final
+- [x] Rumble: phone (referee, live status, profile)
+- [x] Rumble: bets (everybody may bet on every participant)
+- [x] Full test suite (pytest for backend, Vitest for frontend): close the gaps found by a coverage run — checkout tables, wrong requests to the API, broadcasts with a lost phone, home and Lightning screen, bull throw in doubles, API client, reconnect
+- [x] Main screen keeps the tournament after a reload; link to the home page in the navigation bar
+- [x] End-to-end tournament simulation for each player count (9–13) and both modes: through the API from the draw to the last payout, checked against independently calculated results; fix what it finds
+- [x] Swiss with 10 players: exactly 6 matches per player (7 full rounds and an 8th with one match for the four who miss one), never the same partner twice
+- [x] Ask before the KO phase is started while Swiss rounds are missing
+- [x] Edge cases through the API: all bets on one side (winning and losing), extreme handicaps in singles and doubles, bust in the last Double-Out visit (Vorrunde, KO, doubles, Rumble)
+- [x] WebSocket reconnect handling (phone goes to sleep, refreshes page)
+- [x] Kack-Rest only when the score changes to 2 or 3: again for 3→2, not for staying on 2 or 3, not for 3→1
+- [x] Performance check (latency, touch responsiveness)
+- [x] Admin PIN for the start page, "Neues Turnier" and the player management: set on the first visit, checked by the backend as well, unlocked for 24 hours
+- [x] Dark start page and player management: create and edit players by hand (name, nickname, titles, fun fact, best performance, photo, music, PIN)
+- [x] Tournament names: optional name in "Neues Turnier", rename at any time on the start page; without a name the date is shown
+- [x] Start page: show the creation time of a tournament in local time instead of UTC
+- [x] Bull throw: "Reset" for a wrong selection instead of "Unentschieden" (main screen and phone); a tie is thrown again before the entry
+- [x] Phones show the tournament that was last opened on the main screen ("Fortsetzen", new or cloned) instead of the newest one, and switch without a reload
+- [x] "Game on" sound without delay: create the audio elements only when they are played instead of all 183 when a match is opened
+- [x] Standard checkout suggestions in the style of the personal ones: all darts of the visit and the rest ("T20 T20 T19 → Rest 40") instead of "No Finish (T20)", for Double-Out and Single-Out
+- [x] Bull throw with a phone referee: different marks for the best player and the best opponent on the phone; the selection appears live on the main screen, which opens with the first tap; in doubles the result also names the second thrower
+- [x] Phone referee: volunteering is only possible once the main screen has opened the bull throw of the match (in KO and Lightning after the walk-on) or the Rumble; also for Joachim
+- [x] Phone: an expired login leads to the login page automatically instead of "Spiele konnten nicht geladen werden" (on every page and also for the referee)
+- [x] Main screen in a match: use the whole screen (larger scores, live score, checkout and names, with a phone referee and with the entry on the main screen) and a popup when Single-Out begins (Lightning Round: right at the start)
+- [x] Winner song: when a KO match (quarter-final, semi-final, final) or the Rumble is won, the main screen plays the music of the winner after the "gewonnen" sound, until the screen is left or the last visit is corrected; not after a single leg of the final, not in the Vorrunde or the Lightning Round
+- [x] Rumble display and pot: system bet of 10 ¥$ instead of 50 ¥$ per participant; in setup mode the points still needed in this visit ("noch min 13"); in finish mode the own rest instead of the hurdle as the big number; "Rest 8 von 28" once a finish has begun; "SAFE (33)" with the last checkout; players who would be out are marked in red while the current player can still finish in this visit
+- [x] KO bracket: once the final and the Rumble are finished, a podium to the right of the bracket with photo and name of the tournament winner, the runner-up and the Rumble winner (older tournaments: third place)
+- [x] Optional Lightning Round: choose with or without it in "Neues Turnier" (existing tournaments keep it, copies take it over); without it, no Lightning matches are created and every hint at the Nebenrunde disappears (navigation bar, start button of the KO phase, bracket tabs, home tile and profile on the phone)
+- [x] Walk-on: show the odds bar from the start, so that nothing moves when the music begins; until betting closes it says "Quote ???" and "Letzte Chance zu wetten!"; player photos are always shown completely
+- [x] Lessons-learned session
 
 ### Cycle 7 (Optional) — Camera-Based Dart Detection
 
@@ -133,12 +166,17 @@ Tasks:
 | Doubles mode | Only with 10 or 12 players |
 | Vorrunde scoring | Win/Loss + 3-Dart-Average × (1/100) |
 | Matches per player | 6 (doubles mode), 3–4 (singles mode) |
-| Score entry | Referee at main screen only; players do not touch the app |
+| Score entry | A referee on the phone (first volunteer; no guests, nobody in their own match), as soon as the main screen has opened the bull throw or the Rumble, or at the main screen. Joachim can always take over from then on |
 | Betting odds | Blind pari-mutuel; total pot visible, split hidden until close |
 | Betting currency | ¥$ (Backsberger Taler), 1000 ¥$ start |
 | KO qualification | 6 via regular points, 2 via bonus points (no double-qualifying) |
+| Rumble | Replaces the third-place match, always played; everybody except the finalists; the winner is the "Rumble-Sieger", not third |
 | Handicap doubles | Sum of 4 pairwise comparisons, divided by 4 |
-| System auto-bet | 10 ¥$ (Vorrunde, Lightning), 50 ¥$ (KO) per player per match; not from player budget; the winning players receive its share of the pot |
+| Admin PIN | Protects the start page, "Neues Turnier" and the player management; the screens of a running tournament stay open |
+| Tournament on the phones | The one last opened on the main screen, also if it is finished; if it is deleted, the one opened before |
+| Championship titles | Never counted automatically; the titles for the handicap are maintained by hand |
+| System auto-bet | 10 ¥$ (Vorrunde, Lightning), 50 ¥$ (KO) per player per match, 10 ¥$ per participant of the Rumble; not from player budget; the winning players receive its share of the pot |
+| Bets on the Rumble | One bet per person on the winner, until "Rumble starten"; everybody may bet on every participant, also on themselves |
 | Betting accounts | Fresh 1000 ¥$ per tournament; no loans when broke |
 | Checkout profiles | Optimised for the fewest visits per leg; calculated in the backend, only the profile values are stored |
 

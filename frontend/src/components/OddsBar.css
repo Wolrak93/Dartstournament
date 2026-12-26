@@ -36,7 +36,16 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  /* Always two lines high: the bar must not grow when the odds are revealed. */
+  min-height: 2lh;
   color: #9ca3af;
+}
+
+.odds-bar-last-chance {
+  color: #fbbf24;
+  font-size: 1.3rem;
+  font-weight: 700;
 }
 
 .odds-bar-pot {

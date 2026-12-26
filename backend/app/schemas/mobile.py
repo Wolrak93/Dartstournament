@@ -4,6 +4,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.schemas.rumble import RumbleStateResponse
+
 # --- Auth ---
 
 class MobileLoginRequest(BaseModel):
@@ -38,6 +40,9 @@ class MobileLiveMatch(BaseModel):
     player3_name: str | None = None
     player4_id: int | None = None
     player4_name: str | None = None
+    referee_id: int | None
+    referee_name: str | None
+    can_referee: bool  # whether the requesting person could take the role now
 
 
 class MobileUpcomingMatch(BaseModel):
@@ -47,6 +52,9 @@ class MobileUpcomingMatch(BaseModel):
     player2_name: str
     player3_name: str | None = None
     player4_name: str | None = None
+    referee_id: int | None
+    referee_name: str | None
+    can_referee: bool  # whether the requesting person could take the role now
 
 
 class MobileCompletedMatch(BaseModel):
@@ -59,11 +67,18 @@ class MobileCompletedMatch(BaseModel):
     winner_name: str  # "A & B" in doubles
 
 
+class MobileRumble(BaseModel):
+    state: RumbleStateResponse
+    can_referee: bool  # whether the requesting person could take the role now
+
+
 class MobileMatchesResponse(BaseModel):
     tournament_id: int | None
+    has_lightning: bool = True
     live: list[MobileLiveMatch]
     upcoming: list[MobileUpcomingMatch]
     completed: list[MobileCompletedMatch]
+    rumble: MobileRumble | None = None  # in any status
 
 
 # --- Standings ---
@@ -116,8 +131,10 @@ class MobileNebenrundeMatch(BaseModel):
 
 class MobileBracketResponse(BaseModel):
     tournament_id: int | None
+    has_lightning: bool = True
     ko_rounds: list[MobileBracketRound]
     nebenrunde: list[MobileNebenrundeMatch]
+    rumble: RumbleStateResponse | None = None
 
 
 # --- Stats ---
@@ -146,12 +163,15 @@ class MobileProfileResponse(BaseModel):
     name: str
     is_spectator: bool
     photo_url: str | None
+    nickname: str | None
+    fun_fact: str | None
     # Vorrunde standings; rank is None for players who do not take part
     rank: int | None
     total_points: float
     bonus_points: int
     # How far the player has come, e.g. "Im Halbfinale"; None in the Vorrunde
     ko_standing: str | None
+    is_rumble_winner: bool = False
     # Whole tournament
     wins: int
     losses: int

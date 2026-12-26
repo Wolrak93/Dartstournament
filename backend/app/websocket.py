@@ -11,15 +11,16 @@ logger = logging.getLogger(__name__)
 
 
 class ConnectionManager:
-    """Registry of active WebSocket connections grouped by match_id or tournament_id.
+    """Registry of active WebSocket connections grouped by match, Rumble or tournament.
 
-    Both registries are plain dicts of sets.  Since FastAPI runs on a single
+    The registries are plain dicts of sets.  Since FastAPI runs on a single
     asyncio event loop, no thread-safety primitives are needed — all coroutines
     share the same loop and never run truly concurrently.
     """
 
     def __init__(self) -> None:
         self._match: dict[int, set[WebSocket]] = defaultdict(set)
+        self._rumble: dict[int, set[WebSocket]] = defaultdict(set)
         self._tournament: dict[int, set[WebSocket]] = defaultdict(set)
 
     # ------------------------------------------------------------------
@@ -47,6 +48,32 @@ class ConnectionManager:
                 dead.add(ws)
         for ws in dead:
             self._match[match_id].discard(ws)
+
+    # ------------------------------------------------------------------
+    # Rumble channel
+    # ------------------------------------------------------------------
+
+    async def connect_rumble(self, rumble_id: int, ws: WebSocket) -> None:
+        await ws.accept()
+        self._rumble[rumble_id].add(ws)
+        logger.debug(
+            "WS connect: rumble %d  (total=%d)", rumble_id, len(self._rumble[rumble_id])
+        )
+
+    def disconnect_rumble(self, rumble_id: int, ws: WebSocket) -> None:
+        self._rumble[rumble_id].discard(ws)
+        logger.debug("WS disconnect: rumble %d", rumble_id)
+
+    async def broadcast_rumble(self, rumble_id: int, message: dict) -> None:
+        """Broadcast a JSON message to every client subscribed to a Rumble channel."""
+        dead: set[WebSocket] = set()
+        for ws in list(self._rumble.get(rumble_id, set())):
+            try:
+                await ws.send_json(message)
+            except Exception:
+                dead.add(ws)
+        for ws in dead:
+            self._rumble[rumble_id].discard(ws)
 
     # ------------------------------------------------------------------
     # Tournament channel

@@ -16,6 +16,7 @@ from dataclasses import (
     dataclass,
     field,
 )
+from itertools import combinations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -85,15 +86,16 @@ def validate_player_count(player_count: int) -> None:
         )
 
 
-def target_matches_per_player(player_count: int) -> int:
-    """Return the target number of matches per player for the Vorrunde.
+def swiss_round_count(player_count: int) -> int:
+    """Return the number of Swiss rounds in the Vorrunde.
 
-    Doubles mode (10, 12): 6 matches each.
-    Singles mode (9, 11, 13): 3 or 4 matches each (returns 4 as upper bound;
-    actual schedules may give some players 3 matches).
+    Singles mode (9, 11, 13): 4 rounds with one bye, so 3 or 4 matches each.
+    Doubles mode (10, 12): as many rounds as it takes for 6 matches each.
     """
     validate_player_count(player_count)
-    return 6 if is_doubles_mode(player_count) else 4
+    if not is_doubles_mode(player_count):
+        return 4
+    return 6 if player_count == 12 else 8  # the 8th round has a single match
 
 
 # ---------------------------------------------------------------------------
@@ -355,7 +357,8 @@ def _swiss_pair_singles(
     - Primary:   fewest prior byes (so the same player is not skipped twice)
     - Secondary: lowest current ranking (weakest player sits out)
 
-    The remaining even-sized pool is then paired greedily top-down.
+    The remaining even-sized pool is then paired top-down: everybody gets the closest
+    opponent they have not met yet, as long as this leaves a match for all the others.
     """
     sorted_players = sorted(
         state.player_ids,
@@ -364,8 +367,6 @@ def _swiss_pair_singles(
     )
 
     round_num = state.current_round  # already incremented by caller
-    pairings: list[MatchPairing] = []
-    used: set[int] = set()
 
     # With an odd number of players, proactively pick the bye player so
     # that the player who has already had the most byes is never chosen.
@@ -377,39 +378,35 @@ def _swiss_pair_singles(
                 state.standings[pid].sort_key,   # tiebreak: lowest ranked sits out
             ),
         )
-        used.add(bye_player)
+        sorted_players.remove(bye_player)
         state.bye_counts[bye_player] = state.bye_counts.get(bye_player, 0) + 1
 
-    for pid in sorted_players:
-        if pid in used:
-            continue
-        # Find best available opponent (closest in points, not yet played)
-        for opp in sorted_players:
-            if opp == pid or opp in used:
-                continue
-            if not state.have_played(pid, opp):
-                pairings.append(
-                    MatchPairing(round_number=round_num, team1=[pid], team2=[opp])
-                )
-                used.add(pid)
-                used.add(opp)
-                break
-
-    return pairings
+    opponents = {
+        pid: {opp for opp in sorted_players if state.have_played(pid, opp)}
+        for pid in sorted_players
+    }
+    pairs = _find_new_pairs(sorted_players, opponents)
+    if pairs is None:
+        # Impossible in 4 rounds: at least 8 players with at most 3 former opponents
+        pairs = [sorted_players[i : i + 2] for i in range(0, len(sorted_players), 2)]
+    return [
+        MatchPairing(round_number=round_num, team1=[a], team2=[b]) for a, b in pairs
+    ]
 
 
-def _find_partner_pairs(
+def _find_new_pairs(
     players: list[int],
-    partner_history: dict[int, set[int]],
+    history: dict[int, set[int]],
 ) -> list[list[int]] | None:
-    """Find a perfect partner matching with no repeat partnerships.
+    """Pair up all players (as partners or as opponents) without a repeated pair.
 
     Uses backtracking so it finds a valid solution whenever one exists,
-    unlike a greedy approach that can reach dead-ends.
+    unlike a greedy approach that can reach dead-ends. Everybody gets the first
+    possible player of the list, in the order of the list.
 
     Args:
-        players:        Even-sized list of player IDs to be paired up.
-        partner_history: Current partnership history (player → set of prior partners).
+        players: Even-sized list of player IDs to be paired up.
+        history: Former pairs (player → set of players they were paired with).
 
     Returns:
         List of [a, b] pairs forming a perfect matching, or None when no
@@ -420,12 +417,64 @@ def _find_partner_pairs(
     first = players[0]
     for i in range(1, len(players)):
         candidate = players[i]
-        if candidate not in partner_history.get(first, set()):
+        if candidate not in history.get(first, set()):
             remaining = [players[j] for j in range(1, len(players)) if j != i]
-            sub = _find_partner_pairs(remaining, partner_history)
+            sub = _find_new_pairs(remaining, history)
             if sub is not None:
                 return [[first, candidate]] + sub
     return None
+
+
+def _draw_byes_and_partners(
+    state: SwissState, ranked: list[int], num_byes: int
+) -> tuple[list[int], list[list[int]]]:
+    """Choose who sits out and pair up all others with new partners.
+
+    The players with the fewest byes sit out, the weakest first. Others with equally
+    few byes replace them if there would be no new partners for everybody.
+
+    Args:
+        ranked: All players, strongest first.
+    """
+    candidates = sorted(
+        ranked, key=lambda pid: (state.bye_counts[pid], state.standings[pid].sort_key)
+    )
+    fewest = sum(state.bye_counts[pid] for pid in candidates[:num_byes])
+    for byes in combinations(candidates, num_byes):
+        if sum(state.bye_counts[pid] for pid in byes) > fewest:
+            continue
+        # Shuffled, so that partners are drawn and do not depend on the ranking.
+        active = [pid for pid in ranked if pid not in byes]
+        random.shuffle(active)
+        pairs = _find_new_pairs(active, state.partner_history)
+        if pairs is not None and _leaves_new_partners(state, byes, pairs):
+            return list(byes), pairs
+
+    # Not reached with 10 or 12 players: old partners as a last resort
+    active = [pid for pid in ranked if pid not in candidates[:num_byes]]
+    pairs = [active[i : i + 2] for i in range(0, len(active), 2)]
+    return candidates[:num_byes], pairs
+
+
+def _leaves_new_partners(
+    state: SwissState, byes: tuple[int, ...], pairs: list[list[int]]
+) -> bool:
+    """Whether the single match of the last round (10 players) stays possible.
+
+    The four players with the most byes play it, so they are known one round before.
+    """
+    count = len(state.player_ids)
+    if count != 10 or state.current_round != swiss_round_count(count) - 1:
+        return True
+    last_four = sorted(
+        state.player_ids, key=lambda pid: -state.bye_counts[pid] - (pid in byes)
+    )[:4]
+    history = {pid: set(state.partner_history[pid]) for pid in last_four}
+    for a, b in pairs:
+        if a in history and b in history:
+            history[a].add(b)
+            history[b].add(a)
+    return _find_new_pairs(last_four, history) is not None
 
 
 def _swiss_pair_doubles(state: SwissState) -> list[MatchPairing]:
@@ -433,17 +482,13 @@ def _swiss_pair_doubles(state: SwissState) -> list[MatchPairing]:
 
     Three-step algorithm:
 
-    Step 1 — Bye selection (only when n % 4 != 0, i.e. 10 players):
-        Pick the n % 4 players with the fewest prior byes.  Tiebreak:
-        lowest-ranked player sits out (weakest player is most eligible).
-        Updates state.bye_counts for the chosen players.
+    Step 1 — Byes:
+        12 players: nobody sits out. 10 players: two sit out in rounds 1 to 7, and in
+        round 8 only the four who are one match short play. That makes 6 matches each.
 
-    Step 2 — Partner assignment (no repeat partners):
-        Uses backtracking to find a perfect matching where no two players
-        who have previously been partners are paired again.  Updates
-        state.partner_history.  Falls back to consecutive pairing only if
-        all valid pairings are truly exhausted (shouldn't happen in practice
-        with 10–12 players and ≤ 6 rounds).
+    Step 2 — Partners:
+        Nobody gets the same partner twice, see _draw_byes_and_partners().
+        Updates state.bye_counts and state.partner_history.
 
     Step 3 — Opponent matching by team strength:
         Compute each team's combined strength (sum of individual sort_key
@@ -459,39 +504,12 @@ def _swiss_pair_doubles(state: SwissState) -> list[MatchPairing]:
 
     round_num = state.current_round  # already incremented by caller
     n = len(sorted_players)
-    num_byes = n % 4  # 0 for 12 players, 2 for 10 players
+    matches_left = n * 6 // 4 - (round_num - 1) * (n // 4)
+    num_byes = n - 4 * max(0, min(n // 4, matches_left))
 
-    active = list(sorted_players)
-
-    # ------------------------------------------------------------------
-    # Step 1: assign byes
-    # ------------------------------------------------------------------
-    if num_byes > 0:
-        # Sort ascending: fewest byes first; tiebreak: lowest sort_key (weakest)
-        bye_candidates = sorted(
-            sorted_players,
-            key=lambda pid: (
-                state.bye_counts[pid],
-                state.standings[pid].sort_key,
-            ),
-        )
-        for pid in bye_candidates[:num_byes]:
-            state.bye_counts[pid] += 1
-            active.remove(pid)
-
-    # ------------------------------------------------------------------
-    # Step 2: find valid partner pairs via backtracking
-    # Shuffle first so partners are assigned randomly, not by rank order.
-    # Step 3 still ensures teams of similar strength face each other.
-    # ------------------------------------------------------------------
-    random.shuffle(active)
-    partner_pairs = _find_partner_pairs(active, state.partner_history)
-    if partner_pairs is None:
-        # All valid pairings exhausted — pair consecutively as a last resort
-        partner_pairs = [
-            [active[i], active[i + 1]] for i in range(0, len(active) - 1, 2)
-        ]
-
+    byes, partner_pairs = _draw_byes_and_partners(state, sorted_players, num_byes)
+    for pid in byes:
+        state.bye_counts[pid] += 1
     for a, b in partner_pairs:
         state.partner_history[a].add(b)
         state.partner_history[b].add(a)

@@ -11,19 +11,10 @@ import {
 import type { MatchRead, Player, StandingEntry } from '../api/types'
 import OddsBar from '../components/OddsBar'
 import { useTournament } from '../contexts/TournamentContext'
-import profiles from '../data/playerProfiles.json'
 import { useBetting } from '../hooks/useBetting'
 import './WalkOnScreen.css'
 
 type WalkOnPhase = 'p1-idle' | 'p1-playing' | 'p2-idle' | 'p2-playing'
-
-interface PlayerProfile {
-  nickname: string
-  funFact: string
-  bestPerformance: string
-}
-
-const playerProfiles = profiles as Record<string, PlayerProfile>
 
 export default function WalkOnScreen() {
   const { matchId } = useParams<{ matchId: string }>()
@@ -124,9 +115,6 @@ export default function WalkOnScreen() {
   const activePlayerId = phase.startsWith('p1') ? match.player1_id : match.player2_id
   const activePlayer = playerMap.get(activePlayerId)
   const standingEntry = standings.find((s) => s.player_id === activePlayerId)
-  const profile: PlayerProfile | undefined = activePlayer
-    ? playerProfiles[activePlayer.name]
-    : undefined
   const avg = standingEntry ? standingEntry.avg_score.toFixed(1) : '—'
   const wins = standingEntry ? String(standingEntry.wins) : '—'
   const losses = standingEntry
@@ -153,24 +141,24 @@ export default function WalkOnScreen() {
         <div className="walkon-info-col">
           <div>
             <div className="walkon-name">{activePlayer?.name ?? '—'}</div>
-            {profile?.nickname && (
-              <div className="walkon-nickname">"{profile.nickname}"</div>
+            {activePlayer?.nickname && (
+              <div className="walkon-nickname">"{activePlayer.nickname}"</div>
             )}
           </div>
 
           <div className="walkon-divider" />
 
-          {profile?.funFact && (
+          {activePlayer?.fun_fact && (
             <div>
               <div className="walkon-label">Fun Fact</div>
-              <div className="walkon-text">{profile.funFact}</div>
+              <div className="walkon-text">{activePlayer.fun_fact}</div>
             </div>
           )}
 
-          {profile?.bestPerformance && (
+          {activePlayer?.best_performance && (
             <div>
               <div className="walkon-label">Best Performance</div>
-              <div className="walkon-best">{profile.bestPerformance}</div>
+              <div className="walkon-best">{activePlayer.best_performance}</div>
             </div>
           )}
 
@@ -197,7 +185,14 @@ export default function WalkOnScreen() {
           {buttonLabel}
         </button>
       </div>
-      <OddsBar overview={betting} matchId={match.id} />
+      <OddsBar
+        overview={betting}
+        matchId={match.id}
+        names={[
+          playerMap.get(match.player1_id)?.name ?? '—',
+          playerMap.get(match.player2_id)?.name ?? '—',
+        ]}
+      />
     </div>
   )
 }

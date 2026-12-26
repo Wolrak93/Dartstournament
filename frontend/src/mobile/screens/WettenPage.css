@@ -262,6 +262,38 @@
   gap: 8px;
 }
 
+.bet-rumble-odds {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bet-rumble-odds li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  column-gap: 12px;
+}
+
+.bet-rumble-odds .bet-side-name {
+  text-align: left;
+}
+
+.bet-rumble-odds small {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+.bet-rumble-value {
+  color: #fbbf24;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ----- Own bets ----- */
 
 .my-bet-details {

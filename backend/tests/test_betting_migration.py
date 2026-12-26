@@ -43,6 +43,25 @@ async def test_empty_legacy_tables_are_replaced(legacy_engine):
     }
     assert "is_spectator" in await _columns(legacy_engine, "players")
     assert "betting_closed" in await _columns(legacy_engine, "matches")
+    assert "referee_id" in await _columns(legacy_engine, "matches")
+    assert "is_opened" in await _columns(legacy_engine, "matches")
+
+
+async def test_rumble_table_gets_the_new_column(legacy_engine):
+    async with legacy_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "CREATE TABLE rumbles (id INTEGER PRIMARY KEY, "
+                "tournament_id INTEGER NOT NULL, is_started BOOLEAN NOT NULL, "
+                "referee_id INTEGER)"
+            )
+        )
+        await conn.execute(text("INSERT INTO rumbles VALUES (1, 1, 0, NULL)"))
+    await database.init_db()
+    await database.init_db()
+    async with legacy_engine.connect() as conn:
+        rows = await conn.execute(text("SELECT is_opened FROM rumbles"))
+        assert rows.scalar_one() == 0
 
 
 async def test_legacy_rows_are_never_dropped(legacy_engine):

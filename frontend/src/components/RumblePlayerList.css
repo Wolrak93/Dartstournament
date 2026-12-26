@@ -1,0 +1,193 @@
+.rumble-list {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.rumble-players,
+.rumble-out ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rumble-players {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-height: 0;
+}
+
+/* Rows get lower before the list has to scroll. */
+.rumble-player {
+  flex: 0 1 3.4rem;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  background: #14142a;
+  border-left: 6px solid transparent;
+  border-radius: 6px;
+}
+
+.rumble-player--current {
+  background: #1a2a3a;
+  border-left-color: #4fc3f7;
+}
+
+/* Out if the current player finishes in this visit */
+.rumble-player--at-risk {
+  background: #3d1620;
+  border-left-color: #ff5252;
+}
+
+.rumble-photo {
+  flex-shrink: 0;
+  width: 2.3rem;
+  height: 2.3rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.rumble-name {
+  overflow: hidden;
+  color: #e0e0ff;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rumble-player .rumble-name {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 1.35rem;
+}
+
+.rumble-player--current .rumble-name {
+  color: #4fc3f7;
+}
+
+.rumble-player--at-risk .rumble-name {
+  color: #ff8a80;
+}
+
+.rumble-mode {
+  flex: 0 0 4.5rem;
+  color: #9b9bc8;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.rumble-mode--finish,
+.rumble-mode--finish + .rumble-score {
+  color: #a5d6a7;
+}
+
+.rumble-score {
+  flex: 0 0 12.5rem;
+  color: #c9c9e6;
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.rumble-note {
+  flex: 0 0 9.5rem;
+  color: #9b9bc8;
+  font-size: 1rem;
+}
+
+.rumble-safe {
+  padding: 0.15rem 0.7rem;
+  background: #4fc3f7;
+  border-radius: 4px;
+  color: #0d0d1a;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.rumble-out {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 1rem;
+}
+
+.rumble-out-label {
+  color: #ff8a80;
+  font-weight: 700;
+}
+
+.rumble-out ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+}
+
+.rumble-out li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.rumble-out .rumble-name {
+  color: #9b9bc8;
+  text-decoration: line-through;
+}
+
+.rumble-out .rumble-photo {
+  width: 1.8rem;
+  height: 1.8rem;
+  filter: grayscale(1);
+}
+
+/* Phone: two lines per player */
+@media (max-width: 600px) {
+  .rumble-player {
+    display: grid;
+    flex: 0 0 auto;
+    grid-template-areas:
+      'name score'
+      'mode note';
+    grid-template-columns: 1fr auto;
+    gap: 0 0.75rem;
+    padding: 0.4rem 0.75rem;
+    border-left-width: 4px;
+  }
+
+  .rumble-player .rumble-name {
+    grid-area: name;
+    font-size: 1rem;
+  }
+
+  .rumble-mode {
+    grid-area: mode;
+    font-size: 0.8rem;
+  }
+
+  .rumble-score {
+    grid-area: score;
+    font-size: 1rem;
+    text-align: right;
+  }
+
+  .rumble-note {
+    grid-area: note;
+    font-size: 0.8rem;
+    text-align: right;
+  }
+
+  .rumble-safe {
+    padding: 0 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .rumble-out {
+    align-items: baseline;
+    padding: 0 0.25rem;
+    font-size: 0.9rem;
+  }
+}

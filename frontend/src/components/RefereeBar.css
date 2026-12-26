@@ -1,0 +1,32 @@
+.referee-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem 1.5rem;
+  padding: 0.75rem;
+  color: #e0e0ff;
+  font-size: 1.1rem;
+}
+
+.referee-bar button {
+  padding: 0.6rem 1.2rem;
+  background: transparent;
+  border: 1px solid #4fc3f7;
+  border-radius: 8px;
+  color: #4fc3f7;
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.referee-bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.referee-bar [role='alert'] {
+  width: 100%;
+  color: #ff8a80;
+  text-align: center;
+}

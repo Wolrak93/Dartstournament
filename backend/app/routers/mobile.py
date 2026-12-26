@@ -12,9 +12,14 @@ from app.database import get_db
 from app.exceptions import conflict
 from app.models.match import Match, MatchStatus, RoundType, Visit
 from app.models.player import Player
+from app.models.rumble import Rumble
 from app.models.special_event import EventType, SpecialEvent
 from app.models.tournament import Tournament, TournamentPlayer
-from app.repositories.player_repo import list_all_players
+from app.repositories.player_repo import is_name_taken
+from app.repositories.rumble_repo import load_tournament_rumble
+from app.repositories.tournament_player_repo import list_tournament_players
+from app.repositories.tournament_repo import get_active_tournament
+from app.routers.rumble_state import build_rumble_state
 from app.routers.tournaments import get_standings
 from app.schemas.mobile import (
     MobileBracketMatch,
@@ -29,25 +34,20 @@ from app.schemas.mobile import (
     MobilePlayerStats,
     MobileProfileResponse,
     MobileRegisterRequest,
+    MobileRumble,
     MobileStandingEntry,
     MobileStandingsResponse,
     MobileStatsResponse,
     MobileUpcomingMatch,
 )
+from app.services.betting import side_of
 from app.services.ko import TOTAL_KO_SPOTS
 from app.services.match import get_leg_score
+from app.services.referee import can_have_referee, claim_error
 
 router = APIRouter(prefix="/mobile", tags=["mobile"])
 _bearer = HTTPBearer()
-
-
-async def get_active_tournament(db: AsyncSession) -> Tournament | None:
-    # Always the newest one: phones keep showing a tournament after its final, and
-    # older tournaments that were never finished must not take its place.
-    result = await db.execute(
-        select(Tournament).order_by(Tournament.id.desc()).limit(1)
-    )
-    return result.scalars().first()
+_optional_bearer = HTTPBearer(auto_error=False)
 
 
 async def get_current_player(
@@ -67,6 +67,16 @@ async def get_current_player(
     return player
 
 
+async def get_optional_player(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_optional_bearer),
+    db: AsyncSession = Depends(get_db),
+) -> Player | None:
+    """Owner of the login token, or None for the laptop, which has no login."""
+    if credentials is None:
+        return None
+    return await get_current_player(credentials, db)
+
+
 @router.post("/auth/login", response_model=MobileLoginResponse)
 async def mobile_login(body: MobileLoginRequest, db: AsyncSession = Depends(get_db)):
     player = await db.get(Player, body.player_id)
@@ -82,9 +92,7 @@ async def mobile_register(
     body: MobileRegisterRequest, db: AsyncSession = Depends(get_db)
 ):
     """Create a spectator account and log in directly."""
-    # Compared in Python: SQLite ignores the case of ASCII letters only.
-    taken = {p.name.strip().casefold() for p in await list_all_players(db)}
-    if body.name.casefold() in taken:
+    if await is_name_taken(db, body.name):
         raise conflict("Dieser Name ist schon vergeben.", "name_taken")
     player = Player(name=body.name, pin=body.pin, is_spectator=True)
     db.add(player)
@@ -95,7 +103,7 @@ async def mobile_register(
 
 @router.get("/matches", response_model=MobileMatchesResponse)
 async def mobile_matches(
-    _player: Player = Depends(get_current_player),
+    player: Player = Depends(get_current_player),
     db: AsyncSession = Depends(get_db),
 ):
     tournament = await get_active_tournament(db)
@@ -113,6 +121,42 @@ async def mobile_matches(
         .order_by(Match.id)
     )
     matches = matches_result.scalars().all()
+
+    participants = await list_tournament_players(db, tournament.id)
+    participant_ids = {entry.player_id for entry in participants}
+    rumble = await load_tournament_rumble(db, tournament.id)
+    # Never the match itself: whoever has its role already may keep it anyway.
+    has_other_game = any(
+        referee_id == player.id and status != MatchStatus.finished
+        for referee_id, status in [
+            *((m.referee_id, m.status) for m in matches),
+            *([(rumble.rumble.referee_id, rumble.status)] if rumble else []),
+        ]
+    )
+
+    def can_referee(
+        game: Match | Rumble, status: MatchStatus, *, is_own_game: bool
+    ) -> bool:
+        referee_id = game.referee_id
+        error = claim_error(
+            player,
+            is_finished=status == MatchStatus.finished,
+            is_opened=can_have_referee(game, status),
+            is_own_game=is_own_game,
+            referee_id=referee_id,
+            participant_ids=participant_ids,
+            referee_name=player_map.get(referee_id),
+            has_other_game=has_other_game,
+        )
+        return error is None and referee_id != player.id
+
+    def referee_fields(match: Match) -> dict:
+        is_own = side_of(match, player.id) is not None
+        return {
+            "referee_id": match.referee_id,
+            "referee_name": player_map.get(match.referee_id),
+            "can_referee": can_referee(match, match.status, is_own_game=is_own),
+        }
 
     live, upcoming, completed = [], [], []
     for m in matches:
@@ -132,6 +176,7 @@ async def mobile_matches(
                 player3_name=p3,
                 player4_id=m.player4_id,
                 player4_name=p4,
+                **referee_fields(m),
             ))
         elif m.status in (MatchStatus.pending, MatchStatus.bull_throw):
             upcoming.append(MobileUpcomingMatch(
@@ -141,6 +186,7 @@ async def mobile_matches(
                 player2_name=p2,
                 player3_name=p3,
                 player4_name=p4,
+                **referee_fields(m),
             ))
         elif m.status == MatchStatus.finished and m.winner_id is not None:
             team1_won = m.winner_id in (m.player1_id, m.player3_id)
@@ -155,11 +201,24 @@ async def mobile_matches(
                 winner_name=" & ".join(name for name in winners if name is not None),
             ))
 
+    mobile_rumble = None
+    if rumble is not None:
+        mobile_rumble = MobileRumble(
+            state=await build_rumble_state(db, rumble),
+            can_referee=can_referee(
+                rumble.rumble,
+                rumble.status,
+                is_own_game=player.id in rumble.player_ids,
+            ),
+        )
+
     return MobileMatchesResponse(
         tournament_id=tournament.id,
+        has_lightning=tournament.has_lightning,
         live=live,
         upcoming=upcoming,
         completed=completed,
+        rumble=mobile_rumble,
     )
 
 
@@ -212,14 +271,16 @@ def _ko_stages(ko_matches: list[Match]) -> list[tuple[str, list[Match], int]]:
     """Label, matches and number of slots of every KO stage, in playing order.
 
     Same mapping as GET /tournaments/{id}/ko/bracket:
-    round 1 = QF, round 2 = SF, round 3 = third-place match followed by the final.
+    round 1 = QF, round 2 = SF, round 3 = final. In older tournaments, round 3 starts
+    with a third-place match.
     """
     round3 = [m for m in ko_matches if m.round_number == 3]
+    third_place = [("Spiel um Platz 3", round3[:1], 1)] if len(round3) == 2 else []
     return [
         ("Viertelfinale", [m for m in ko_matches if m.round_number == 1], 4),
         ("Halbfinale", [m for m in ko_matches if m.round_number == 2], 2),
-        ("Spiel um Platz 3", round3[:1], 1),
-        ("Finale", round3[1:2], 1),
+        *third_place,
+        ("Finale", round3[-1:], 1),
     ]
 
 
@@ -232,11 +293,14 @@ _KO_RESULTS = {
 }
 
 
-def _ko_standing(ko_matches: list[Match], player_id: int) -> str | None:
+def _ko_standing(
+    ko_matches: list[Match], player_id: int, has_lightning: bool
+) -> str | None:
     """How far a participant has come; None until the KO phase has started."""
     if not ko_matches:
         return None
-    standing = "In der Nebenrunde"  # not qualified for the quarter-finals
+    # Not qualified for the quarter-finals
+    standing = "In der Nebenrunde" if has_lightning else "In der Vorrunde ausgeschieden"
     for label, matches, _slots in _ko_stages(ko_matches):
         for m in matches:
             if player_id not in (m.player1_id, m.player2_id):
@@ -310,10 +374,13 @@ async def mobile_bracket(
         for m in lightning_matches
     ]
 
+    rumble = await load_tournament_rumble(db, tournament.id)
     return MobileBracketResponse(
         tournament_id=tournament.id,
+        has_lightning=tournament.has_lightning,
         ko_rounds=ko_rounds,
         nebenrunde=nebenrunde,
+        rumble=await build_rumble_state(db, rumble) if rumble is not None else None,
     )
 
 
@@ -371,9 +438,15 @@ async def _player_stats(
         .where(Match.tournament_id == tournament.id)
         .group_by(SpecialEvent.player_id, SpecialEvent.event_type)
     )
-    events: dict[int, dict[str, int]] = defaultdict(dict)
+    events: dict[int, Counter[str]] = defaultdict(Counter)
     for pid, event_type, count in events_result.all():
         events[pid][event_type.value] = count
+    # The Rumble counts for the special events only: the setup mode would distort
+    # averages, wins and losses.
+    rumble = await load_tournament_rumble(db, tournament.id)
+    if rumble is not None:
+        for pid, counts in rumble.event_counts().items():
+            events[pid].update(counts)
 
     stats = [
         MobilePlayerStats(
@@ -420,6 +493,8 @@ async def mobile_me(
         name=current_player.name,
         is_spectator=current_player.is_spectator,
         photo_url=f"/static/{photo_path}" if photo_path else None,
+        nickname=current_player.nickname,
+        fun_fact=current_player.fun_fact,
         rank=None,
         ko_standing=None,
         total_points=0.0,
@@ -433,13 +508,19 @@ async def mobile_me(
     if tournament is None:
         return profile
     profile.tournament_id = tournament.id
+    rumble = await load_tournament_rumble(db, tournament.id)
+    profile.is_rumble_winner = (
+        rumble is not None and rumble.state.winner_id == current_player.id
+    )
 
     # Same calculation as the main screen, so both always show the same rank.
     for entry in await get_standings(tournament.id, db):
         if entry.player_id == current_player.id:
             profile.rank = entry.rank
             profile.ko_standing = _ko_standing(
-                await _list_ko_matches(db, tournament), current_player.id
+                await _list_ko_matches(db, tournament),
+                current_player.id,
+                tournament.has_lightning,
             )
             profile.total_points = entry.total_points
             profile.bonus_points = entry.bonus_points

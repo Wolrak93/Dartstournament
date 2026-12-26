@@ -2,16 +2,24 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import NextMatchesPanel from '../components/NextMatchesPanel'
-import type { MatchRead } from '../api/types'
+import type { MatchRead, RumbleState } from '../api/types'
 
 vi.mock('../api/client', () => ({
   getBetting: vi.fn(),
   getNextMatches: vi.fn(),
+  getRumble: vi.fn(),
   playerPhotoUrl: (path: string) => `http://localhost:8000/static/${path}`,
 }))
 
-import { getBetting, getNextMatches } from '../api/client'
-import { makeBettingMatch, makeClosedMatch, makeOverview } from './bettingFixtures'
+import { getBetting, getNextMatches, getRumble } from '../api/client'
+import {
+  makeBettingMatch,
+  makeBettingRumble,
+  makeClosedMatch,
+  makeClosedRumble,
+  makeOverview,
+} from './bettingFixtures'
+import { makeFinishedRumble, makeRumble } from './rumbleFixtures'
 
 function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
   return {
@@ -28,12 +36,19 @@ function makeMatch(overrides: Partial<MatchRead> = {}): MatchRead {
     legs_to_win: 1,
     winner_id: null,
     starting_player_id: null,
+    second_player_id: null,
     status: 'pending',
+    referee_id: null,
     ...overrides,
   }
 }
 
-function renderPanel(matches: MatchRead[], overview = makeOverview()) {
+function renderPanel(
+  matches: MatchRead[],
+  overview = makeOverview(),
+  rumble: RumbleState | null = null,
+) {
+  vi.mocked(getRumble).mockResolvedValue(rumble)
   vi.mocked(getBetting).mockResolvedValue(overview)
   vi.mocked(getNextMatches).mockResolvedValue(matches)
   return render(
@@ -95,6 +110,31 @@ describe('NextMatchesPanel — matchLink routing', () => {
   })
 })
 
+describe('NextMatchesPanel — Rumble', () => {
+  const final = makeMatch({ id: 8, round_type: 'ko', round_number: 3, legs_to_win: 2 })
+  const lightning = makeMatch({ id: 6, round_type: 'lightning', round_number: 2 })
+  const labels = () => screen.getAllByTestId('nm-round-label').map((el) => el.textContent)
+
+  it('lists the Rumble before the final', async () => {
+    renderPanel([lightning, final], makeOverview(), makeRumble({ status: 'pending' }))
+    expect(await screen.findByText('4 Spieler')).toBeInTheDocument()
+    expect(labels()).toEqual(['Lightning · Runde 2', 'Rumble', 'Finale'])
+    expect(screen.getAllByRole('link', { name: 'Starten' })[1]).toHaveAttribute('href', '/rumble/1')
+  })
+
+  it('goes on with a running Rumble, also without other matches', async () => {
+    renderPanel([], makeOverview(), makeRumble())
+    const link = await screen.findByRole('link', { name: 'Fortsetzen' })
+    expect(link).toHaveAttribute('href', '/rumble/1')
+  })
+
+  it('leaves out a finished Rumble', async () => {
+    renderPanel([final], makeOverview(), makeFinishedRumble())
+    expect(await screen.findByText('Finale')).toBeInTheDocument()
+    expect(labels()).toEqual(['Finale'])
+  })
+})
+
 describe('NextMatchesPanel — betting', () => {
   it('shows the pot of open matches only', async () => {
     renderPanel(
@@ -110,5 +150,16 @@ describe('NextMatchesPanel — betting', () => {
     expect(await screen.findByText('Topf 95 ¥$ · 1 Wette')).toBeInTheDocument()
     expect(screen.getByText('Topf 130 ¥$ · 3 Wetten')).toBeInTheDocument()
     expect(screen.queryByText(/Topf 170/)).not.toBeInTheDocument()
+  })
+
+  it('shows the pot next to the Rumble until it starts', async () => {
+    const open = makeOverview({ rumble: makeBettingRumble({ pot: 450, bet_count: 1 }) })
+    const { unmount } = renderPanel([], open, makeRumble({ status: 'pending' }))
+    expect(await screen.findByText('Topf 450 ¥$ · 1 Wette')).toBeInTheDocument()
+    unmount()
+
+    renderPanel([], makeOverview({ rumble: makeClosedRumble() }), makeRumble())
+    expect(await screen.findByRole('link', { name: 'Fortsetzen' })).toBeInTheDocument()
+    expect(screen.queryByText(/Topf/)).not.toBeInTheDocument()
   })
 })

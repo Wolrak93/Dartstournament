@@ -21,20 +21,25 @@ from app.repositories.match_repo import (
     list_matches_by_tournament,
 )
 from app.repositories.player_repo import get_player_by_id
+from app.repositories.rumble_repo import clone_rumble, create_rumble
 from app.repositories.special_event_repo import list_events_by_visit
 from app.repositories.tournament_player_repo import (
     add_player_to_tournament,
     list_tournament_players,
 )
 from app.repositories.tournament_repo import (
+    activate_tournament,
     create_tournament,
     delete_tournament,
+    get_active_tournament,
     get_tournament_by_id,
     list_all_tournaments,
     update_tournament_status,
 )
 from app.repositories.visit_repo import list_visits_by_match
+from app.routers.admin import require_admin
 from app.schemas.match import MatchRead
+from app.schemas.text import optional_text
 from app.schemas.tournament import TournamentPlayerRead, TournamentRead
 from app.services.handicap import compute_doubles_handicap, compute_singles_handicap
 from app.services.match import get_leg_score
@@ -44,7 +49,7 @@ from app.services.vorrunde import (
     generate_fixed_draw,
     generate_swiss_round,
     is_doubles_mode,
-    target_matches_per_player,
+    swiss_round_count,
 )
 from app.websocket import manager
 
@@ -52,6 +57,10 @@ router = APIRouter(prefix="/tournaments", tags=["tournaments"])
 
 VORRUNDE_BASE_SCORE = 301
 KO_BASE_SCORE = 501
+
+MAX_NAME_LENGTH = 60
+COPY_SUFFIX = " - Kopie"
+TournamentName = optional_text(MAX_NAME_LENGTH)
 
 
 # ---------------------------------------------------------------------------
@@ -62,7 +71,12 @@ KO_BASE_SCORE = 501
 class TournamentCreateRequest(BaseModel):
     player_ids: list[int] = Field(..., min_length=9, max_length=13)
     mode: TournamentMode = TournamentMode.swiss
-    name: str | None = None
+    name: TournamentName = None
+    has_lightning: bool = True
+
+
+class TournamentRenameRequest(BaseModel):
+    name: TournamentName  # without a name, the date is shown
 
 
 class TournamentDetailRead(BaseModel):
@@ -70,6 +84,8 @@ class TournamentDetailRead(BaseModel):
     player_count: int
     mode: TournamentMode
     status: TournamentStatus
+    has_lightning: bool
+    swiss_rounds_left: int  # rounds not created yet; 0 with a fixed draw
     players: list[TournamentPlayerRead]
 
 
@@ -109,8 +125,8 @@ class KOBracketResponse(BaseModel):
     quarter_finals: list[KOMatchupRead]
     semi_finals: list[KOMatchupRead]
     final: KOMatchupRead | None
-    third_place: KOMatchupRead | None
-    lightning_player_ids: list[int]
+    third_place: KOMatchupRead | None  # only in tournaments from before the Rumble
+    lightning_player_ids: list[int]  # empty without a Lightning Round
 
 
 class LightningMatchRead(BaseModel):
@@ -137,13 +153,13 @@ def _ko_stage_from_round(round_number: int, total_rounds: int) -> str:
     Convention used when persisting KO matches:
       round 1 = qf (quarter-finals)
       round 2 = sf (semi-finals)
-      round 3 = third_place first, then final (played in this order)
+      round 3 = final; in older tournaments the third-place match comes before it
     """
     if round_number == 1:
         return "qf"
     if round_number == 2:
         return "sf"
-    return "final"  # round 3: final and third_place both stored here
+    return "final"
 
 
 async def _get_tournament_or_404(db: AsyncSession, tournament_id: int):
@@ -151,6 +167,19 @@ async def _get_tournament_or_404(db: AsyncSession, tournament_id: int):
     if tournament is None:
         raise not_found("Tournament", tournament_id)
     return tournament
+
+
+async def _announce_active_tournament(
+    previous: Tournament | None, current: Tournament | None
+) -> None:
+    """Make the phones, which still listen to the previous tournament, load again."""
+    current_id = current.id if current is not None else None
+    if previous is None or previous.id == current_id:
+        return
+    await manager.broadcast_tournament(
+        previous.id,
+        {"type": "active_tournament_changed", "data": {"tournament_id": current_id}},
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -166,17 +195,59 @@ async def list_tournaments(
     return [TournamentRead.model_validate(t) for t in tournaments]
 
 
-@router.delete("/{tournament_id}", status_code=204)
+@router.patch(
+    "/{tournament_id}",
+    response_model=TournamentRead,
+    dependencies=[Depends(require_admin)],
+)
+async def rename_tournament(
+    tournament_id: int,
+    body: TournamentRenameRequest,
+    db: AsyncSession = Depends(get_db),
+) -> TournamentRead:
+    tournament = await _get_tournament_or_404(db, tournament_id)
+    tournament.name = body.name
+    await db.commit()
+    return TournamentRead.model_validate(tournament)
+
+
+@router.post(
+    "/{tournament_id}/activate",
+    status_code=204,
+    dependencies=[Depends(require_admin)],
+)
+async def activate_tournament_endpoint(
+    tournament_id: int,
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """The main screen continues this tournament; the phones follow."""
+    tournament = await _get_tournament_or_404(db, tournament_id)
+    previous = await get_active_tournament(db)
+    await activate_tournament(db, tournament)
+    await db.commit()
+    await _announce_active_tournament(previous, tournament)
+
+
+@router.delete(
+    "/{tournament_id}", status_code=204, dependencies=[Depends(require_admin)]
+)
 async def delete_tournament_endpoint(
     tournament_id: int,
     db: AsyncSession = Depends(get_db),
 ) -> None:
     await _get_tournament_or_404(db, tournament_id)
+    previous = await get_active_tournament(db)
     await delete_tournament(db, tournament_id)
     await db.commit()
+    await _announce_active_tournament(previous, await get_active_tournament(db))
 
 
-@router.post("/{tournament_id}/clone", response_model=TournamentRead, status_code=201)
+@router.post(
+    "/{tournament_id}/clone",
+    response_model=TournamentRead,
+    status_code=201,
+    dependencies=[Depends(require_admin)],
+)
 async def clone_tournament(
     tournament_id: int,
     db: AsyncSession = Depends(get_db),
@@ -184,9 +255,10 @@ async def clone_tournament(
     """Deep-copy a tournament including all matches, visits, special events, and standings."""
     original = await _get_tournament_or_404(db, tournament_id)
     tp_rows = await list_tournament_players(db, tournament_id)
+    previous = await get_active_tournament(db)  # before the copy is the newest one
 
     original_name = original.name or f"Turnier {tournament_id}"
-    new_name = f"{original_name} - Kopie"
+    new_name = original_name[: MAX_NAME_LENGTH - len(COPY_SUFFIX)] + COPY_SUFFIX
 
     # 1. Tournament (preserve status so the clone is an exact snapshot)
     new_tournament = Tournament(
@@ -194,6 +266,7 @@ async def clone_tournament(
         mode=original.mode,
         status=original.status,
         name=new_name,
+        has_lightning=original.has_lightning,
     )
     db.add(new_tournament)
     await db.flush()
@@ -263,12 +336,24 @@ async def clone_tournament(
                 db.add(new_event)
             await db.flush()
 
+    # 6. Rumble with its order and visits
+    await clone_rumble(db, tournament_id, new_tournament.id)
+
+    # 7. The main screen opens the copy
+    await activate_tournament(db, new_tournament)
+
     await db.commit()
     await db.refresh(new_tournament)
+    await _announce_active_tournament(previous, new_tournament)
     return TournamentRead.model_validate(new_tournament)
 
 
-@router.post("", response_model=TournamentRead, status_code=201)
+@router.post(
+    "",
+    response_model=TournamentRead,
+    status_code=201,
+    dependencies=[Depends(require_admin)],
+)
 async def create_new_tournament(
     body: TournamentCreateRequest,
     db: AsyncSession = Depends(get_db),
@@ -283,14 +368,21 @@ async def create_new_tournament(
     if len(set(body.player_ids)) != len(body.player_ids):
         raise bad_request("Duplicate player IDs in request.", "duplicate_player_ids")
 
+    previous = await get_active_tournament(db)
     tournament = await create_tournament(
-        db, player_count=len(body.player_ids), mode=body.mode, name=body.name
+        db,
+        player_count=len(body.player_ids),
+        mode=body.mode,
+        name=body.name,
+        has_lightning=body.has_lightning,
     )
     for pid in body.player_ids:
         await add_player_to_tournament(db, tournament_id=tournament.id, player_id=pid)
+    await activate_tournament(db, tournament)
 
     await db.commit()
     await db.refresh(tournament)
+    await _announce_active_tournament(previous, tournament)
     return TournamentRead.model_validate(tournament)
 
 
@@ -301,16 +393,34 @@ async def get_tournament(
 ) -> TournamentDetailRead:
     tournament = await _get_tournament_or_404(db, tournament_id)
     players = await list_tournament_players(db, tournament_id)
+    swiss_rounds_left = 0
+    if tournament.mode == TournamentMode.swiss and tournament.status in (
+        TournamentStatus.pending,
+        TournamentStatus.vorrunde,
+    ):
+        created = {
+            m.round_number
+            for m in await list_matches_by_tournament(db, tournament_id)
+            if m.round_type == RoundType.vorrunde
+        }
+        swiss_rounds_left = swiss_round_count(tournament.player_count) - len(created)
     return TournamentDetailRead(
         id=tournament.id,
         player_count=tournament.player_count,
         mode=tournament.mode,
         status=tournament.status,
+        has_lightning=tournament.has_lightning,
+        swiss_rounds_left=swiss_rounds_left,
         players=[TournamentPlayerRead.model_validate(tp) for tp in players],
     )
 
 
-@router.post("/{tournament_id}/start", response_model=list[MatchRead], status_code=201)
+@router.post(
+    "/{tournament_id}/start",
+    response_model=list[MatchRead],
+    status_code=201,
+    dependencies=[Depends(require_admin)],
+)
 async def start_tournament(
     tournament_id: int,
     db: AsyncSession = Depends(get_db),
@@ -507,8 +617,8 @@ async def start_next_swiss_round(
     doubles = is_doubles_mode(len(player_ids))
     base_score = VORRUNDE_BASE_SCORE
 
-    # If all target Vorrunde rounds are done, start the KO phase instead
-    if current_round >= target_matches_per_player(len(player_ids)):
+    # If all Vorrunde rounds are done, start the KO phase instead
+    if current_round >= swiss_round_count(len(player_ids)):
         await start_ko_phase(tournament_id, db)
         return []
 
@@ -617,10 +727,8 @@ async def get_standings(
             )
         )
 
-    standings.sort(
-        key=lambda s: s.reg_points + s.avg_bonus,
-        reverse=True,
-    )
+    # Same order as in the KO qualification (services/ko.py)
+    standings.sort(key=lambda s: s.sort_key, reverse=True)
     # Ranks 7+ are determined by bonus points (qualification via bonus)
     top6 = standings[:6]
     rest = sorted(standings[6:], key=lambda s: s.bonus_points, reverse=True)
@@ -726,7 +834,9 @@ async def start_ko_phase(
 
     qualified_ids = {q.player_id for q in bracket.seeding}
     lightning_ids = [
-        tp.player_id for tp in tp_rows if tp.player_id not in qualified_ids
+        tp.player_id
+        for tp in tp_rows
+        if tournament.has_lightning and tp.player_id not in qualified_ids
     ]
 
     if lightning_ids:
@@ -801,10 +911,12 @@ async def start_next_ko_round(
     tournament_id: int,
     db: AsyncSession = Depends(get_db),
 ) -> KOBracketResponse:
-    """Create the semi-finals, or afterwards the third-place match and the final.
+    """Create the semi-finals, or afterwards the final and the Rumble.
 
     Requires all KO matches of the current round to be finished.  Open Lightning
-    matches do not block.  Every eliminated player gets a new Lightning match.
+    matches do not block.  During the semi-finals, every eliminated player gets a new
+    Lightning match (unless the tournament has no Lightning Round); during the final,
+    they all play the Rumble.
     """
     from app.services.ko import (
         KOBracket,
@@ -818,7 +930,7 @@ async def start_next_ko_round(
         persist_lightning_match_records,
     )
 
-    await _get_tournament_or_404(db, tournament_id)
+    tournament = await _get_tournament_or_404(db, tournament_id)
     all_matches = await list_matches_by_tournament(db, tournament_id)
     ko_matches = [m for m in all_matches if m.round_type == RoundType.ko]
     if not ko_matches:
@@ -863,21 +975,25 @@ async def start_next_ko_round(
             results,
             champ_counts,
         )
-        # Creation order = playing order: the final comes last.
-        new_matchups = [bracket.third_place_match, bracket.final_match]
+        new_matchups = [bracket.final_match]
 
     next_round = current_round + 1
     still_in_ko = {pid for mu in new_matchups for pid in (mu.player1_id, mu.player2_id)}
-    lightning_matchups = pair_eliminated_players(
-        [tp.player_id for tp in tp_rows if tp.player_id not in still_in_ko],
-        [
-            (m.player1_id, m.player2_id)
-            for m in all_matches
-            if m.round_type == RoundType.lightning
-        ],
-        round_number=next_round,
-    )
-    await persist_lightning_match_records(db, tournament_id, lightning_matchups)
+    eliminated = [tp.player_id for tp in tp_rows if tp.player_id not in still_in_ko]
+    if current_round == 2:
+        await create_rumble(db, tournament_id, eliminated)
+    elif tournament.has_lightning:
+        lightning_matchups = pair_eliminated_players(
+            eliminated,
+            [
+                (m.player1_id, m.player2_id)
+                for m in all_matches
+                if m.round_type == RoundType.lightning
+            ],
+            round_number=next_round,
+        )
+        # Creation order = playing order: Lightning matches come first.
+        await persist_lightning_match_records(db, tournament_id, lightning_matchups)
     await persist_ko_match_records(db, tournament_id, new_matchups, next_round)
     await db.commit()
 
@@ -919,11 +1035,11 @@ async def get_ko_bracket(
     qf = [_to_read(m, "qf") for m in ko_matches if m.round_number == 1]
     sf = [_to_read(m, "sf") for m in ko_matches if m.round_number == 2]
     r3 = [m for m in ko_matches if m.round_number == 3]
-    # The third-place match is created first, because it is played first.
+    # Older tournaments have a third-place match, which was created before the final.
     third = _to_read(r3[0], "third_place") if len(r3) == 2 else None
-    final = _to_read(r3[1], "final") if len(r3) == 2 else None
+    final = _to_read(r3[-1], "final") if r3 else None
     if final is not None:
-        final.legs_p1, final.legs_p2 = await get_leg_score(db, r3[1])
+        final.legs_p1, final.legs_p2 = await get_leg_score(db, r3[-1])
 
     # Reconstruct qualified players from QF participants
     qualified: list[QualifiedPlayerRead] = []
@@ -943,7 +1059,11 @@ async def get_ko_bracket(
 
     # Non-qualified players = all tournament players not in the bracket
     tp_rows = await list_tournament_players(db, tournament_id)
-    lightning_ids = [tp.player_id for tp in tp_rows if tp.player_id not in seen]
+    lightning_ids = [
+        tp.player_id
+        for tp in tp_rows
+        if tournament.has_lightning and tp.player_id not in seen
+    ]
 
     return KOBracketResponse(
         qualified_players=qualified,

@@ -1,0 +1,264 @@
+/* Referee page — everything fits on a small phone (360 × 640) without scrolling */
+
+.referee-page {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mobile-content:has(.referee-page) {
+  padding: 6px 8px;
+}
+
+.referee-page button,
+.referee-link {
+  min-height: 48px;
+  padding: 4px;
+  background: #2a2a4a;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  color: #f3f4f6;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+  /* No zoom on quick taps */
+  touch-action: manipulation;
+}
+
+.referee-page button:focus-visible,
+.referee-link:focus-visible {
+  outline: 2px solid #4fc3f7;
+}
+
+.referee-page button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.referee-page button[aria-pressed='true'] {
+  background: #1e3a5f;
+  border-color: #4fc3f7;
+  color: #4fc3f7;
+}
+
+.referee-page .referee-primary {
+  background: #2e7d32;
+  color: #fff;
+}
+
+.referee-error {
+  padding: 6px 10px;
+  background: #3b1d22;
+  border: 1px solid #7f2d38;
+  border-radius: 8px;
+  color: #fecaca;
+  font-size: 0.9rem;
+}
+
+/* ----- Bull throw, results ----- */
+
+.referee-step {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 0;
+  text-align: center;
+}
+
+.referee-question {
+  color: #d1d5db;
+}
+
+.referee-hint {
+  padding: 16px;
+  color: #fbbf24;
+  text-align: center;
+}
+
+.referee-result {
+  color: #f3f4f6;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.referee-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.referee-players {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.referee-team {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.referee-page .referee-team button {
+  min-height: 80px;
+  font-size: 1.2rem;
+  overflow-wrap: anywhere;
+}
+
+/* Same colours as on the main screen: green for the best player, blue for the opponent */
+
+.referee-page .referee-team button[aria-pressed='true'] {
+  background: #0f2f2a;
+  border-color: #34d399;
+  color: #34d399;
+}
+
+.referee-page .referee-team button.referee-opponent[aria-pressed='true'] {
+  background: #1e2d4a;
+  border-color: #60a5fa;
+  color: #60a5fa;
+}
+
+.referee-team small {
+  display: block;
+  font-size: 0.85rem;
+}
+
+/* ----- Entry ----- */
+
+.referee-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.referee-scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.referee-score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 6px;
+  background: #1a1a2e;
+  border: 2px solid transparent;
+  border-radius: 8px;
+}
+
+.referee-score--active {
+  border-color: #81c784;
+}
+
+.referee-score-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.referee-score-points {
+  color: #4fc3f7;
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.referee-score-points small {
+  margin-left: 6px;
+  color: #fbbf24;
+  font-size: 1.1rem;
+}
+
+.referee-throw {
+  overflow: hidden;
+  color: #81c784;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.referee-slots {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.referee-slots li {
+  padding: 4px 0;
+  border: 1px solid #2a2a4a;
+  border-radius: 8px;
+  color: #f3f4f6;
+  font-size: 1.2rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.referee-bands {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.referee-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.referee-page .referee-special {
+  font-size: 0.75rem;
+}
+
+.referee-actions,
+.referee-footer {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.referee-page .referee-footer button {
+  background: none;
+  border-color: #2a2a4a;
+  color: #9ca3af;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+/* ----- Rumble ----- */
+
+.referee-order {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 auto;
+  padding: 0 0 0 1.5em;
+  color: #f3f4f6;
+  font-size: 1.1rem;
+  text-align: left;
+}
+
+.referee-out {
+  padding: 4px 10px;
+  background: #3b1d22;
+  border-radius: 8px;
+  color: #fecaca;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}

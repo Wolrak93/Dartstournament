@@ -6,11 +6,13 @@ import { getMobileMatches } from '../api/client'
 import type { MobileLiveMatch, MobileMatchesResponse } from '../api/types'
 import { setToken } from '../mobile/mobileAuth'
 import HomeScreen from '../mobile/screens/HomeScreen'
+import { makeRumble } from './rumbleFixtures'
 
 vi.mock('../api/client', () => ({ getMobileMatches: vi.fn() }))
 
 const makeMatches = (liveCount: number): MobileMatchesResponse => ({
   tournament_id: 1,
+  has_lightning: true,
   live: Array.from(
     { length: liveCount },
     (_, i): MobileLiveMatch => ({
@@ -24,10 +26,14 @@ const makeMatches = (liveCount: number): MobileMatchesResponse => ({
       player3_name: null,
       player4_id: null,
       player4_name: null,
+      referee_id: null,
+      referee_name: null,
+      can_referee: false,
     }),
   ),
   upcoming: [],
   completed: [],
+  rumble: null,
 })
 
 const renderHome = () =>
@@ -67,6 +73,17 @@ describe('Mobile HomeScreen', () => {
     expect(screen.getByRole('link', { name })).toHaveAttribute('href', path)
   })
 
+  it.each([
+    [true, 'KO + Nebenrunde'],
+    [false, 'KO-Runde'],
+  ])('mentions the Nebenrunde only if there is one (%s)', async (has_lightning, text) => {
+    vi.mocked(getMobileMatches).mockResolvedValue({ ...makeMatches(0), has_lightning })
+    renderHome()
+    await screen.findByText('Kein Match aktiv')
+    expect(screen.getByRole('link', { name: /ko-bracket/i })).toHaveTextContent(text)
+    expect(screen.queryAllByText(/Nebenrunde/)).toHaveLength(has_lightning ? 1 : 0)
+  })
+
   it('shows who is logged in', async () => {
     setToken('token', 4, 'Lars')
     renderHome()
@@ -93,5 +110,17 @@ describe('Mobile HomeScreen', () => {
     renderHome()
     expect(await screen.findByText('Live-Stand nicht verfügbar')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /^spiele/i })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['in_progress', '1 Match aktiv'],
+    ['pending', 'Kein Match aktiv'],
+  ] as const)('counts only a running Rumble as a match (%s)', async (status, text) => {
+    vi.mocked(getMobileMatches).mockResolvedValue({
+      ...makeMatches(0),
+      rumble: { state: makeRumble({ status }), can_referee: false },
+    })
+    renderHome()
+    expect(await screen.findByText(text)).toBeInTheDocument()
   })
 })

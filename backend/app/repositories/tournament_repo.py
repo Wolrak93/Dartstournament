@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -15,6 +15,7 @@ from app.models.tournament import (
     TournamentPlayer,
     TournamentStatus,
 )
+from app.repositories.rumble_repo import delete_tournament_rumble
 
 
 async def create_tournament(
@@ -22,16 +23,37 @@ async def create_tournament(
     player_count: int,
     mode: TournamentMode = TournamentMode.swiss,
     name: str | None = None,
+    has_lightning: bool = True,
 ) -> Tournament:
     tournament = Tournament(
         player_count=player_count,
         mode=mode,
         status=TournamentStatus.pending,
         name=name,
+        has_lightning=has_lightning,
     )
     db.add(tournament)
     await db.flush()
     return tournament
+
+
+async def get_active_tournament(db: AsyncSession) -> Tournament | None:
+    """Tournament on the phones: the one last opened on the main screen.
+
+    Its status does not matter: phones keep showing a tournament after its final.
+    """
+    stmt = select(Tournament).order_by(
+        Tournament.activation.desc(), Tournament.id.desc()
+    )
+    result = await db.execute(stmt.limit(1))
+    return result.scalars().first()
+
+
+async def activate_tournament(db: AsyncSession, tournament: Tournament) -> None:
+    """Show this tournament on the phones."""
+    highest = await db.scalar(select(func.max(Tournament.activation)))
+    tournament.activation = (highest or 0) + 1
+    await db.flush()
 
 
 async def list_all_tournaments(db: AsyncSession) -> list[Tournament]:
@@ -88,6 +110,7 @@ async def delete_tournament(db: AsyncSession, tournament_id: int) -> None:
         await db.execute(delete(Visit).where(Visit.match_id.in_(match_ids)))
         await db.execute(delete(Match).where(Match.tournament_id == tournament_id))
 
+    await delete_tournament_rumble(db, tournament_id)
     await db.execute(
         delete(TournamentPlayer).where(TournamentPlayer.tournament_id == tournament_id)
     )

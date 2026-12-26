@@ -9,7 +9,9 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -17,6 +19,8 @@ import app.models  # noqa: F401 — register all ORM models before create_all()
 from app.auth import create_mobile_token
 from app.database import Base, get_db
 from app.main import app
+from app.repositories.rumble_repo import create_rumble
+from app.websocket import ConnectionManager
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -31,7 +35,13 @@ def event_loop():
 
 
 @pytest.fixture
-def client(event_loop, tmp_path):
+def open_connections():
+    """The DB connections that are in use at the moment."""
+    return set()
+
+
+@pytest.fixture
+def client(event_loop, tmp_path, open_connections):
     """TestClient wired to an isolated DB file.
 
     Not an in-memory DB: closing a WebSocket can cancel a session while it is being
@@ -40,6 +50,15 @@ def client(event_loop, tmp_path):
     engine = create_async_engine(
         f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}", poolclass=NullPool
     )
+
+    @event.listens_for(engine.sync_engine, "checkout")
+    def on_checkout(_dbapi_connection, record, _proxy):
+        open_connections.add(record)
+
+    @event.listens_for(engine.sync_engine, "checkin")
+    def on_checkin(_dbapi_connection, record):
+        open_connections.discard(record)
+
     session_factory = async_sessionmaker(
         engine, class_=AsyncSession, expire_on_commit=False
     )
@@ -91,6 +110,18 @@ def _create_and_start_tournament(client: TestClient) -> tuple[int, list[int]]:
     return tournament_id, match_ids
 
 
+def _create_rumble(client: TestClient, tournament_id: int) -> int:
+    player_ids = [player["id"] for player in client.get("/players").json()]
+
+    async def create() -> int:
+        async for db in app.dependency_overrides[get_db]():
+            rumble = await create_rumble(db, tournament_id, player_ids[2:])
+            await db.commit()
+            return rumble.id
+
+    return asyncio.run(create())
+
+
 # ---------------------------------------------------------------------------
 # ConnectionManager unit behaviour
 # ---------------------------------------------------------------------------
@@ -132,6 +163,30 @@ def test_ws_match_ping_pong(client):
 
 
 # ---------------------------------------------------------------------------
+# Rumble channel
+# ---------------------------------------------------------------------------
+
+
+def test_ws_rumble(client):
+    tournament_id, _ = _create_and_start_tournament(client)
+    rumble_id = _create_rumble(client, tournament_id)
+    initial = {"type": "rumble_state", "data": {"rumble_id": rumble_id}}
+    with client.websocket_connect(f"/ws/rumble/{rumble_id}") as ws:
+        assert ws.receive_json() == initial
+        ws.send_json({"type": "ping"})
+        assert ws.receive_json() == {"type": "pong"}
+        client.post(f"/rumbles/{rumble_id}/start")
+        assert ws.receive_json() == initial
+
+
+def test_ws_unknown_rumble_closes(client):
+    with pytest.raises(WebSocketDisconnect) as error:
+        with client.websocket_connect("/ws/rumble/99999") as ws:
+            ws.receive_json()
+    assert error.value.code == 4004
+
+
+# ---------------------------------------------------------------------------
 # Tournament channel
 # ---------------------------------------------------------------------------
 
@@ -162,6 +217,21 @@ def test_ws_tournament_ping_pong(client):
         ws.send_json({"type": "ping"})
         pong = ws.receive_json()
         assert pong["type"] == "pong"
+
+
+@pytest.mark.parametrize("channel", ["match", "tournament", "rumble"])
+def test_ws_holds_no_db_connection_while_open(client, open_connections, channel):
+    """Otherwise 15 open pages would use up the pool and block every request."""
+    tournament_id, match_ids = _create_and_start_tournament(client)
+    channel_id = {
+        "match": match_ids[0],
+        "tournament": tournament_id,
+        "rumble": _create_rumble(client, tournament_id),
+    }[channel]
+
+    with client.websocket_connect(f"/ws/{channel}/{channel_id}") as ws:
+        ws.receive_json()
+        assert len(open_connections) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -417,3 +487,38 @@ def test_ws_tournament_receives_matches_update_after_reopen(client):
         while "pong" not in types:
             types.append(ws.receive_json()["type"])
         assert "matches_update" in types
+
+
+# ---------------------------------------------------------------------------
+# Lost connections
+# ---------------------------------------------------------------------------
+
+
+class _Phone:
+    """WebSocket of a phone; a lost one fails while sending."""
+
+    def __init__(self, is_lost: bool = False) -> None:
+        self.is_lost = is_lost
+        self.attempts = 0
+
+    async def accept(self) -> None:
+        pass
+
+    async def send_json(self, message: dict) -> None:
+        self.attempts += 1
+        if self.is_lost:
+            raise RuntimeError("connection lost")
+
+
+@pytest.mark.parametrize("channel", ["match", "rumble", "tournament"])
+async def test_ws_lost_phone_does_not_stop_the_others(channel: str):
+    manager = ConnectionManager()
+    phones = [_Phone(), _Phone(is_lost=True), _Phone()]
+    for phone in phones:
+        await getattr(manager, f"connect_{channel}")(1, phone)
+
+    for _ in range(2):
+        await getattr(manager, f"broadcast_{channel}")(1, {"type": "test"})
+
+    # The lost phone is removed after the first attempt.
+    assert [phone.attempts for phone in phones] == [2, 1, 2]

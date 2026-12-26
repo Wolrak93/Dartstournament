@@ -1,0 +1,131 @@
+.rumble-screen {
+  height: 100vh;
+}
+
+.rumble-main {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  gap: 1.5rem;
+  padding: 1rem 1.25rem;
+}
+
+.rumble-main .rumble-list {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.rumble-stage {
+  flex: 0 0 clamp(16rem, 30vw, 34rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  text-align: center;
+}
+
+.rumble-title {
+  margin: 0;
+  color: #e0e0ff;
+  font-size: 2.2rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.rumble-number {
+  display: flex;
+  flex-direction: column;
+  color: #ff9800;
+}
+
+.rumble-number--finish {
+  color: #a5d6a7;
+}
+
+.rumble-number span {
+  font-size: 1.8rem;
+  font-weight: 700;
+}
+
+/* The hurdle or the own rest, readable from the throwing line */
+.rumble-number strong {
+  font-size: clamp(6rem, 15vw, 16rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  line-height: 0.9;
+}
+
+.rumble-thrower {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-height: 9.5rem;
+  line-height: 1.25;
+}
+
+.rumble-thrower-name {
+  color: #4fc3f7;
+  font-size: 2rem;
+  font-weight: 800;
+}
+
+.rumble-needed {
+  font-size: 3.2rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.rumble-needed--done {
+  color: #a5d6a7;
+}
+
+.rumble-thrown {
+  color: #c9c9e6;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.rumble-thrower .score-checkout {
+  margin: 0.4rem 0 0;
+  font-size: 2.6rem;
+  line-height: 1.2;
+}
+
+/* The list needs the space; the entry is only as high as its buttons. */
+.rumble-screen .dart-selector,
+.rumble-screen .phone-entry {
+  flex: 0 0 auto;
+}
+
+.rumble-screen .phone-entry {
+  padding: 1rem;
+}
+
+.rumble-start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  background: #111120;
+  border-top: 1px solid #2a2a4a;
+}
+
+/* Low window: with the entry on the main screen, the stage has to be more compact. */
+@media (max-height: 820px) {
+  .rumble-stage {
+    gap: 0.5rem;
+  }
+
+  .rumble-number strong {
+    font-size: clamp(5rem, 10vw, 9rem);
+  }
+
+  .rumble-needed {
+    font-size: 2.6rem;
+  }
+}

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -25,6 +25,7 @@ vi.mock('../api/client', () => ({
   getPlayers: vi.fn(),
   getKOBracket: vi.fn(),
   getNextMatches: vi.fn(),
+  getRumble: vi.fn(),
   startNextKORound: vi.fn(),
 }))
 
@@ -32,8 +33,9 @@ vi.mock('../hooks/useWebSocket', () => ({
   useWebSocket: vi.fn(() => ({ lastEvent: null, isConnected: false })),
 }))
 
-import { getPlayers, getKOBracket, getNextMatches, startNextKORound } from '../api/client'
+import { getPlayers, getKOBracket, getNextMatches, getRumble, startNextKORound } from '../api/client'
 import { useWebSocket } from '../hooks/useWebSocket'
+import { makeFinishedRumble, makeRumble, makeRumblePlayer } from './rumbleFixtures'
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -44,7 +46,7 @@ const MOCK_PLAYERS: Player[] = Array.from({ length: 8 }, (_, i) => ({
   name: ['Alice', 'Bob', 'Carol', 'Dave', 'Eve', 'Frank', 'Grace', 'Hank'][i],
   photo_path: null,
   music_path: null,
-  championship_count: 0, is_spectator: false,
+  championship_count: 0, nickname: null, fun_fact: null, best_performance: null, has_pin: true, is_spectator: false,
 }))
 
 function makeMatchup(
@@ -106,6 +108,7 @@ describe('BracketScreen', () => {
     vi.mocked(getPlayers).mockResolvedValue(MOCK_PLAYERS)
     vi.mocked(getKOBracket).mockResolvedValue(makeFullBracket())
     vi.mocked(getNextMatches).mockResolvedValue([])
+    vi.mocked(getRumble).mockResolvedValue(null)
   })
 
   it('renders all 8 bracket slots (4 QF + 2 SF + Final + 3rd place)', async () => {
@@ -159,7 +162,7 @@ describe('BracketScreen', () => {
     })
   })
 
-  it('shows TBD placeholders for SF/Final/3rd when not yet determined', async () => {
+  it('shows placeholders for SF/Final/Rumble when not yet determined', async () => {
     const bracket = makeFullBracket()
     bracket.semi_finals = []
     bracket.final = null
@@ -169,10 +172,11 @@ describe('BracketScreen', () => {
     renderBracket()
 
     await waitFor(() => expect(screen.getAllByTestId('bracket-match')).toHaveLength(8))
-    // TBD text should appear for the 4 unfilled slots (SF×2, Final, 3rd)
+    expect(screen.getByRole('heading', { name: 'Rumble' })).toBeInTheDocument()
+    // TBD text should appear for the 3 unfilled matches (SF×2, Final)
     const tbdElements = screen.getAllByText('TBD')
     // Each TbdMatch renders 2 × "TBD" (player1 + player2)
-    expect(tbdElements.length).toBeGreaterThanOrEqual(4)
+    expect(tbdElements).toHaveLength(6)
   })
 
   it('re-fetches bracket on bracket_update WebSocket event', async () => {
@@ -238,12 +242,50 @@ describe('BracketScreen', () => {
     expect(screen.getAllByText('Alice')).toHaveLength(2)
   })
 
-  it('offers final and third-place match after the semi-finals', async () => {
+  it('labels the button "Finale & Rumble starten"', async () => {
     vi.mocked(getKOBracket).mockResolvedValue(makeBracketAfter('sf'))
     renderBracket()
     expect(
-      await screen.findByRole('button', { name: 'Finale & Spiel um Platz 3 starten' }),
+      await screen.findByRole('button', { name: 'Finale & Rumble starten' }),
     ).toBeInTheDocument()
+  })
+
+  it.each([
+    ['before the start', makeRumble({ status: 'pending' }), '4 Spieler'],
+    [
+      'while it is running',
+      makeRumble({
+        hurdle: 60,
+        players: [1, 2, 3, 4].map((id) =>
+          makeRumblePlayer({ player_id: id, out_position: id === 4 ? 1 : null }),
+        ),
+      }),
+      '3 noch dabei · Hürde 60',
+    ],
+    ['after the end', makeFinishedRumble(), 'Rumble-Sieger: Cem'],
+  ])('shows the Rumble at the place of the third-place match %s', async (_when, rumble, text) => {
+    vi.mocked(getKOBracket).mockResolvedValue({ ...makeFullBracket(), third_place: null })
+    vi.mocked(getRumble).mockResolvedValue(rumble)
+    renderBracket()
+    // Also after the end: the last visit can still be corrected there.
+    expect(await screen.findByRole('link', { name: text })).toHaveAttribute('href', '/rumble/1')
+    expect(screen.getByRole('heading', { name: 'Rumble' })).toBeInTheDocument()
+    expect(screen.queryByText('3. Platz')).not.toBeInTheDocument()
+  })
+
+  it('still shows an older third-place match', async () => {
+    renderBracket()
+    expect(await screen.findByRole('heading', { name: '3. Platz' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Rumble' })).not.toBeInTheDocument()
+  })
+
+  it('reloads the Rumble when it changes', async () => {
+    vi.mocked(useWebSocket).mockReturnValue({
+      lastEvent: { type: 'rumble_update', data: { tournament_id: 1, rumble_id: 1 } },
+      isConnected: true,
+    })
+    renderBracket()
+    await waitFor(() => expect(getRumble).toHaveBeenCalledTimes(2))
   })
 
   it('shows an error and keeps the button when starting fails', async () => {
@@ -272,5 +314,62 @@ describe('BracketScreen', () => {
     })
     renderBracket()
     expect(await screen.findByText('1 : 0')).toBeInTheDocument()
+  })
+
+  // -------------------------------------------------------------------------
+  // Podium
+  // -------------------------------------------------------------------------
+
+  const podium = () => screen.queryByRole('region', { name: 'Siegerehrung' })
+  const finishedFinal = makeMatchup(7, 'final', 1, 5, 5)
+
+  it('shows the winner, the runner-up and the Rumble winner after the tournament', async () => {
+    vi.mocked(getPlayers).mockResolvedValue(
+      MOCK_PLAYERS.map((p) => (p.id === 5 ? { ...p, photo_path: 'eve.png' } : p)),
+    )
+    vi.mocked(getKOBracket).mockResolvedValue({
+      ...makeFullBracket(),
+      final: finishedFinal,
+      third_place: null,
+    })
+    vi.mocked(getRumble).mockResolvedValue(makeFinishedRumble())
+    renderBracket()
+
+    await waitFor(() => expect(podium()).toBeInTheDocument())
+    const places = within(podium()!).getAllByRole('listitem')
+    expect(places).toHaveLength(3)
+    expect(places[0]).toHaveTextContent('TurniersiegerEve')
+    expect(places[1]).toHaveTextContent('2. PlatzAlice')
+    expect(places[2]).toHaveTextContent('Rumble-SiegerCarol')
+    expect(within(places[0]).getByRole('img', { name: 'Eve' })).toHaveAttribute(
+      'src',
+      'http://localhost:8000/static/eve.png',
+    )
+    // Without a photo only the name is shown
+    expect(within(places[1]).queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['the final', makeMatchup(7, 'final', 1, 5), makeFinishedRumble()],
+    ['the Rumble', finishedFinal, makeRumble()],
+  ])('shows no podium while %s is still open', async (_what, final, rumble) => {
+    vi.mocked(getKOBracket).mockResolvedValue({ ...makeFullBracket(), final, third_place: null })
+    vi.mocked(getRumble).mockResolvedValue(rumble)
+    renderBracket()
+    await screen.findByRole('link', { name: /Rumble-Sieger|noch dabei/ })
+    expect(podium()).not.toBeInTheDocument()
+  })
+
+  it('shows the third place on the podium of an older tournament', async () => {
+    vi.mocked(getKOBracket).mockResolvedValue({
+      ...makeFullBracket(),
+      final: finishedFinal,
+      third_place: makeMatchup(8, 'third_place', 3, 7, 7),
+    })
+    renderBracket()
+    await waitFor(() => expect(podium()).toBeInTheDocument())
+    const places = within(podium()!).getAllByRole('listitem')
+    expect(places[2]).toHaveTextContent('3. PlatzGrace')
+    expect(within(podium()!).queryByText('Rumble-Sieger')).not.toBeInTheDocument()
   })
 })

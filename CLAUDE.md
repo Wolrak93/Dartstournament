@@ -16,8 +16,18 @@ DATABASE:          SQLite (via SQLAlchemy)
 ## PROJECT SUMMARY
 
 Family darts tournament app ("Backsberger Open") for 9–13 players.
-Main screen runs in a browser on a Windows touch PC.
+Main screen runs in a browser on a Windows PC (a touchscreen is optional).
 Players/guests access a mobile web interface on their phones.
+The start page, "Neues Turnier" and "Spieler verwalten" need the admin PIN; the screens
+of a running tournament do not. All player data is edited by hand in "Spieler verwalten";
+titles are never counted automatically.
+
+## WORKING RULES
+
+- Play a complete trial tournament (main screen and phone) early in every cycle
+- Large new features get a cycle of their own
+- Develop in a separate git worktree: the running dev servers reload every change and
+  migrate the real database (backend/darts.db)
 
 ## TOURNAMENT STRUCTURE
 
@@ -26,30 +36,58 @@ Players/guests access a mobile web interface on their phones.
 - Doubles mode only when player count is exactly 10 or 12; singles otherwise
 - Doubles: rotating partners (new partner each match)
 - Target matches per player: 6 in doubles mode, 3–4 in singles mode
+- Swiss with 10 players: 8 rounds; two sit out in rounds 1–7, the four who are one
+  match short play the only match of round 8
 - 301 points, Double-Out; Single-Out after 15 visits
 - Bonus points from special events count only in Vorrunde
 - Scoring: Win/Loss points + 3-Dart-Average × (1/100)
   (example: Average of 100 = 1 extra point, equivalent to one win)
 
 ### KO-Turnier
-- Quarter-finals, Semi-finals, 3rd-place match, Final
+- Quarter-finals, Semi-finals, Rumble, Final
 - 501 points, Double-Out; Single-Out after 25 visits
 - Final: 2 legs
 - Walk-on music + player photo for each match
+- The music of the winner is played after the match (not after a single leg)
 - Qualifikation: 6 spots via regular points, 2 spots via bonus points
   (top 6 by regular points qualify first, then 2 best bonus-point scores
   among remaining players; no player can qualify via both channels)
 
 ### Nebenrunde (Lightning Round)
+- Optional: chosen in "Neues Turnier" (default: with). Without it, eliminated players
+  have no matches until the Rumble, and no screen mentions the Nebenrunde
 - Anyone eliminated after Vorrunde or in KO goes here
-- Each KO round should produce a parallel Lightning Round match if possible
+- Each KO round should produce a parallel Lightning Round match if possible,
+  except the final: these players are in the Rumble
 - 301 points, Single-Out
+
+### Rumble
+- Replaces the third-place match; always played, listed before the final
+- Everybody except the two finalists plays on one board, in a random order
+- Setup mode: score more than the hurdle (highest number in finish mode, else 26)
+  to enter finish mode with this score as the own number
+- Finish mode: three visits to take the own number to 0, Double-Out; otherwise
+  back to setup mode
+- A checkout makes the player safe until their next visit and eliminates the first
+  group that is not empty: all unsafe players in setup mode; the lowest number in
+  finish mode; the safe player with the lowest last checkout
+- The last player is the "Rumble-Sieger"; there is no third place; the music of the
+  winner is played
+- No handicap, bull throw or walk-on; does not count towards averages, wins or losses
+- Older tournaments keep their third-place match
 
 ## MATCH MECHANICS
 
 - Bull throw to determine who goes first
-- A referee always operates the main screen; players never enter scores themselves
-- Touch-screen score entry with on-screen numpad (referee input)
+- A referee enters the match on the phone or, without a phone referee, on the main screen
+- Phone referee: the first tournament player who volunteers gets the role; guests and
+  the players of the match cannot take it. Joachim can take over any match at any time,
+  even his own
+- Volunteering (also for Joachim) is only possible once the main screen has opened the
+  bull throw of the match (KO/Lightning: after the walk-on) or the Rumble
+- The main screen follows the phone (display, sounds, popups) and can take over the entry
+- A popup on the main screen announces Single-Out when it begins (Lightning Round: right at
+  the start of the match; in the final once per leg)
 - Checkout suggestions displayed at all times
 - Scores announced via audio (MP3 files in user_input/sound/)
 - Walk-on music + player photo only in KO/Lightning rounds
@@ -72,7 +110,7 @@ Bonus points only apply in Vorrunde.
 | 26 geworfen    | Score exactly 26 in one visit                                        | +26    |
 | 180 geworfen   | Score 180 in one visit (maximum)                                     | +1800  |
 | 170 Rest       | Leave exactly 170 remaining (Big Fish setup)                         | +170   |
-| Kack-Rest      | Leave 2 or 3 remaining; re-triggers if 3→1                          | +32    |
+| Kack-Rest      | Leave 2 or 3 remaining; again for 3→2, not if the score stays        | +32    |
 | Bogey          | Leave a bogey number [159,162,163,165,166,168,169]                   | -25    |
 | Tripel         | Hit any triple field (can trigger multiple times per visit)          | +3     |
 | Tripel 20      | Hit triple 20 (Tripel also triggers; multiple per visit)             | +17    |
@@ -99,15 +137,18 @@ Bonus points only apply in Vorrunde.
   - Pot distributed proportionally to winners
   - No house edge (100% redistributed)
 - Rules:
-  - Cannot bet on own matches (neither side)
+  - Cannot bet on own matches (neither side); exception: everybody may bet on every
+    participant of the Rumble, also on themselves
   - One bet per match; can change amount or pick until window closes
   - No live betting; window closes at the start of the walk-on music (KO/Lightning)
-    or with the bull throw (Vorrunde)
+    or with the bull throw (Vorrunde); for the Rumble with "Rumble starten"
   - Bets are placed on phones only; after closing, odds and all bets are public
   - Accounts start fresh with every tournament; no loans when broke
 - System auto-bets (from system budget, not player budget):
   - Vorrunde / Lightning Round: 10 ¥$ per player per match
   - KO-Runde: 50 ¥$ per player per match
+  - Rumble: 10 ¥$ per participant on themselves; a winner who has also bet on
+    themselves receives both shares
   - In doubles (2v2): 10 ¥$ per player = 40 ¥$ total per match
   - Counts as a free bet of the match players on themselves; the winning players
     receive its share of the pot
@@ -119,7 +160,8 @@ Bonus points only apply in Vorrunde.
 
 - sound/           — MP3 files for score announcements (0–180+)
 - pics/            — Player photos (Philipp, Mike, Henrik, Lars, Joachim,
-                     Jonas, Janni, Jens, Elina, Lena + blank + ¥$)
+                     Jonas, Janni, Jens (= Jens W), Elina, Lena + blank
+                     + ¥$ (= Jens T))
 - music/           — Walk-on music per player
 - GUI/             — Reference mockups (design may deviate)
 - besonderes.txt   — Original special events list

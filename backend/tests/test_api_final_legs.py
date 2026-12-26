@@ -15,7 +15,12 @@ from app.auth import create_mobile_token
 from app.database import Base, get_db, init_db
 from app.main import app as fastapi_app
 from app.websocket import manager
-from tests.test_api_ko_progression import _bracket, _finish, _next_round, _start_ko
+from tests.test_api_ko_progression import (
+    _bracket,
+    _finish_rumble,
+    _play_to_the_last_round,
+    _start_ko,
+)
 
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -61,11 +66,7 @@ def client():
 def _start_final(client: TestClient) -> tuple[int, dict]:
     """Play up to the final and start it; player 1 won the bull throw."""
     tournament_id = _start_ko(client, 9)
-    for stage in ("quarter_finals", "semi_finals"):
-        for match in _bracket(client, tournament_id)[stage]:
-            _finish(client, match)
-        _next_round(client, tournament_id)
-    final = _bracket(client, tournament_id)["final"]
+    final = _play_to_the_last_round(client, tournament_id)["final"]
     match_id = final["match_id"]
     throw = {"winner_id": final["player1_id"]}
     client.post(f"/matches/{match_id}/bull-throw", json=throw)
@@ -245,7 +246,7 @@ def test_brackets_show_the_leg_score_of_the_final_only(client: TestClient):
 
     bracket = _bracket(client, tournament_id)
     assert _legs(bracket["final"]) == (0, 1)
-    assert _legs(bracket["third_place"]) == (None, None)
+    assert _legs(bracket["semi_finals"][0]) == (None, None)
     ko_rounds = _mobile(client, "/mobile/bracket")["ko_rounds"]
     rounds = {r["label"]: r["matches"] for r in ko_rounds}
     assert _legs(rounds["Finale"][0]) == (0, 1)
@@ -281,17 +282,16 @@ def test_clone_keeps_the_legs(client: TestClient):
 
 
 @pytest.mark.parametrize("final_first", [True, False])
-def test_tournament_finishes_after_final_and_third_place(
+def test_tournament_finishes_after_final_and_rumble(
     client: TestClient, final_first: bool
 ):
     tournament_id, final = _start_final(client)
-    third_place = _bracket(client, tournament_id)["third_place"]
 
     def play_final():
         for _ in range(2):
             _play_leg(client, final["match_id"], winner_id=final["player1_id"])
 
-    steps = [play_final, lambda: _finish(client, third_place)]
+    steps = [play_final, lambda: _finish_rumble(client, tournament_id)]
     first, second = steps if final_first else reversed(steps)
     first()
     assert _tournament_status(client, tournament_id) == "ko"
@@ -301,7 +301,7 @@ def test_tournament_finishes_after_final_and_third_place(
 
 def test_undo_of_the_final_reopens_the_tournament(client: TestClient):
     tournament_id, final = _start_final(client)
-    _finish(client, _bracket(client, tournament_id)["third_place"])
+    _finish_rumble(client, tournament_id)
     for _ in range(2):
         _play_leg(client, final["match_id"], winner_id=final["player1_id"])
     assert _tournament_status(client, tournament_id) == "finished"
@@ -313,7 +313,7 @@ def test_phones_keep_showing_the_finished_tournament(client: TestClient):
     unfinished_id, _ = _start_final(client)  # older, never finished
     tournament_id = client.post(f"/tournaments/{unfinished_id}/clone").json()["id"]
     final = _bracket(client, tournament_id)["final"]
-    _finish(client, _bracket(client, tournament_id)["third_place"])
+    _finish_rumble(client, tournament_id)
     for _ in range(2):
         _play_leg(client, final["match_id"], winner_id=final["player1_id"])
 

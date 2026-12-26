@@ -1,9 +1,12 @@
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { TournamentProvider } from './contexts/TournamentContext'
+import AdminGuard from './admin/AdminGuard'
 import BullThrowScreen from './screens/BullThrowScreen'
 import ScoreEntryScreen from './screens/ScoreEntryScreen'
+import RumbleScreen from './screens/RumbleScreen'
 import HomeScreen from './screens/HomeScreen'
 import SetupScreen from './screens/SetupScreen'
+import PlayersScreen from './screens/PlayersScreen'
 import StandingsScreen from './screens/StandingsScreen'
 import BracketScreen from './screens/BracketScreen'
 import LightningScreen from './screens/LightningScreen'
@@ -21,12 +24,21 @@ import BracketPage from './mobile/screens/BracketPage'
 import StatisticsPage from './mobile/screens/StatisticsPage'
 import ProfilPage from './mobile/screens/ProfilPage'
 import WettenPage from './mobile/screens/WettenPage'
+import RefereePage from './mobile/referee/RefereePage'
+import RumbleRefereePage from './mobile/referee/RumbleRefereePage'
 
 const router = createBrowserRouter([
-  { path: '/', element: <HomeScreen /> },
-  { path: '/setup', element: <SetupScreen /> },
+  {
+    element: <AdminGuard />,
+    children: [
+      { path: '/', element: <HomeScreen /> },
+      { path: '/setup', element: <SetupScreen /> },
+      { path: '/players', element: <PlayersScreen /> },
+    ],
+  },
   { path: '/bull-throw/:matchId', element: <BullThrowScreen /> },
   { path: '/score/:matchId', element: <ScoreEntryScreen /> },
+  { path: '/rumble/:rumbleId', element: <RumbleScreen /> },
   { path: '/walkon/:matchId', element: <WalkOnScreen /> },
   { path: '/standings', element: <StandingsScreen /> },
   { path: '/next-matches', element: <NextMatchesScreen /> },
@@ -49,6 +61,8 @@ const router = createBrowserRouter([
           { path: 'statistiken', element: <StatisticsPage /> },
           { path: 'profil', element: <ProfilPage /> },
           { path: 'wetten', element: <WettenPage /> },
+          { path: 'schiedsrichter/:matchId', element: <RefereePage /> },
+          { path: 'rumble/:rumbleId', element: <RumbleRefereePage /> },
         ],
       },
     ],

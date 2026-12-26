@@ -14,6 +14,29 @@
   font-weight: 700;
   text-align: center;
   margin: 0;
+  color: inherit;
+}
+
+/* ----- Admin PIN ----- */
+
+.home-admin {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.home-admin button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: none;
+  background: none;
+  color: #9ca3af;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.home-admin button:hover {
+  color: #f3f4f6;
 }
 
 /* ----- New tournament button ----- */
@@ -38,21 +61,39 @@
   background: #5b21b6;
 }
 
+.home-players-btn {
+  align-self: center;
+  min-width: 260px;
+  margin-top: -14px;
+  padding: 12px 24px;
+  border: 2px solid #4b5563;
+  border-radius: 10px;
+  background: transparent;
+  color: #e5e7eb;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-players-btn:active {
+  background: #1f2937;
+}
+
 /* ----- Error / empty states ----- */
 
 .home-error {
-  background: #fee2e2;
-  border: 1px solid #fca5a5;
+  background: #450a0a;
+  border: 1px solid #dc2626;
   border-radius: 6px;
   padding: 12px 16px;
-  color: #b91c1c;
+  color: #fca5a5;
   margin: 0;
   font-size: 0.95rem;
 }
 
 .home-empty {
   text-align: center;
-  color: #6b7280;
+  color: #9ca3af;
   font-size: 1rem;
   margin: 0;
 }
@@ -63,6 +104,7 @@
   font-size: 1.2rem;
   font-weight: 600;
   margin: 0 0 14px;
+  color: inherit;
 }
 
 /* ----- Tournament list ----- */
@@ -78,13 +120,14 @@
 
 .tournament-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding: 14px 16px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid #2d2d4a;
   border-radius: 10px;
-  background: #fff;
+  background: #1a1a2e;
 }
 
 .tournament-card__info {
@@ -102,16 +145,45 @@
   white-space: nowrap;
 }
 
+.tournament-card__title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tournament-card__rename {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: -8px 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #9ca3af;
+  cursor: pointer;
+}
+
+.tournament-card__rename:hover {
+  color: #f3f4f6;
+}
+
+.tournament-card__rename:focus-visible {
+  outline: 2px solid #a78bfa;
+}
+
 .tournament-card__meta {
   font-size: 0.85rem;
-  color: #6b7280;
+  color: #9ca3af;
 }
 
 .tournament-card__right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  flex-shrink: 0;
 }
 
 /* ----- Status badge ----- */
@@ -125,23 +197,23 @@
 }
 
 .status-badge--pending {
-  background: #f3f4f6;
-  color: #374151;
+  background: #374151;
+  color: #e5e7eb;
 }
 
 .status-badge--vorrunde {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #1e3a5f;
+  color: #93c5fd;
 }
 
 .status-badge--ko {
-  background: #ffedd5;
-  color: #c2410c;
+  background: #7c2d12;
+  color: #fdba74;
 }
 
 .status-badge--finished {
-  background: #dcfce7;
-  color: #15803d;
+  background: #064e3b;
+  color: #6ee7b7;
 }
 
 /* ----- Card action buttons ----- */
@@ -178,23 +250,23 @@
 }
 
 .card-btn--secondary {
-  background: #fff;
-  color: #6d28d9;
+  background: transparent;
+  color: #c4b5fd;
   border: 2px solid #6d28d9;
 }
 
 .card-btn--secondary:not(:disabled):active {
-  background: #ede9fe;
+  background: #2e1065;
 }
 
 .card-btn--danger {
-  background: #fff;
-  color: #b91c1c;
+  background: transparent;
+  color: #fca5a5;
   border: 2px solid #b91c1c;
 }
 
 .card-btn--danger:not(:disabled):active {
-  background: #fee2e2;
+  background: #450a0a;
 }
 
 /* ----- Delete confirmation modal ----- */
@@ -202,7 +274,7 @@
 .delete-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.65);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -210,7 +282,8 @@
 }
 
 .delete-modal {
-  background: #fff;
+  border: 1px solid #2d2d4a;
+  background: #1a1a2e;
   border-radius: 12px;
   padding: 28px 32px;
   max-width: 420px;
@@ -225,12 +298,12 @@
   font-size: 1.2rem;
   font-weight: 700;
   margin: 0;
-  color: #111827;
+  color: #f3f4f6;
 }
 
 .delete-modal__body {
   font-size: 0.95rem;
-  color: #374151;
+  color: #d1d5db;
   margin: 0;
   line-height: 1.6;
 }

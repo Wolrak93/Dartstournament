@@ -11,6 +11,7 @@ from app.database import get_db
 from app.exceptions import AppError, forbidden
 from app.models.player import Player
 from app.repositories.match_repo import list_running_match_ids
+from app.repositories.rumble_repo import list_running_rumble_ids
 from app.repositories.throw_profile_repo import (
     delete_throw_profile,
     get_throw_profile,
@@ -33,10 +34,14 @@ async def _get_participant(player: Player = Depends(get_current_player)) -> Play
 
 
 async def _announce_change(db: AsyncSession, player_id: int) -> None:
-    """Make the main screen reload the suggestions of a running match."""
+    """Make the main screen reload the suggestions of a running game."""
     for match_id in await list_running_match_ids(db, player_id):
         await manager.broadcast_match(
             match_id, {"type": "checkout_update", "data": {"match_id": match_id}}
+        )
+    for rumble_id in await list_running_rumble_ids(db, player_id):
+        await manager.broadcast_rumble(
+            rumble_id, {"type": "checkout_update", "data": {"rumble_id": rumble_id}}
         )
 
 

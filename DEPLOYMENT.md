@@ -2,14 +2,55 @@
 
 ## Prerequisites
 
-- Python 3.12+ with [uv](https://docs.astral.sh/uv/) installed
-- Node.js 20+ with npm
+- Git
+- [uv](https://docs.astral.sh/uv/) (downloads the required Python 3.13 if it is missing)
+- Node.js 20.19+ or 22.12+ with npm
+
+On a new Windows PC, run these commands in the Command Prompt and reopen it afterwards:
+
+```bat
+winget install Git.Git
+winget install OpenJS.NodeJS.LTS
+winget install astral-sh.uv
+```
+
+## Getting the Code
+
+`master` holds the latest stable release:
+
+```bash
+git clone -b master https://github.com/Wolrak93/Dartstournament.git
+cd Dartstournament
+```
+
+## Copying the Media Files
+
+Photos, sounds and music are not part of the repository. Copy these three folders by
+hand (about 70 MB, e.g. on a USB stick) from a PC that already has them:
+
+```text
+Dartstournament/
+└── user_input/
+    ├── pics/    # player photos
+    ├── sound/   # score announcements
+    └── music/   # walk-on music
+```
+
+The app also runs without them, but without pictures and audio. Photos and music that
+are uploaded in the player management are stored in the same folders under new names;
+the old files stay.
 
 ## Backend Setup
 
 ```bash
 cd backend
 uv sync
+```
+
+For development, also install the test tools and the linter (pytest, ruff):
+
+```bash
+uv sync --extra dev
 ```
 
 ## Frontend Setup
@@ -19,9 +60,25 @@ cd frontend
 npm install
 ```
 
+## Creating the Players
+
+The database (`backend/darts.db`) is not part of the repository either. Create it with
+all known players:
+
+```bash
+cd backend
+uv run python seed.py
+```
+
+Run this only once per database: every further run adds all players again. Skip it if
+you copy an existing `darts.db` from another PC. Copy that file only while the backend
+is stopped.
+
 ## Setting Player PINs
 
 Before the tournament starts, assign a 4-digit PIN to each player so they can log in on the mobile interface.
+For single players, use "Spieler verwalten" on the start page. New players, titles, photos,
+music and texts are maintained there as well. To set all PINs at once, use the script:
 
 1. Open `backend/scripts/set_pins.py` and edit the `PINS` dictionary:
 
@@ -44,6 +101,8 @@ Before the tournament starts, assign a 4-digit PIN to each player so they can lo
    ```
 
 3. The script prints which players were updated and warns about any names not found in the database.
+
+Do not commit real PINs to the repository.
 
 Spectators do not need a prepared PIN: they register themselves on the login page
 ("Als Zuschauer mitmachen") and choose name and PIN there. They never appear in the
@@ -71,6 +130,19 @@ from other devices. Set `VITE_API_URL` only if the backend runs elsewhere.
 
 Main screen: `http://localhost:5173`
 
+### Admin PIN
+
+The start page, "Neues Turnier" and the player management are protected by an admin PIN.
+The first visitor sets it, so open the start page right after the installation. The
+browser then stays unlocked for 24 hours; "Sperren" ends that at once.
+
+A forgotten PIN can be removed on the PC. The start page then asks for a new one:
+
+```bash
+cd backend
+uv run python scripts/reset_admin_pin.py
+```
+
 ## Phone Access (Same Network)
 
 1. Start the frontend so that it accepts connections from the network:
@@ -83,8 +155,40 @@ Main screen: `http://localhost:5173`
 2. Open the "Network" address printed by Vite on the phone and append
    `/mobile/login`, e.g. `http://192.168.1.20:5173/mobile/login`.
 
-The Windows firewall must allow inbound connections on port 5173. On
-company-managed PCs this may be blocked by policy; use a private PC instead.
+### Windows Firewall
+
+Windows asks for permission when Node.js accepts connections for the first time. Allow
+it for the network type that the Wi-Fi currently has ("Public" or "Private"). The
+permission applies only to the selected types: if the Wi-Fi is switched to another type
+later, the phones can no longer connect. So leave the type as it is once a phone works.
+
+If phones cannot connect, allow the port for all network types. Run this once in
+PowerShell as administrator:
+
+```powershell
+New-NetFirewallRule -DisplayName "Backsberger Open" -Direction Inbound -Protocol TCP -LocalPort 5173 -Action Allow
+```
+
+If it still does not work, look for blocking "Node.js" entries in the inbound rules of
+the Windows firewall. They take precedence over the rule above and are created when the
+permission request is declined.
+
+Company-managed PCs may ignore local firewall rules. Use a private PC as the server
+instead.
+
+### Before the Tournament
+
+- Phones and PC must be in the same network. Guest networks often separate the devices
+  from each other. Test the access with a phone at the venue.
+- Turn off standby on the PC, otherwise all phones lose the connection.
+- The address of the PC can change, especially in another Wi-Fi. Use the address that
+  Vite prints on the day, or reserve a fixed one in the router.
+- Referee phones: set a long display timeout and keep them charged. If a phone fails,
+  "Eingabe übernehmen" on the main screen brings the entry back to the PC.
+- After reloading the main screen, click once on the page. Otherwise the browser blocks
+  the sounds.
+- Everyone in the network can open the screens of a running tournament, including the
+  score entry. Only the start page needs the admin PIN.
 
 ## Remote Access (Cloudflare Tunnel)
 
@@ -96,5 +200,6 @@ cloudflared tunnel --url http://localhost:5173
 
 Open the printed `https://….trycloudflare.com` address on the phone and append
 `/mobile/login`. API calls and WebSockets go through the same tunnel. The URL is
-public: anyone who knows it can reach the whole app, including the main screen.
+public: anyone who knows it can reach the app, including the screens of a running
+tournament. Set the admin PIN before starting the tunnel.
 Do not run a tunnel on a company PC without approval from IT.

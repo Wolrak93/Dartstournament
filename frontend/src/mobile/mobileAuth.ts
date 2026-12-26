@@ -2,6 +2,8 @@ const TOKEN_KEY = 'mobile_token'
 const PLAYER_ID_KEY = 'mobile_player_id'
 const PLAYER_NAME_KEY = 'mobile_player_name'
 
+const expiryListeners = new Set<() => void>()
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
@@ -20,6 +22,19 @@ export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(PLAYER_ID_KEY)
   localStorage.removeItem(PLAYER_NAME_KEY)
+}
+
+/** Ends a login that the backend no longer accepts. The open page then leads to the login. */
+export function expireLogin(): void {
+  clearToken()
+  expiryListeners.forEach((listener) => listener())
+}
+
+export function onLoginExpired(listener: () => void): () => void {
+  expiryListeners.add(listener)
+  return () => {
+    expiryListeners.delete(listener)
+  }
 }
 
 export function isLoggedIn(): boolean {

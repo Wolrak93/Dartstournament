@@ -1,8 +1,17 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getTournaments, cloneTournament, deleteTournament } from '../api/client'
+import { lockAdmin } from '../admin/adminAuth'
+import ChangePinDialog from '../admin/ChangePinDialog'
+import {
+  activateTournament,
+  cloneTournament,
+  deleteTournament,
+  getTournaments,
+} from '../api/client'
 import type { Tournament, TournamentStatus } from '../api/types'
+import RenameTournamentDialog from '../components/RenameTournamentDialog'
 import { useTournament } from '../contexts/TournamentContext'
+import { defaultTournamentName, formatDate } from '../utils/tournamentName'
 import './HomeScreen.css'
 
 function statusLabel(status: TournamentStatus): string {
@@ -31,27 +40,18 @@ function targetRoute(status: TournamentStatus): string {
   }
 }
 
-function formatDate(isoString: string): string {
-  const d = new Date(isoString)
-  return d.toLocaleDateString('de-DE', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 export default function HomeScreen() {
   const navigate = useNavigate()
-  const { setTournamentId } = useTournament()
+  const { tournamentId, setTournamentId } = useTournament()
 
   const [tournaments, setTournaments] = useState<Tournament[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [cloningId, setCloningId] = useState<number | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
+  const [renaming, setRenaming] = useState<Tournament | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [isChangingPin, setIsChangingPin] = useState(false)
 
   useEffect(() => {
     getTournaments()
@@ -59,9 +59,15 @@ export default function HomeScreen() {
       .catch((err: Error) => setLoadError(err.message))
   }, [])
 
-  const handleResume = (tournament: Tournament) => {
-    setTournamentId(tournament.id)
-    navigate(targetRoute(tournament.status))
+  const handleResume = async (tournament: Tournament) => {
+    setActionError(null)
+    try {
+      await activateTournament(tournament.id)
+      setTournamentId(tournament.id)
+      navigate(targetRoute(tournament.status))
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Fortsetzen fehlgeschlagen')
+    }
   }
 
   const handleClone = async (tournament: Tournament) => {
@@ -78,6 +84,9 @@ export default function HomeScreen() {
     }
   }
 
+  const handleRenamed = (renamed: Tournament) =>
+    setTournaments((prev) => prev.map((t) => (t.id === renamed.id ? renamed : t)))
+
   const handleDeleteConfirm = async () => {
     if (confirmDeleteId === null) return
     setDeletingId(confirmDeleteId)
@@ -86,6 +95,7 @@ export default function HomeScreen() {
     try {
       await deleteTournament(confirmDeleteId)
       setTournaments((prev) => prev.filter((t) => t.id !== confirmDeleteId))
+      if (confirmDeleteId === tournamentId) setTournamentId(null)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Löschen fehlgeschlagen')
     } finally {
@@ -97,6 +107,15 @@ export default function HomeScreen() {
 
   return (
     <main className="home-screen">
+      <div className="home-admin">
+        <button type="button" onClick={() => setIsChangingPin(true)}>
+          PIN ändern
+        </button>
+        <button type="button" onClick={lockAdmin}>
+          Sperren
+        </button>
+      </div>
+
       <h1 className="home-title">Backsberger Open</h1>
 
       <button
@@ -105,6 +124,9 @@ export default function HomeScreen() {
         onClick={() => navigate('/setup')}
       >
         + Neues Turnier erstellen
+      </button>
+      <button type="button" className="home-players-btn" onClick={() => navigate('/players')}>
+        Spieler verwalten
       </button>
 
       {loadError && (
@@ -130,9 +152,28 @@ export default function HomeScreen() {
             {tournaments.map((t) => (
               <li key={t.id} className="tournament-card">
                 <div className="tournament-card__info">
-                  <span className="tournament-card__name">
-                    {t.name ?? `Turnier vom ${formatDate(t.created_at)}`}
-                  </span>
+                  <div className="tournament-card__title">
+                    <span className="tournament-card__name">
+                      {t.name ?? defaultTournamentName(t)}
+                    </span>
+                    <button
+                      type="button"
+                      className="tournament-card__rename"
+                      aria-label={`${t.name ?? defaultTournamentName(t)} umbenennen`}
+                      title="Umbenennen"
+                      onClick={() => setRenaming(t)}
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                        <path
+                          d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                  </div>
                   <span className="tournament-card__meta">
                     {t.player_count} Spieler &middot; {t.mode === 'swiss' ? 'Swiss' : 'Feste Auslosung'}
                     &middot; {formatDate(t.created_at)}
@@ -173,6 +214,16 @@ export default function HomeScreen() {
           </ul>
         </section>
       )}
+
+      {renaming !== null && (
+        <RenameTournamentDialog
+          tournament={renaming}
+          onRenamed={handleRenamed}
+          onClose={() => setRenaming(null)}
+        />
+      )}
+
+      {isChangingPin && <ChangePinDialog onClose={() => setIsChangingPin(false)} />}
 
       {confirmDeleteId !== null && (
         <div className="delete-modal-overlay" onClick={() => setConfirmDeleteId(null)}>

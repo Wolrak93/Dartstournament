@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useTournament } from '../contexts/TournamentContext'
+import { useOpenRefereedMatch } from '../hooks/useOpenRefereedMatch'
 import { useWebSocket } from '../hooks/useWebSocket'
 import { getLightning, getPlayers, playerPhotoUrl } from '../api/client'
 import type { LightningMatchRead, Player } from '../api/types'
@@ -19,7 +20,7 @@ function playerName(id: number, map: Record<number, Player>): string {
 }
 
 export default function LightningScreen() {
-  const { tournamentId } = useTournament()
+  const { tournamentId, hasLightning } = useTournament()
   const [matches, setMatches] = useState<LightningMatchRead[]>([])
   const [playerMap, setPlayerMap] = useState<Record<number, Player>>({})
   const [error, setError] = useState<string | null>(null)
@@ -53,7 +54,8 @@ export default function LightningScreen() {
     loadLightning()
   }, [loadLightning])
 
-  const { lastEvent } = useWebSocket('tournament', tournamentId ?? 0)
+  const openRefereedMatch = useOpenRefereedMatch()
+  const { lastEvent } = useWebSocket('tournament', tournamentId ?? 0, openRefereedMatch)
 
   useEffect(() => {
     if (lastEvent?.type === 'bracket_update' || lastEvent?.type === 'standings_update') {
@@ -72,6 +74,16 @@ export default function LightningScreen() {
       <div className="overview-screen">
         <NavBar />
         <p className="overview-empty">Kein aktives Turnier.</p>
+      </div>
+    )
+  }
+
+  // Only reachable by the address or the back button
+  if (!hasLightning) {
+    return (
+      <div className="overview-screen">
+        <NavBar />
+        <p className="overview-empty">Dieses Turnier wird ohne Lightning Round gespielt.</p>
       </div>
     )
   }

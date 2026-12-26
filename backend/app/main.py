@@ -1,5 +1,4 @@
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,19 +11,18 @@ import app.models  # noqa: F401
 from app.database import init_db
 from app.exceptions import AppError
 from app.routers import (
+    admin,
     betting,
     matches,
     mobile,
     players,
+    referee,
+    rumble,
     throw_profiles,
     tournaments,
     ws,
 )
-
-# Resolve user_input/pics relative to this file (backend/app/main.py → ../../user_input/pics)
-_PICS_DIR = Path(__file__).resolve().parent.parent.parent / "user_input" / "pics"
-_SOUND_DIR = Path(__file__).resolve().parent.parent.parent / "user_input" / "sound"
-_MUSIC_DIR = Path(__file__).resolve().parent.parent.parent / "user_input" / "music"
+from app.services import media
 
 
 @asynccontextmanager
@@ -42,14 +40,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-if _PICS_DIR.exists():
-    app.mount("/static", StaticFiles(directory=str(_PICS_DIR)), name="static")
-
-if _SOUND_DIR.exists():
-    app.mount("/sounds", StaticFiles(directory=str(_SOUND_DIR)), name="sounds")
-
-if _MUSIC_DIR.exists():
-    app.mount("/music", StaticFiles(directory=str(_MUSIC_DIR)), name="music")
+# Created if missing: uploaded files must be served without a restart.
+for path, directory in (
+    ("/static", media.PICS_DIR),
+    ("/sounds", media.SOUND_DIR),
+    ("/music", media.MUSIC_DIR),
+):
+    directory.mkdir(parents=True, exist_ok=True)
+    app.mount(path, StaticFiles(directory=directory), name=path.strip("/"))
 
 
 # ---------------------------------------------------------------------------
@@ -69,6 +67,7 @@ async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
 # Routers
 # ---------------------------------------------------------------------------
 
+app.include_router(admin.router)
 app.include_router(players.router)
 app.include_router(tournaments.router)
 app.include_router(matches.router)
@@ -76,6 +75,8 @@ app.include_router(ws.router)
 app.include_router(mobile.router)
 app.include_router(betting.router)
 app.include_router(throw_profiles.router)
+app.include_router(referee.router)
+app.include_router(rumble.router)
 
 
 # ---------------------------------------------------------------------------

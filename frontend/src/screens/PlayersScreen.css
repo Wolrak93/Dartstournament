@@ -1,0 +1,92 @@
+/* PlayersScreen — list of all players on the start page */
+
+.players-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+.players-back {
+  align-self: flex-start;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: #a78bfa;
+  font-size: 0.95rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.players-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.players-header h1 {
+  margin: 0;
+  color: inherit;
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.players-empty {
+  color: #9ca3af;
+}
+
+.players-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.players-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+  border: 1px solid #2d2d4a;
+  border-radius: 10px;
+  background: #1a1a2e;
+}
+
+.players-card img,
+.players-card__no-photo {
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #2a2a3a;
+  object-fit: cover;
+}
+
+.players-card__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.players-card__text strong {
+  font-size: 1.1rem;
+}
+
+.players-card__text em {
+  color: #a78bfa;
+  font-size: 0.9rem;
+  font-style: normal;
+}
+
+.players-card__text span {
+  color: #9ca3af;
+  font-size: 0.85rem;
+}

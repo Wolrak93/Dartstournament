@@ -1,11 +1,32 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { getMatch, getMatchState, getMatchVisits, getPlayers, recordVisit, undoLastVisit } from '../api/client'
-import type { MatchRead, MatchStateResponse, Player, RoundType, SpecialEventItem, VisitHistoryItem, VisitResponse } from '../api/types'
+import {
+  endRefereeRole,
+  getMatch,
+  getMatchState,
+  getMatchVisits,
+  getPlayers,
+  recordVisit,
+  undoLastVisit,
+} from '../api/client'
+import type {
+  MatchRead,
+  MatchStateResponse,
+  PendingDart,
+  Player,
+  RoundType,
+  SpecialEventItem,
+  VisitHistoryItem,
+  VisitResponse,
+} from '../api/types'
+import DartFieldSelector from '../components/DartFieldSelector'
+import RefereeBar from '../components/RefereeBar'
+import { SingleOutPopup } from '../components/SingleOutPopup'
 import { SpecialEventPopup } from '../components/SpecialEventPopup'
 import { useAudio } from '../hooks/useAudio'
-import { useWebSocket } from '../hooks/useWebSocket'
-import { getDoubleOutCheckout, getSingleOutCheckout } from '../utils/checkout'
+import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
+import { currentCheckoutText } from '../utils/checkout'
+import { toVisitRequest, type DartField } from '../utils/dartFields'
 import './ScoreEntryScreen.css'
 
 // ---------------------------------------------------------------------------
@@ -39,216 +60,20 @@ function formatAvg(avg: number): string {
   return avg.toFixed(2)
 }
 
-// ---------------------------------------------------------------------------
-// Dart field definitions
-// ---------------------------------------------------------------------------
+/** Marks the announcement of Single-Out in the popup queue. */
+const SINGLE_OUT = 'single_out'
 
-interface DartField {
-  label: string
-  value: number
-  band: string
-  isBounce: boolean
-  isRobinHood: boolean
-}
-
-const SINGLE_ROW: DartField[] = [
-  { label: '0', value: 0, band: 'miss', isBounce: false, isRobinHood: false },
-  ...Array.from({ length: 20 }, (_, i) => ({
-    label: String(i + 1),
-    value: i + 1,
-    band: 'single',
-    isBounce: false,
-    isRobinHood: false,
-  })),
-  { label: 'B', value: 25, band: 'bull', isBounce: false, isRobinHood: false },
-]
-
-const DOUBLE_ROW: DartField[] = [
-  { label: 'B0', value: 0, band: 'miss', isBounce: true, isRobinHood: false },
-  ...Array.from({ length: 20 }, (_, i) => ({
-    label: `D${i + 1}`,
-    value: (i + 1) * 2,
-    band: 'double',
-    isBounce: false,
-    isRobinHood: false,
-  })),
-  { label: 'BE', value: 50, band: 'bullseye', isBounce: false, isRobinHood: false },
-]
-
-const TRIPLE_ROW: DartField[] = [
-  { label: 'R0', value: 0, band: 'miss', isBounce: false, isRobinHood: true },
-  ...Array.from({ length: 20 }, (_, i) => ({
-    label: `T${i + 1}`,
-    value: (i + 1) * 3,
-    band: 'triple',
-    isBounce: false,
-    isRobinHood: false,
-  })),
-]
-
-// ---------------------------------------------------------------------------
-// DartFieldSelector component
-// ---------------------------------------------------------------------------
-
-interface SelectedDart {
-  field: DartField
-}
-
-interface DartFieldSelectorProps {
-  onConfirm: (dart1: number, dart2: number, dart3: number, bounceFlags: boolean[], robinHoodFlags: boolean[], dartBands: string[]) => void
-  onDartsChange: (total: number, count: number) => void
-  disabled: boolean
-}
-
-function DartFieldSelector({ onConfirm, onDartsChange, disabled }: DartFieldSelectorProps) {
-  const [darts, setDarts] = useState<(SelectedDart | null)[]>([null, null, null])
-  const [activeSlot, setActiveSlot] = useState(0)
-
-  function dartTotal(d: (SelectedDart | null)[]): number {
-    return d.reduce((sum, slot) => sum + (slot?.field.value ?? 0), 0)
-  }
-
-  function selectField(field: DartField) {
-    if (disabled) return
-    setDarts((prev) => {
-      const next = [...prev]
-      next[activeSlot] = { field }
-      onDartsChange(dartTotal(next), next.filter((d) => d !== null).length)
-      return next
-    })
-    setActiveSlot((prev) => (prev < 2 ? prev + 1 : prev))
-  }
-
-  function handleSlotClick(idx: number) {
-    if (disabled) return
-    setActiveSlot(idx)
-  }
-
-  function handleDel() {
-    if (disabled) return
-    // Clear active slot; if it's empty, go back one and clear that
-    setDarts((prev) => {
-      const next = [...prev]
-      if (next[activeSlot] !== null) {
-        next[activeSlot] = null
-        onDartsChange(dartTotal(next), next.filter((d) => d !== null).length)
-        return next
-      }
-      if (activeSlot > 0) {
-        next[activeSlot - 1] = null
-        onDartsChange(dartTotal(next), next.filter((d) => d !== null).length)
-        return next
-      }
-      return next
-    })
-    setActiveSlot((prev) => {
-      if (darts[prev] !== null) return prev
-      return prev > 0 ? prev - 1 : 0
-    })
-  }
-
-  function handleConfirm() {
-    const d1 = darts[0]?.field.value ?? 0
-    const d2 = darts[1]?.field.value ?? 0
-    const d3 = darts[2]?.field.value ?? 0
-    const bounce = darts.map((d) => d?.field.isBounce ?? false)
-    const robinHood = darts.map((d) => d?.field.isRobinHood ?? false)
-    const bands = darts.map((d) => d?.field.band ?? 'miss')
-    onConfirm(d1, d2, d3, bounce, robinHood, bands)
-    // Reset after confirm
-    setDarts([null, null, null])
-    onDartsChange(0, 0)
-    setActiveSlot(0)
-  }
-
-  const hasAnyDart = darts.some((d) => d !== null)
-
-  return (
-    <div className="dart-selector" aria-label="Dart-Feld-Auswahl">
-      {/* Dart slots */}
-      <div className="dart-slots">
-        {darts.map((d, i) => (
-          <button
-            key={i}
-            type="button"
-            className={`dart-slot${i === activeSlot ? ' dart-slot--active' : ''}${d !== null ? ' dart-slot--filled' : ''}`}
-            onClick={() => handleSlotClick(i)}
-            disabled={disabled}
-            aria-label={`Dart ${i + 1}: ${d?.field.label ?? 'leer'}`}
-          >
-            <span className="dart-slot-number">Dart {i + 1}</span>
-            <span className="dart-slot-value">{d?.field.label ?? '—'}</span>
-            {d !== null && <span className="dart-slot-pts">{d.field.value} pts</span>}
-          </button>
-        ))}
-        <div className="dart-slots-actions">
-          <button
-            type="button"
-            className="dart-btn dart-btn--del"
-            onClick={handleDel}
-            disabled={disabled || !hasAnyDart}
-            aria-label="DEL"
-          >
-            DEL
-          </button>
-          <button
-            type="button"
-            className="dart-btn dart-btn--confirm"
-            onClick={handleConfirm}
-            disabled={disabled || !hasAnyDart}
-          >
-            ✓
-          </button>
-        </div>
-      </div>
-
-      {/* Field grid */}
-      <div className="dart-field-grid">
-        <div className="dart-field-row dart-field-row--singles">
-          {SINGLE_ROW.map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              className="dart-field-btn"
-              onClick={() => selectField(f)}
-              disabled={disabled}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <div className="dart-field-row dart-field-row--doubles">
-          {DOUBLE_ROW.map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              className="dart-field-btn dart-field-btn--double"
-              onClick={() => selectField(f)}
-              disabled={disabled}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <div className="dart-field-row dart-field-row--triples">
-          {TRIPLE_ROW.map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              className="dart-field-btn dart-field-btn--triple"
-              onClick={() => selectField(f)}
-              disabled={disabled}
-            >
-              {f.label}
-            </button>
-          ))}
-          {/* Spacer: no triple bull exists — keeps columns aligned with single/double rows */}
-          <div className="dart-field-btn dart-field-btn--spacer" aria-hidden="true" />
-        </div>
-      </div>
-    </div>
-  )
-}
+/** Result of a visit, either from an own request or from the referee's phone. */
+type VisitResult = Pick<
+  VisitResponse,
+  | 'player_id'
+  | 'total'
+  | 'is_bust'
+  | 'leg_finished'
+  | 'match_finished'
+  | 'winner_id'
+  | 'special_events'
+>
 
 // ---------------------------------------------------------------------------
 // Main screen
@@ -263,7 +88,7 @@ export default function ScoreEntryScreen() {
   const [match, setMatch] = useState<MatchRead | null>(null)
   const [matchState, setMatchState] = useState<MatchStateResponse | null>(null)
   const [playerMap, setPlayerMap] = useState<Map<number, Player>>(new Map())
-  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   // ---- visit history ----
@@ -276,6 +101,8 @@ export default function ScoreEntryScreen() {
   // ---- pending darts (entered but not yet committed) ----
   const [pendingDartTotal, setPendingDartTotal] = useState(0)
   const [pendingDartCount, setPendingDartCount] = useState(0)
+  // The same for darts entered on the referee's phone
+  const [phoneDarts, setPhoneDarts] = useState<PendingDart[]>([])
 
   // ---- overlays ----
   const [matchFinished, setMatchFinished] = useState(false)
@@ -283,114 +110,170 @@ export default function ScoreEntryScreen() {
   // Winner of the leg that just ended, until the referee starts the next leg.
   const [legWinnerId, setLegWinnerId] = useState<number | null>(null)
 
-  // ---- special event popup queue ----
-  // eventPopupKey increments on each dequeue so that the popup component remounts
+  // ---- popup queue (special events and the start of Single-Out) ----
+  // popupKey increments on each dequeue so that the popup component remounts
   // for every new event, ensuring displayValue resets to 0 without a setState-in-effect.
-  const [eventQueue, setEventQueue] = useState<SpecialEventItem[]>([])
-  const [eventPopupKey, setEventPopupKey] = useState(0)
+  const [popupQueue, setPopupQueue] = useState<(SpecialEventItem | typeof SINGLE_OUT)[]>([])
+  const [popupKey, setPopupKey] = useState(0)
+  // True from the announcement until a correction or a new leg leads back to Double-Out
+  const singleOutAnnounced = useRef(false)
 
   // ---- audio ----
-  const { playScore, playBust, playWin, playGameOn } = useAudio()
+  const { playScore, playBust, playWin, playGameOn, stop: stopAudio } = useAudio()
   const gameOnPlayedRef = useRef(false)
-
-  // ---- websocket ----
-  const { lastEvent } = useWebSocket('match', id)
 
   // ---------------------------------------------------------------------------
   // Data loading
   // ---------------------------------------------------------------------------
 
-  const loadState = useCallback(() => {
-    if (!id) return
-    Promise.all([getMatch(id), getMatchState(id), getPlayers(), getMatchVisits(id)])
-      .then(([matchData, state, playerList, visits]) => {
-        setMatch(matchData)
-        setMatchState(state)
-        setPlayerMap(new Map(playerList.map((p) => [p.id, p])))
-        setVisitHistory(visits)
-        if (state.status === 'finished' && matchData.winner_id != null) {
-          setMatchFinished(true)
-          setWinnerId(matchData.winner_id)
-        }
-        // Play game-on jingle once when leg starts (in_progress, not already finished)
-        if (state.status === 'in_progress' && !gameOnPlayedRef.current) {
-          gameOnPlayedRef.current = true
-          playGameOn()
-        }
-      })
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Fehler beim Laden')
-      })
-      .finally(() => {
-        setLoading(false)
-      })
-  }, [id])
+  // Events and own actions both load; an older answer never replaces a newer one.
+  const loadCounter = useRef(0)
+  const shownLoad = useRef(0)
 
-  useEffect(() => {
-    loadState()
-  }, [loadState])
-
-  // ---------------------------------------------------------------------------
-  // Refresh match state
-  // ---------------------------------------------------------------------------
-
-  const refreshMatchState = useCallback(() => {
-    getMatchState(id)
-      .then(setMatchState)
-      .catch(() => undefined)
-  }, [id])
-
-  const refreshHistory = useCallback(() => {
-    getMatchVisits(id)
-      .then(setVisitHistory)
-      .catch(() => undefined)
-  }, [id])
-
-  // ---------------------------------------------------------------------------
-  // WebSocket events
-  // ---------------------------------------------------------------------------
-
-  useEffect(() => {
-    if (!lastEvent) return
-
-    if (lastEvent.type === 'score_update') {
-      const data = lastEvent.data as {
-        match_finished: boolean
-        winner_id: number | null
-      }
-      if (data.match_finished) {
-        Promise.resolve({ wid: data.winner_id })
-          .then(({ wid }) => {
+  const reload = useCallback((): Promise<MatchStateResponse> => {
+    loadCounter.current += 1
+    const ownLoad = loadCounter.current
+    return Promise.all([getMatch(id), getMatchState(id), getMatchVisits(id)]).then(
+      ([matchData, state, visits]) => {
+        if (ownLoad > shownLoad.current) {
+          shownLoad.current = ownLoad
+          setMatch(matchData)
+          setMatchState(state)
+          setVisitHistory(visits)
+          // The end of the match changes nothing: its last visit may still be corrected.
+          if (state.status === 'in_progress') {
+            if (state.single_out_mode && !singleOutAnnounced.current) {
+              setPopupQueue((prev) => [...prev, SINGLE_OUT])
+            }
+            singleOutAnnounced.current = state.single_out_mode
+          }
+          if (state.status === 'finished' && matchData.winner_id != null) {
             setMatchFinished(true)
-            setWinnerId(wid)
-          })
-          .catch(() => undefined)
+            setWinnerId(matchData.winner_id)
+          }
+        }
+        return state
+      },
+    )
+  }, [id])
+
+  // Play game-on jingle once when the screen is opened (in_progress, not already finished)
+  const onOpened = useEffectEvent((state: MatchStateResponse) => {
+    if (state.status === 'in_progress' && !gameOnPlayedRef.current) {
+      gameOnPlayedRef.current = true
+      playGameOn()
+    }
+  })
+
+  useEffect(() => {
+    if (!id) return
+    reload()
+      .then((state) => onOpened(state))
+      .catch((err: unknown) => {
+        setLoadError(err instanceof Error ? err.message : 'Fehler beim Laden')
+      })
+    getPlayers()
+      .then((list) => setPlayerMap(new Map(list.map((p) => [p.id, p]))))
+      .catch(() => setError('Die Namen der Spieler konnten nicht geladen werden.'))
+  }, [id, reload])
+
+  // ---------------------------------------------------------------------------
+  // Results and WebSocket events
+  // ---------------------------------------------------------------------------
+
+  /** Music of the winner, only at the end of a KO match. */
+  function winnerSong(visit: VisitResult): string | null {
+    if (!visit.match_finished || visit.winner_id === null || match?.round_type !== 'ko') return null
+    return playerMap.get(visit.winner_id)?.music_path ?? null
+  }
+
+  function announceVisit(visit: VisitResult) {
+    if (visit.leg_finished) {
+      playWin(winnerSong(visit))
+    } else if (visit.is_bust) {
+      playBust()
+    } else {
+      playScore(visit.total)
+    }
+    if (visit.special_events.length > 0) {
+      setPopupQueue((prev) => [...prev, ...visit.special_events])
+    }
+    if (visit.match_finished) {
+      setMatchFinished(true)
+      setWinnerId(visit.winner_id)
+    }
+  }
+
+  function showNextPopup() {
+    setPopupQueue((prev) => prev.slice(1))
+    setPopupKey((k) => k + 1)
+  }
+
+  function reopenMatch() {
+    // Every new connection leads here as well and must not cut off "Game on".
+    if (matchFinished) stopAudio()
+    setMatchFinished(false)
+    setWinnerId(null)
+  }
+
+  // A failed reload keeps the last known state; the next event loads again.
+  async function handleEvent(event: WsEvent): Promise<void> {
+    switch (event.type) {
+      case 'score_update': {
+        const visit = event.data as VisitResult & { source: 'phone' | 'laptop' }
+        setPhoneDarts([])
+        // Own visits are announced with the answer to the request.
+        if (visit.source === 'phone') announceVisit(visit)
+        await reload()
+        if (visit.source === 'phone' && visit.leg_finished && !visit.match_finished) {
+          setLegWinnerId(visit.player_id)
+        }
+        break
       }
-      refreshMatchState()
+      case 'darts_pending':
+        setPhoneDarts((event.data as { darts: PendingDart[] }).darts)
+        // The referee has started the next leg.
+        if (legWinnerId !== null) handleNextLeg()
+        break
+      case 'visit_undone':
+        setPhoneDarts([])
+        setLegWinnerId(null)
+        reopenMatch()
+        await reload()
+        break
+      case 'referee_update': {
+        const { referee_id: refereeId, released_by: releasedBy } = event.data as {
+          referee_id: number | null
+          released_by: 'phone' | 'laptop' | null
+        }
+        setPhoneDarts([])
+        if (matchFinished && refereeId === null && releasedBy === 'phone') {
+          handleNextMatch()
+        } else {
+          await reload()
+        }
+        break
+      }
+      // Sent on every (re)connect as well, so that missed events are caught up.
+      case 'match_state': {
+        const state = await reload()
+        if (state.status === 'in_progress') reopenMatch()
+        break
+      }
+      // A player changed the throw profile; darts already entered are kept.
+      case 'checkout_update':
+      case 'match_finished':
+        await reload()
+        break
+      default:
     }
+  }
 
-    if (lastEvent.type === 'match_finished') {
-      const data = lastEvent.data as { winner_id: number | null }
-      Promise.resolve(data.winner_id)
-        .then((wid) => {
-          setMatchFinished(true)
-          setWinnerId(wid)
-        })
-        .catch(() => undefined)
-    }
+  useWebSocket('match', id, (event) => {
+    handleEvent(event).catch(() => undefined)
+  })
 
-    if (lastEvent.type === 'visit_undone') {
-      refreshMatchState()
-      refreshHistory()
-    }
-
-    // A player changed the throw profile; darts already entered are kept.
-    if (lastEvent.type === 'checkout_update') {
-      refreshMatchState()
-    }
-  }, [lastEvent, refreshMatchState, refreshHistory])
-
-  // Reset pending darts when the active player changes
+  // Reset pending darts when the active player changes or the entry moves to the phone
   useEffect(() => {
     Promise.resolve()
       .then(() => {
@@ -398,13 +281,11 @@ export default function ScoreEntryScreen() {
         setPendingDartCount(0)
       })
       .catch(() => undefined)
-  }, [matchState?.current_player_id])
+  }, [matchState?.current_player_id, matchState?.referee_id])
 
   // ---------------------------------------------------------------------------
   // Derived values
   // ---------------------------------------------------------------------------
-
-  const isDoubles = match?.player3_id != null
 
   const team1Ids: number[] = match
     ? [match.player1_id, match.player3_id].filter((x): x is number => x != null)
@@ -414,6 +295,13 @@ export default function ScoreEntryScreen() {
     : []
 
   const activePlayerId: number | null = matchState?.current_player_id ?? null
+
+  // With a referee on the phone, this screen only displays the match.
+  const hasReferee = matchState?.referee_id != null
+  const shownTotal = hasReferee
+    ? phoneDarts.reduce((sum, dart) => sum + dart.value, 0)
+    : pendingDartTotal
+  const shownCount = hasReferee ? phoneDarts.length : pendingDartCount
 
   // Single-Out threshold
   const roundType = match?.round_type ?? 'vorrunde'
@@ -464,22 +352,12 @@ export default function ScoreEntryScreen() {
   // Dynamic checkout suggestion: recalculated as darts are entered mid-visit
   function activeCheckoutText(): string | null {
     if (!matchState || activePlayerId == null || matchFinished) return null
-    if (pendingDartCount === 0) {
-      // No darts entered yet — use the server suggestion as-is
-      return matchState.checkout_suggestion?.text ?? null
-    }
     const team1Active = team1Ids.includes(activePlayerId)
-    const activeRemaining = team1Active ? matchState.remaining_p1 : matchState.remaining_p2
-    const effectiveRemaining = activeRemaining - pendingDartTotal
-    const dartsLeft = 3 - pendingDartCount
-    if (matchState.checkout_plan != null) {
-      // Never mixed with the standard tables; no entry e.g. after a bust
-      return matchState.checkout_plan[dartsLeft]?.[effectiveRemaining] ?? null
-    }
-    const standard = matchState.single_out_mode
-      ? getSingleOutCheckout(effectiveRemaining, dartsLeft)
-      : getDoubleOutCheckout(effectiveRemaining, dartsLeft)
-    return standard?.text ?? null
+    return currentCheckoutText(
+      matchState,
+      team1Active ? matchState.remaining_p1 : matchState.remaining_p2,
+      { total: shownTotal, count: shownCount },
+    )
   }
 
   // Per-player average lookup
@@ -496,55 +374,21 @@ export default function ScoreEntryScreen() {
   // Confirm handler
   // ---------------------------------------------------------------------------
 
-  async function handleConfirm(
-    dart1: number,
-    dart2: number,
-    dart3: number,
-    bounceFlags: boolean[],
-    robinHoodFlags: boolean[],
-    dartBands: string[],
-  ) {
+  async function handleConfirm(darts: (DartField | null)[]) {
     if (!matchId || !activePlayerId) return
 
     setSubmitting(true)
 
     try {
-      const res: VisitResponse = await recordVisit(parseInt(matchId, 10), {
-        player_id: activePlayerId,
-        dart1,
-        dart2,
-        dart3,
-        bounce_flags: bounceFlags,
-        robin_hood_flags: robinHoodFlags,
-        dart_bands: dartBands,
-      })
+      const res: VisitResponse = await recordVisit(
+        parseInt(matchId, 10),
+        toVisitRequest(darts, activePlayerId),
+      )
 
-      // Announce the visit score via audio
-      if (res.leg_finished) {
-        playWin()
-      } else if (res.is_bust) {
-        playBust()
-      } else {
-        playScore(res.total)
-      }
-
-      // Populate popup queue directly from the REST response — this guarantees
-      // all events are shown even if multiple WebSocket messages are batched.
-      if (res.special_events.length > 0) {
-        setEventQueue((prev) => [...prev, ...res.special_events])
-      }
-
-      if (res.match_finished) {
-        setMatchFinished(true)
-        setWinnerId(res.winner_id)
-      }
-
-      const [newState, newHistory] = await Promise.all([
-        getMatchState(parseInt(matchId, 10)),
-        getMatchVisits(parseInt(matchId, 10)),
-      ])
-      setMatchState(newState)
-      setVisitHistory(newHistory)
+      // Populated directly from the REST response, not from the WebSocket event:
+      // so it works even without a connection.
+      announceVisit(res)
+      await reload()
       if (res.leg_finished && !res.match_finished) {
         setLegWinnerId(res.player_id)
       }
@@ -561,18 +405,9 @@ export default function ScoreEntryScreen() {
     setError(null)
     try {
       await undoLastVisit(parseInt(matchId, 10))
-      // If the match was finished, reopen it
-      if (matchFinished) {
-        setMatchFinished(false)
-        setWinnerId(null)
-      }
+      reopenMatch()
       setLegWinnerId(null)
-      const [newState, newHistory] = await Promise.all([
-        getMatchState(parseInt(matchId, 10)),
-        getMatchVisits(parseInt(matchId, 10)),
-      ])
-      setMatchState(newState)
-      setVisitHistory(newHistory)
+      await reload()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Undo fehlgeschlagen')
     } finally {
@@ -597,15 +432,13 @@ export default function ScoreEntryScreen() {
   // Render guards
   // ---------------------------------------------------------------------------
 
-  if (loading) {
-    return <div className="score-loading">Lade...</div>
-  }
-
   if (!match || !matchState) {
-    return (
+    return loadError !== null ? (
       <div className="score-loading score-error-page" role="alert">
-        {error ?? 'Match nicht gefunden'}
+        {loadError}
       </div>
+    ) : (
+      <div className="score-loading">Lade...</div>
     )
   }
 
@@ -624,6 +457,16 @@ export default function ScoreEntryScreen() {
 
   // Only the final is played over several legs.
   const hasLegs = matchState.legs_to_win > 1
+
+  const refereeBar = hasReferee && (
+    <RefereeBar
+      refereeName={matchState.referee_name ?? '—'}
+      onTakeOver={() => endRefereeRole(id)}
+      onReleased={() => {
+        reload().catch(() => undefined)
+      }}
+    />
+  )
 
   const isTeam1Active =
     activePlayerId != null && team1Ids.includes(activePlayerId)
@@ -650,7 +493,7 @@ export default function ScoreEntryScreen() {
       </div>
 
       {/* ---- score panels ---- */}
-      <div className={`score-panels${isDoubles ? ' score-panels--doubles' : ''}`}>
+      <div className={`score-panels${hasReferee ? ' score-panels--large' : ''}`}>
         {/* Team 1 */}
         <div
           className={`score-team${team1Ids.includes(activePlayerId ?? -1) ? ' score-team--active' : ''}`}
@@ -676,8 +519,8 @@ export default function ScoreEntryScreen() {
           </div>
           <div className="score-remaining">
             {String(matchState.remaining_p1)}
-            {pendingDartTotal > 0 && team1Ids.includes(activePlayerId ?? -1) && (
-              <span className="score-last-visit">({matchState.remaining_p1 - pendingDartTotal})</span>
+            {shownTotal > 0 && team1Ids.includes(activePlayerId ?? -1) && (
+              <span className="score-last-visit">({matchState.remaining_p1 - shownTotal})</span>
             )}
           </div>
           {!matchFinished && (
@@ -724,8 +567,8 @@ export default function ScoreEntryScreen() {
           </div>
           <div className="score-remaining">
             {String(matchState.remaining_p2)}
-            {pendingDartTotal > 0 && team2Ids.includes(activePlayerId ?? -1) && (
-              <span className="score-last-visit">({matchState.remaining_p2 - pendingDartTotal})</span>
+            {shownTotal > 0 && team2Ids.includes(activePlayerId ?? -1) && (
+              <span className="score-last-visit">({matchState.remaining_p2 - shownTotal})</span>
             )}
           </div>
           {!matchFinished && (
@@ -747,19 +590,29 @@ export default function ScoreEntryScreen() {
       )}
 
       {/* ---- dart field selector ---- */}
-      {!matchFinished && (
+      {!matchFinished && refereeBar && (
+        <div className="phone-entry">
+          <ol className="phone-darts" aria-label="Darts vom Handy">
+            {[0, 1, 2].map((index) => (
+              <li key={index}>{phoneDarts[index]?.label ?? '—'}</li>
+            ))}
+          </ol>
+          {refereeBar}
+        </div>
+      )}
+      {!matchFinished && !hasReferee && (
         <DartFieldSelector
-          onConfirm={(d1, d2, d3, bounce, rh, bands) => void handleConfirm(d1, d2, d3, bounce, rh, bands)}
+          onConfirm={(darts) => void handleConfirm(darts)}
           onDartsChange={(total, count) => {
             setPendingDartTotal(total)
             setPendingDartCount(count)
           }}
-          disabled={submitting || undoing || activePlayerId == null || eventQueue.length > 0}
+          disabled={submitting || undoing || activePlayerId == null || popupQueue.length > 0}
         />
       )}
 
       {/* ---- undo button ---- */}
-      {visitHistory.length > 0 && !matchFinished && (
+      {visitHistory.length > 0 && !matchFinished && !hasReferee && (
         <div className="score-undo-bar">
           <button
             type="button"
@@ -788,17 +641,25 @@ export default function ScoreEntryScreen() {
                 {`${playerMap.get(activePlayerId)?.name ?? '—'} beginnt Leg ${String(matchState.current_leg)}.`}
               </div>
             )}
-            <button className="score-btn score-btn--primary" onClick={handleNextLeg} type="button">
-              {`Leg ${String(matchState.current_leg)} starten`}
-            </button>
-            <button
-              className="score-btn score-btn--undo"
-              onClick={() => void handleUndo()}
-              disabled={undoing}
-              type="button"
-            >
-              {undoing ? '...' : '↩ Letzten Wurf korrigieren'}
-            </button>
+            {refereeBar || (
+              <>
+                <button
+                  className="score-btn score-btn--primary"
+                  onClick={handleNextLeg}
+                  type="button"
+                >
+                  {`Leg ${String(matchState.current_leg)} starten`}
+                </button>
+                <button
+                  className="score-btn score-btn--undo"
+                  onClick={() => void handleUndo()}
+                  disabled={undoing}
+                  type="button"
+                >
+                  {undoing ? '...' : '↩ Letzten Wurf korrigieren'}
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -830,29 +691,27 @@ export default function ScoreEntryScreen() {
             >
               Nächstes Match
             </button>
-            <button
-              className="score-btn score-btn--undo"
-              onClick={() => void handleUndo()}
-              disabled={undoing}
-              type="button"
-            >
-              {undoing ? '...' : '↩ Letzten Wurf korrigieren'}
-            </button>
+            {refereeBar || (
+              <button
+                className="score-btn score-btn--undo"
+                onClick={() => void handleUndo()}
+                disabled={undoing}
+                type="button"
+              >
+                {undoing ? '...' : '↩ Letzten Wurf korrigieren'}
+              </button>
+            )}
           </div>
         </div>
       )}
 
-      {/* ---- special event popup queue ---- */}
-      {eventQueue.length > 0 && (
-        <SpecialEventPopup
-          key={eventPopupKey}
-          event={eventQueue[0]}
-          onDone={() => {
-            setEventQueue((prev) => prev.slice(1))
-            setEventPopupKey((k) => k + 1)
-          }}
-        />
-      )}
+      {/* ---- popup queue ---- */}
+      {popupQueue.length > 0 &&
+        (popupQueue[0] === SINGLE_OUT ? (
+          <SingleOutPopup key={popupKey} onDone={showNextPopup} />
+        ) : (
+          <SpecialEventPopup key={popupKey} event={popupQueue[0]} onDone={showNextPopup} />
+        ))}
 
       {/* Placeholder hook point for Task 18 (audio) */}
     </div>

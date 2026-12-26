@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, String, func
+from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -33,6 +33,15 @@ class Tournament(Base):
     )
     status: Mapped[TournamentStatus] = mapped_column(
         Enum(TournamentStatus), nullable=False, default=TournamentStatus.pending
+    )
+    # Rises with every opening on the main screen: the phones show the tournament with
+    # the highest number, and the newest one among equal numbers.
+    activation: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    # Without it, eliminated players have no matches until the Rumble.
+    has_lightning: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="1"
     )
 
     # Relationships

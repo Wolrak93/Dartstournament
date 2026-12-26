@@ -67,3 +67,51 @@
   font-size: 0.9rem;
   text-align: center;
 }
+
+/* ----- Referee ----- */
+
+.upcoming-row {
+  flex-wrap: wrap;
+}
+
+.referee-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-size: 0.9rem;
+}
+
+.live-card .referee-line {
+  margin-top: 10px;
+}
+
+.referee-line button,
+.referee-line a {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  background: #1e3a5f;
+  border: none;
+  border-radius: 8px;
+  color: #4fc3f7;
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.referee-line-error {
+  width: 100%;
+  color: #fecaca;
+}
+
+.rumble-order {
+  width: 100%;
+  color: #9ca3af;
+  font-size: 0.85rem;
+}
