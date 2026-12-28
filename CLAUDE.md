@@ -18,8 +18,8 @@ DATABASE:          SQLite (via SQLAlchemy)
 Family darts tournament app ("Backsberger Open") for 9–13 players.
 Main screen runs in a browser on a Windows PC (a touchscreen is optional).
 Players/guests access a mobile web interface on their phones.
-The start page, "Neues Turnier" and "Spieler verwalten" need the admin PIN; the screens
-of a running tournament do not. All player data is edited by hand in "Spieler verwalten";
+The start page, "Neues Turnier", "Spieler verwalten" and the setup of a quickmatch need the
+admin PIN; the screens of a running tournament or quickmatch do not. All player data is edited by hand in "Spieler verwalten";
 titles are never counted automatically.
 
 ## WORKING RULES
@@ -75,6 +75,18 @@ titles are never counted automatically.
   winner is played
 - No handicap, bull throw or walk-on; does not count towards averages, wins or losses
 - Older tournaments keep their third-place match
+
+## QUICKMATCH
+
+- Quick game outside of tournaments, started from the start page and entered on the main screen
+- Two sides: players, guests or one computer opponent with adjustable accuracy (3-dart
+  average of about 10 to 100)
+- Starting points 101 to 1001, no handicap; legs and sets are "first to"
+- Double-Out, Single-Out or Single-Out after x visits per player and leg
+- The first throw is chosen or drawn and alternates with every leg, also across sets
+- No walk-on, winner song, special events, bets or phones
+- Runs in the browser (localStorage); the backend only calculates checkout suggestions and
+  the throws of the computer. Nothing is saved in the database
 
 ## MATCH MECHANICS
 
