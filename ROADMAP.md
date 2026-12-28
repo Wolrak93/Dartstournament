@@ -167,6 +167,7 @@ Independent of the cameras:
 
 - [x] Calculated standard checkouts: players without a throw profile get suggestions for a spread of 35 mm without strong fields; the old tables stay for the last visit in the Rumble and as a fallback if the calculation fails
 - [x] Second checkout suggestion for everybody ("Jetzt: T20 T20 BE"): the route with the best chance to finish in this visit, calculated from the accuracy of the player; shown below the first one on the main screen and the referee phone, only if a finish is possible and the route is a different one. In the last visit of the Rumble it is the only suggestion and replaces the table
+- [ ] Quickmatch from the start page: two players, guests or a computer opponent with adjustable accuracy; starting points, legs, sets and the finish can be chosen; nothing is saved (see docs/superpowers/specs/2026-12-28-quickmatch-design.md)
 
 ---
 
