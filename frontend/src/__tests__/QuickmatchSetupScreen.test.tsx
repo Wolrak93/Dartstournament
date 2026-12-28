@@ -23,7 +23,7 @@ async function renderSetup() {
     <MemoryRouter initialEntries={['/quickmatch']}>
       <Routes>
         <Route path="/quickmatch" element={<QuickmatchSetupScreen />} />
-        <Route path="/quickmatch/play" element={<p>Spielbildschirm</p>} />
+        <Route path="/quickmatch/versus" element={<p>Versus</p>} />
         <Route path="/" element={<p>Startseite</p>} />
       </Routes>
     </MemoryRouter>,
@@ -44,7 +44,7 @@ async function choose(first: string, second: string) {
 
 async function start() {
   await userEvent.click(startButton())
-  expect(screen.getByText('Spielbildschirm')).toBeInTheDocument()
+  expect(screen.getByText('Versus')).toBeInTheDocument()
   return loadMatch()
 }
 

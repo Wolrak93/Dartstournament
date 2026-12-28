@@ -32,6 +32,7 @@ async function open(settings: Partial<QuickmatchSettings> = {}, visits: string[]
     <MemoryRouter initialEntries={['/quickmatch/play']}>
       <Routes>
         <Route path="/quickmatch/play" element={<QuickmatchScreen />} />
+        <Route path="/quickmatch/versus" element={<p>Versus</p>} />
         <Route path="/quickmatch" element={<p>Setup</p>} />
         <Route path="/" element={<p>Startseite</p>} />
       </Routes>
@@ -367,12 +368,11 @@ describe('leaving', () => {
   )
 
   it('starts a rematch with the other side', async () => {
-    await open({ finish: 'single' }, ['T20', '0', '1 D20'])
+    await open({}, ['T20', '0', '1 D20'])
     await click('Revanche')
-    expect(audio.playGameOn).toHaveBeenCalledTimes(1)
-    expect(visits()).toBe(0)
-    expect(panel('Gast')).toHaveAttribute('aria-current', 'true')
-    expect(screen.getByText(POPUP)).toBeInTheDocument()
+    expect(screen.getByText('Versus')).toBeInTheDocument()
+    expect(loadMatch()).toMatchObject({ firstSide: 1, visits: [] })
+    expect(audio.playGameOn).not.toHaveBeenCalled()
   })
 
   it('leads to the setup without a match', async () => {
