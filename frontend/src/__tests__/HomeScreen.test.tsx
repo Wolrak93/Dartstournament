@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import HomeScreen from '../screens/HomeScreen'
 import { TournamentProvider, useTournament } from '../contexts/TournamentContext'
 import type { Tournament, TournamentStatus } from '../api/types'
+import { saveMatch } from '../quickmatch/storage'
+import { makeQuickmatch } from './quickmatchFixtures'
 
 vi.mock('../api/client', () => ({
   activateTournament: vi.fn(),
@@ -46,7 +48,7 @@ function renderHome(tournaments: Tournament[]) {
       <TournamentProvider>
         <Routes>
           <Route path="/" element={<HomeScreen />} />
-          {['setup', 'standings', 'bracket'].map((name) => (
+          {['setup', 'standings', 'bracket', 'quickmatch', 'quickmatch/play'].map((name) => (
             <Route key={name} path={`/${name}`} element={<Target name={name} />} />
           ))}
         </Routes>
@@ -66,6 +68,30 @@ describe('HomeScreen', () => {
   })
 
   afterEach(() => vi.unstubAllEnvs())
+
+  it('leads to the setup of a quickmatch', async () => {
+    renderHome([])
+    await userEvent.click(screen.getByRole('button', { name: 'Quickmatch' }))
+    expect(screen.getByText(/^quickmatch /)).toBeInTheDocument()
+  })
+
+  it('continues a running quickmatch', async () => {
+    saveMatch(makeQuickmatch({}, ['T20 0 0']))
+    renderHome([])
+    await userEvent.click(screen.getByRole('button', { name: 'Quickmatch fortsetzen' }))
+    expect(screen.getByText(/^quickmatch\/play /)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['without a quickmatch', null],
+    ['after its end', JSON.stringify(makeQuickmatch({}, ['T20 1 D20']))],
+    ['with unreadable data', '{oops'],
+  ])('offers nothing to continue %s', (_name, data) => {
+    if (data !== null) localStorage.setItem('quickmatch', data)
+    renderHome([])
+    expect(screen.getByRole('button', { name: 'Quickmatch' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Quickmatch fortsetzen' })).toBeNull()
+  })
 
   it.each<[TournamentStatus, string]>([
     ['pending', 'setup 2'],

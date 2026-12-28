@@ -1,0 +1,100 @@
+/* Setup of a quickmatch, in addition to SetupScreen.css */
+
+.qm-running {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid #b45309;
+  border-radius: 6px;
+  background: #451a03;
+  color: #fcd34d;
+  font-size: 0.95rem;
+}
+
+.qm-sides,
+.qm-steppers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.qm-side,
+.qm-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #d1d5db;
+}
+
+.qm-side select {
+  min-height: 56px;
+  padding: 0 14px;
+  border: 2px solid #374151;
+  border-radius: 8px;
+  background: #1a1a2e;
+  color: #f3f4f6;
+  font-size: 1.1rem;
+}
+
+.qm-side select:focus-visible {
+  outline: 2px solid #a78bfa;
+}
+
+.qm-slider {
+  margin-top: 20px;
+  font-size: 1.05rem;
+}
+
+.qm-slider input {
+  width: 100%;
+  height: 40px;
+  accent-color: #8b5cf6;
+  cursor: pointer;
+}
+
+.qm-points {
+  max-width: 220px;
+  margin-top: 12px;
+}
+
+.qm-switch {
+  margin-top: 12px;
+}
+
+.qm-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border: 2px solid #374151;
+  border-radius: 8px;
+  background: #1a1a2e;
+}
+
+.qm-stepper-label {
+  flex: 1 1 auto;
+}
+
+.qm-stepper button {
+  width: 48px;
+  height: 48px;
+  border: none;
+  border-radius: 8px;
+  background: #2e1065;
+  color: #ede9fe;
+  font-size: 1.5rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qm-stepper button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.qm-stepper-value {
+  min-width: 2ch;
+  font-size: 1.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
