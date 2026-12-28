@@ -49,10 +49,15 @@ async function click(name: string) {
   await wait()
 }
 
-/** Enters a visit, e.g. "T20 1 D20". */
+/** Enters a visit, e.g. "T20 1 D20". By text, as roles are slow with 60 field buttons. */
 async function enter(darts: string) {
-  for (const label of darts.split(' ')) fireEvent.click(button(label))
-  await click('✓')
+  for (const label of [...darts.split(' '), '✓']) {
+    const target = screen.getByText(label, { selector: 'button' })
+    expect(target).toBeEnabled()
+    expect(target).toBeVisible()
+    fireEvent.click(target)
+  }
+  await wait()
 }
 
 const panel = (name: string) => screen.getByRole('group', { name })
