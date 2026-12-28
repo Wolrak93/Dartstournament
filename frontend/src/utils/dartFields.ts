@@ -43,6 +43,14 @@ export const TRIPLE_ROW: DartField[] = [
   })),
 ]
 
+/** Label of a dart on the buttons, e.g. "T20", "BE" or "0" for a miss. */
+export function dartLabel(value: number, band: string): string {
+  const field = [...SINGLE_ROW, ...DOUBLE_ROW, ...TRIPLE_ROW].find(
+    (candidate) => candidate.band === band && candidate.value === value,
+  )
+  return field?.label ?? String(value)
+}
+
 /** Builds the request for a visit; missing darts count as misses. */
 export function toVisitRequest(
   darts: (DartField | null)[],

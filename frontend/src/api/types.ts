@@ -273,6 +273,11 @@ export interface MatchStateResponse {
   referee_name: string | null
 }
 
+/** Suggestions for a visit in a quickmatch, as in MatchStateResponse. */
+export type QuickmatchAdvice = Pick<MatchStateResponse, 'checkout_plan' | 'finish_plan'> & {
+  checkout_suggestion: { text: string } | null
+}
+
 // ---------------------------------------------------------------------------
 // Rumble
 // ---------------------------------------------------------------------------

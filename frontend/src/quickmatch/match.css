@@ -1,0 +1,58 @@
+/* Match screen of a quickmatch, in addition to ScoreEntryScreen.css */
+
+.qm-entry {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+/* Same sizes as in a tournament match */
+.qm-entry .dart-field-btn {
+  height: clamp(2.6rem, 7vh, 4.5rem);
+  font-size: clamp(0.75rem, 1.2vw, 1.4rem);
+}
+
+.qm-entry .dart-slot-value {
+  font-size: clamp(1.2rem, 4vh, 2.2rem);
+}
+
+.qm-entry .dart-slot-number,
+.qm-entry .dart-slot-pts {
+  font-size: 0.8rem;
+}
+
+.qm-computer {
+  position: absolute;
+  inset: 0;
+}
+
+.qm-bar {
+  justify-content: space-between;
+}
+
+.qm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.qm-menu-btn {
+  padding: 0.3rem 0.9rem;
+  border: 1px solid #2a2a4a;
+  border-radius: 6px;
+  background: #1a1a2e;
+  color: #c5c5ea;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.qm-menu-btn:hover {
+  background: #2a2a4a;
+}
+
+.qm-actions .qm-menu-btn {
+  padding: 0.7rem 1.25rem;
+  font-size: 0.95rem;
+}

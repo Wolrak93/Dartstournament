@@ -180,6 +180,22 @@ describe('API client', () => {
     expect(isLoggedIn()).toBe(false)
   })
 
+  it('sends the situation of a quickmatch', async () => {
+    await client.getQuickmatchAdvice(null, 170, true)
+    fetchMock.mockImplementation(async () => json({ darts: [{ value: 60, band: 'triple' }] }))
+    const darts = await client.throwComputerVisit(40, 501, false)
+
+    const requests = fetchMock.mock.calls.map(([url, init]) => [
+      url.replace(client.API_BASE, ''),
+      JSON.parse(String(init?.body)),
+    ])
+    expect(requests).toEqual([
+      ['/quickmatch/suggestions', { player_id: null, remaining: 170, single_out: true }],
+      ['/quickmatch/computer-visit', { average: 40, remaining: 501, single_out: false }],
+    ])
+    expect(darts).toEqual([{ value: 60, band: 'triple' }])
+  })
+
   it.each([
     ['GET', () => client.getPlayers()],
     ['DELETE of the start page', () => client.deleteTournament(2)],
