@@ -110,7 +110,7 @@ export default function QuickmatchSetupScreen() {
         firstThrow,
       }),
     )
-    navigate('/quickmatch/play')
+    navigate('/quickmatch/versus')
   }
 
   function toggleButton(label: string, isActive: boolean, onClick: () => void) {

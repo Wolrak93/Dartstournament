@@ -112,10 +112,8 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
   }
 
   function handleRematch() {
-    update(rematch(match))
-    setStartedAt(null)
-    setAnnounced(null)
-    playGameOn()
+    saveMatch(rematch(match))
+    navigate('/quickmatch/versus', { replace: true })
   }
 
   function renderPanel(index: SideIndex) {

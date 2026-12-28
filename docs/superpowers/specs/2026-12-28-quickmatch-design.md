@@ -30,6 +30,14 @@ starts from the start page, is entered on the main screen and leaves no traces.
 - Bust, finish and average are the same as in a tournament match: a bust scores 0, darts
   that were not entered are misses, the average is points per visit over the whole match.
 
+**Versus screen** (`/quickmatch/versus`), added after the first version
+- Shown after "Spiel starten" and "Revanche", not when a match is continued.
+- A slanted white line divides a blue and a red half with a neon "VS" in the middle. Each
+  side shows the photo, name and nickname; a silhouette for guests and players without a
+  photo, a robot and the average for the computer.
+- Goes on by itself after four seconds, a tap skips it. No sound; "Game on" and the computer
+  wait for the match screen.
+
 **Match screen** (`/quickmatch/play`)
 - Shows remaining points, sets, legs, averages and both checkout suggestions. Sets are
   hidden if one set wins the match, legs if one leg wins a set.

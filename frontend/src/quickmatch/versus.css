@@ -1,0 +1,241 @@
+/* Versus screen of a quickmatch. The dividing line runs from 62 % of the width at the
+   top to 38 % at the bottom; both halves are cut along it. */
+
+.qm-versus {
+  --blue: #1b84ff;
+  --red: #ff2340;
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #020a0d;
+  color: #fff;
+}
+
+/* ----- Background: glowing dots, brightest next to the letters ----- */
+
+.qm-versus-half {
+  position: absolute;
+  inset: 0;
+}
+
+.qm-versus-half::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle, var(--glow) 0 0.22vmin, transparent 0.3vmin),
+    radial-gradient(ellipse 45% 75% at 50% 50%, color-mix(in srgb, var(--glow) 45%, transparent), transparent);
+  background-size:
+    1.2vmin 1.2vmin,
+    100% 100%;
+  mask-image: radial-gradient(ellipse 48% 85% at 50% 50%, #000 0%, rgb(0 0 0 / 45%) 45%, transparent 100%);
+  animation: qm-versus-pulse 2s ease-in-out infinite alternate;
+}
+
+.qm-versus-half--left {
+  --glow: var(--blue);
+
+  clip-path: polygon(0 0, 62% 0, 38% 100%, 0 100%);
+}
+
+.qm-versus-half--right {
+  --glow: var(--red);
+
+  clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%);
+}
+
+/* White line with a gap for the letters */
+.qm-versus-line {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  clip-path: polygon(
+    calc(62% - 0.15vmin) 0,
+    calc(62% + 0.15vmin) 0,
+    calc(38% + 0.15vmin) 100%,
+    calc(38% - 0.15vmin) 100%
+  );
+  mask-image: linear-gradient(#000 37%, transparent 37% 63%, #000 63%);
+  animation: qm-versus-fade 0.5s ease-out both;
+}
+
+/* ----- Players ----- */
+
+.qm-versus-side {
+  position: absolute;
+  top: 6vh;
+  bottom: 5vh;
+  width: 34%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.qm-versus-side--left {
+  left: 2%;
+  animation: qm-versus-from-left 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.qm-versus-side--right {
+  right: 2%;
+  animation: qm-versus-from-right 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+.qm-versus-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.qm-versus-photo,
+.qm-versus-figure {
+  max-width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+  animation: qm-versus-fade 0.4s ease-out both;
+}
+
+.qm-versus-figure {
+  height: 70%;
+  opacity: 0.85;
+}
+
+.qm-versus-side--left .qm-versus-figure {
+  fill: var(--blue);
+}
+
+.qm-versus-side--right .qm-versus-figure {
+  fill: var(--red);
+}
+
+.qm-versus-name {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 0.15em;
+  font-size: min(5vw, 11vh);
+  font-style: italic;
+  font-weight: 900;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.qm-versus-side--left .qm-versus-name {
+  text-shadow: 0 0 0.35em var(--blue);
+}
+
+.qm-versus-side--right .qm-versus-name {
+  text-shadow: 0 0 0.35em var(--red);
+}
+
+.qm-versus-subtitle {
+  max-width: 100%;
+  overflow: hidden;
+  color: #d5dcea;
+  font-size: min(1.8vw, 4vh);
+  font-style: italic;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ----- Neon letters ----- */
+
+.qm-versus-letters {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  font-family: 'Arial Black', Arial, sans-serif;
+  font-size: min(17vw, 28vh);
+  font-style: italic;
+  font-weight: 900;
+  line-height: 1;
+  animation: qm-versus-hit 0.45s 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.qm-versus-letter {
+  position: absolute;
+  color: transparent;
+  -webkit-text-stroke: 0.035em var(--tube);
+  filter: drop-shadow(0 0 0.03em var(--glow)) drop-shadow(0 0 0.12em var(--glow));
+}
+
+.qm-versus-letter--v {
+  --tube: #d9ecff;
+  --glow: var(--blue);
+
+  transform: translate(-78%, -68%);
+}
+
+.qm-versus-letter--s {
+  --tube: #ffe0e4;
+  --glow: var(--red);
+
+  transform: translate(-28%, -32%);
+}
+
+/* ----- The whole screen leads on ----- */
+
+.qm-versus-skip {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: none;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.qm-versus-skip:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: -6px;
+}
+
+@keyframes qm-versus-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-60%);
+  }
+}
+
+@keyframes qm-versus-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(60%);
+  }
+}
+
+@keyframes qm-versus-hit {
+  from {
+    opacity: 0;
+    transform: scale(3);
+  }
+}
+
+@keyframes qm-versus-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes qm-versus-pulse {
+  from {
+    opacity: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qm-versus *,
+  .qm-versus-half::before {
+    animation: none;
+  }
+}

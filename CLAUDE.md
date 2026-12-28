@@ -84,6 +84,8 @@ titles are never counted automatically.
 - Starting points 101 to 1001, no handicap; legs and sets are "first to"
 - Double-Out, Single-Out or Single-Out after x visits per player and leg
 - The first throw is chosen or drawn and alternates with every leg, also across sets
+- A versus screen (photos, names, neon "VS"; about 4 seconds, a tap skips it) before the
+  match and before a rematch
 - No walk-on, winner song, special events, bets or phones
 - Runs in the browser (localStorage); the backend only calculates checkout suggestions and
   the throws of the computer. Nothing is saved in the database
