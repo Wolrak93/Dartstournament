@@ -23,7 +23,7 @@ export function canCheckout(remaining: number, dartsLeft: number): boolean {
  * same style as the calculated ones: "T20 D20" or "T20 T19 → Rest 40".
  * Returns null if the tables have no entry, e.g. after a bust.
  */
-function tableCheckoutText(
+export function tableCheckoutText(
   remaining: number,
   dartsLeft: number,
   singleOut: boolean,
@@ -48,10 +48,9 @@ function tableCheckoutText(
  * @param pending   - darts already entered, but not confirmed
  */
 export function currentCheckoutText(
-  state: Pick<
-    MatchStateResponse,
-    'checkout_suggestion' | 'checkout_plan' | 'single_out_mode'
-  >,
+  state: Pick<MatchStateResponse, 'checkout_plan' | 'single_out_mode'> & {
+    checkout_suggestion: { text: string } | null
+  },
   remaining: number,
   pending: { total: number; count: number },
 ): string | null {

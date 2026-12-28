@@ -91,10 +91,15 @@ def parse_darts(body: VisitRequest) -> list[Dart]:
 
 
 async def _calculated_suggestions(
-    db: AsyncSession, player_id: int, remaining: int, single_out: bool
+    db: AsyncSession, player_id: int | None, remaining: int, single_out: bool
 ) -> VisitSuggestions | None:
-    """Suggestions for the accuracy of the player, or None if that fails."""
-    profile = await get_throw_profile(db, player_id)
+    """Suggestions for the accuracy of the player, or None if that fails.
+
+    A guest without an id gets the standard values.
+    """
+    profile = None
+    if player_id is not None:
+        profile = await get_throw_profile(db, player_id)
     values = STANDARD_VALUES
     if profile is not None:
         values = ThrowValues(
@@ -104,7 +109,7 @@ async def _calculated_suggestions(
         return await suggest_visit(values, remaining, single_out)
     except Exception:
         # The referee must be able to go on in any case.
-        logger.exception("No calculated checkouts for player %d", player_id)
+        logger.exception("No calculated checkouts for player %s", player_id)
         return None
 
 
@@ -146,7 +151,7 @@ def _other_finishes(calculated: VisitSuggestions, remaining: int) -> PlanTexts:
 
 async def suggest_checkout(
     db: AsyncSession,
-    player_id: int,
+    player_id: int | None,
     remaining: int,
     single_out: bool,
     *,

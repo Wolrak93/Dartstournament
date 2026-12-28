@@ -29,12 +29,14 @@ import type {
   BetSide,
   PendingBullThrow,
   PendingDart,
+  QuickmatchAdvice,
   RumbleState,
   RumbleVisitResult,
 } from './types'
 
 import { getAdminToken, lockAdmin } from '../admin/adminAuth'
 import { expireLogin, getToken } from '../mobile/mobileAuth'
+import type { ThrownDart } from '../quickmatch/engine'
 
 // Defaults to the same-origin /api prefix, which Vite proxies to the backend
 // (see vite.config.ts), so phones only need the address of the frontend.
@@ -293,6 +295,31 @@ export const undoRumbleVisit = (rumbleId: number, knownVisits: number): Promise<
 
 export const endRumbleRefereeRole = (rumbleId: number): Promise<void> =>
   apiSendNoContent('DELETE', `/rumbles/${rumbleId}/referee`)
+
+/** playerId: null for a guest. */
+export const getQuickmatchAdvice = (
+  playerId: number | null,
+  remaining: number,
+  singleOut: boolean,
+): Promise<QuickmatchAdvice> =>
+  apiPost('/quickmatch/suggestions', {
+    player_id: playerId,
+    remaining,
+    single_out: singleOut,
+  })
+
+export const throwComputerVisit = async (
+  average: number,
+  remaining: number,
+  singleOut: boolean,
+): Promise<ThrownDart[]> => {
+  const visit = await apiPost<{ darts: ThrownDart[] }>('/quickmatch/computer-visit', {
+    average,
+    remaining,
+    single_out: singleOut,
+  })
+  return visit.darts
+}
 
 export const deleteTournament = (tournamentId: number): Promise<void> =>
   apiAdmin<void>('DELETE', `/tournaments/${tournamentId}`)

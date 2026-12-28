@@ -27,8 +27,8 @@ from app.services.dartboard import MAX_DART, build_hit_table
 class ThrowValues:
     """Accuracy of a player, see app/models/throw_profile.py."""
 
-    sigma: int
-    strong_sigma: int
+    sigma: float
+    strong_sigma: float
     strong_fields: frozenset[str]
 
 

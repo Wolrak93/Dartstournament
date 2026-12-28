@@ -12,6 +12,8 @@ from functools import cache
 
 import numpy as np
 
+from app.services.match import DartBand
+
 # Numbers clockwise, starting at the top.
 SEGMENTS = (20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5)
 
@@ -76,6 +78,26 @@ def score_points(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         default=number * np.where(in_triple, 3, np.where(in_double, 2, 1)),
     )
     return points, in_double | (radius <= _R_BULLSEYE)
+
+
+def land(x: float, y: float) -> tuple[int, DartBand]:
+    """Value and band of a single dart at a position in mm."""
+    points, is_double = score_points(np.array([x]), np.array([y]))
+    value = int(points[0])
+    radius = float(np.hypot(x, y))
+    if value == 0:
+        band = DartBand.MISS
+    elif radius <= _R_BULLSEYE:
+        band = DartBand.BULLSEYE
+    elif radius <= _R_BULL:
+        band = DartBand.BULL
+    elif is_double[0]:
+        band = DartBand.DOUBLE
+    elif _R_TRIPLE[0] <= radius <= _R_TRIPLE[1]:
+        band = DartBand.TRIPLE
+    else:
+        band = DartBand.SINGLE
+    return value, band
 
 
 @cache

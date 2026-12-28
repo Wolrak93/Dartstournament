@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { DOUBLE_ROW, SINGLE_ROW, TRIPLE_ROW, toVisitRequest } from '../utils/dartFields'
+import { DOUBLE_ROW, SINGLE_ROW, TRIPLE_ROW, dartLabel, toVisitRequest } from '../utils/dartFields'
 
 const field = (label: string) => {
   const found = [...SINGLE_ROW, ...DOUBLE_ROW, ...TRIPLE_ROW].find((f) => f.label === label)
   if (found === undefined) throw new Error(`Unknown field ${label}`)
   return found
 }
+
+it.each([
+  [60, 'triple', 'T20'], [36, 'double', 'D18'], [36, 'triple', 'T12'], [20, 'single', '20'],
+  [25, 'bull', 'B'], [50, 'bullseye', 'BE'], [0, 'miss', '0'],
+])('labels %d in the band "%s" as %s', (value, band, label) => {
+  expect(dartLabel(value, band)).toBe(label)
+})
 
 describe('toVisitRequest', () => {
   it('treats missing darts as misses', () => {

@@ -6,6 +6,8 @@ import ScoreEntryScreen from './screens/ScoreEntryScreen'
 import RumbleScreen from './screens/RumbleScreen'
 import HomeScreen from './screens/HomeScreen'
 import SetupScreen from './screens/SetupScreen'
+import QuickmatchSetupScreen from './quickmatch/QuickmatchSetupScreen'
+import QuickmatchScreen from './quickmatch/QuickmatchScreen'
 import PlayersScreen from './screens/PlayersScreen'
 import StandingsScreen from './screens/StandingsScreen'
 import BracketScreen from './screens/BracketScreen'
@@ -34,8 +36,10 @@ const router = createBrowserRouter([
       { path: '/', element: <HomeScreen /> },
       { path: '/setup', element: <SetupScreen /> },
       { path: '/players', element: <PlayersScreen /> },
+      { path: '/quickmatch', element: <QuickmatchSetupScreen /> },
     ],
   },
+  { path: '/quickmatch/play', element: <QuickmatchScreen /> },
   { path: '/bull-throw/:matchId', element: <BullThrowScreen /> },
   { path: '/score/:matchId', element: <ScoreEntryScreen /> },
   { path: '/rumble/:rumbleId', element: <RumbleScreen /> },

@@ -11,6 +11,8 @@ import {
 import type { Tournament, TournamentStatus } from '../api/types'
 import RenameTournamentDialog from '../components/RenameTournamentDialog'
 import { useTournament } from '../contexts/TournamentContext'
+import { replay } from '../quickmatch/engine'
+import { loadMatch } from '../quickmatch/storage'
 import { defaultTournamentName, formatDate } from '../utils/tournamentName'
 import './HomeScreen.css'
 
@@ -40,6 +42,11 @@ function targetRoute(status: TournamentStatus): string {
   }
 }
 
+function hasRunningQuickmatch(): boolean {
+  const match = loadMatch()
+  return match !== null && replay(match).winner === null
+}
+
 export default function HomeScreen() {
   const navigate = useNavigate()
   const { tournamentId, setTournamentId } = useTournament()
@@ -52,6 +59,7 @@ export default function HomeScreen() {
   const [renaming, setRenaming] = useState<Tournament | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [isChangingPin, setIsChangingPin] = useState(false)
+  const [canContinueQuickmatch] = useState(hasRunningQuickmatch)
 
   useEffect(() => {
     getTournaments()
@@ -125,6 +133,18 @@ export default function HomeScreen() {
       >
         + Neues Turnier erstellen
       </button>
+      <button type="button" className="home-players-btn" onClick={() => navigate('/quickmatch')}>
+        Quickmatch
+      </button>
+      {canContinueQuickmatch && (
+        <button
+          type="button"
+          className="home-players-btn"
+          onClick={() => navigate('/quickmatch/play')}
+        >
+          Quickmatch fortsetzen
+        </button>
+      )}
       <button type="button" className="home-players-btn" onClick={() => navigate('/players')}>
         Spieler verwalten
       </button>
