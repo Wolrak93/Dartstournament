@@ -159,11 +159,10 @@ A test with 27 phone photos of 9 darts found 8 of them; the ninth was hidden beh
 
 - [x] Live test without the app (throwaway script): three cameras on the ring, 100 darts of different players. Result on 2026-12-31: 94 of the first 100 correct, the goal was 95. All wrong darts were marked as unsure, so Joachim decided to build it in anyway
 - [ ] Camera page behind the admin PIN: choose, align and calibrate the three cameras, switch them on and off; the detection runs as a separate program in the background, and swapped or moved cameras are noticed at every start
-- [ ] Detection in the app: darts and the emptied board, assigned to the visits; darts of the next player wait until the visit is confirmed
-- [ ] Entry: the camera fills in the darts on the phone, the main screen (matches and Rumble) and in the quickmatch; unsure darts are yellow and offer the neighbouring fields; the referee corrects and confirms
+- [ ] Entry: darts are assigned to the visits, and those of the next player wait until the visit is confirmed; the camera fills in the darts on the phone, the main screen (matches and Rumble) and in the quickmatch; unsure darts are yellow and offer the neighbouring fields; the referee corrects and confirms
 - [ ] Trial tournament with the cameras
 
-Design: `docs/superpowers/specs/2026-12-31-camera-entry-design.md`
+Design: `docs/superpowers/specs/2026-12-31-camera-entry-design.md`, plan: `docs/superpowers/plans/2026-12-31-camera-entry.md`
 
 Independent of the cameras:
 
