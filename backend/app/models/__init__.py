@@ -1,5 +1,6 @@
 from app.models.admin_access import AdminAccess
 from app.models.bet import Bet
+from app.models.camera_settings import CameraSettings
 from app.models.match import Match, Visit
 from app.models.player import Player
 from app.models.rumble import Rumble, RumbleBet, RumbleParticipant, RumbleVisit
@@ -10,6 +11,7 @@ from app.models.tournament import Tournament, TournamentPlayer
 __all__ = [
     "AdminAccess",
     "Bet",
+    "CameraSettings",
     "Match",
     "Player",
     "Rumble",
