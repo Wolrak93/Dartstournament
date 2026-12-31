@@ -20,7 +20,7 @@ from app.services.camera_process import CameraProcess
 RESTART_DELAY = 2.0  # seconds, like all times here
 MAX_RESTARTS = 3  # in a row
 CRASH_MEMORY = 600.0  # so long without a crash: the next one is the first again
-SETUP_TIME = 15.0  # without any request, the camera page has been closed
+SETUP_TIME = 15.0  # without a request of the setup, the page has been closed
 ANSWER_TIME = 10.0
 
 CAMERAS = 3
@@ -221,7 +221,7 @@ class CameraService:
     # ---- setup ----
 
     def touch(self) -> None:
-        """Somebody uses the cameras: a running setup goes on for a while."""
+        """Somebody works on the setup: if it is running, it goes on for a while."""
         if self._setup_end is not None:
             self._setup_end.cancel()
             loop = asyncio.get_running_loop()

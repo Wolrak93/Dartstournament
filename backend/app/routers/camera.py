@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from app.routers.admin import require_admin
 from app.schemas.camera import (
@@ -17,14 +17,19 @@ from app.schemas.camera import (
 from app.services.camera import camera
 
 
-async def _touch() -> None:
-    camera.touch()
+async def _keep_setup_alive(request: Request) -> None:
+    """Every request does, except the status: the overview asks for it all the time.
+
+    Otherwise a page loaded again during the setup would keep the webcam on.
+    """
+    if not request.url.path.endswith("/status"):
+        camera.touch()
 
 
 router = APIRouter(
     prefix="/camera",
     tags=["camera"],
-    dependencies=[Depends(require_admin), Depends(_touch)],
+    dependencies=[Depends(require_admin), Depends(_keep_setup_alive)],
 )
 
 

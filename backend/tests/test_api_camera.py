@@ -518,11 +518,15 @@ async def test_off_without_a_setup_does_not_disturb(api, service, program, sessi
 async def test_forgotten_setup_ends_by_itself(api, service, program, monkeypatch):
     monkeypatch.setattr(camera_service, "SETUP_TIME", 0.6)
     await set_mode(api, "choose")
-    for _ in range(4):  # requests keep the setup alive
+    for _ in range(4):  # requests of the setup keep it alive
         await asyncio.sleep(0.3)
-        await get_status(api)
+        assert (await api.get("/camera/pictures")).status_code == 200
     assert "off" not in program.received
-    await until(lambda: program.received[-1:] == ["off"])
+    # Only the overview is open, e.g. after the page was loaded again
+    async with asyncio.timeout(5):
+        while program.received[-1] != "off":
+            await get_status(api)
+            await asyncio.sleep(0.1)
 
 
 async def test_forgotten_setup_ends_after_a_crash(api, service, program, monkeypatch):
