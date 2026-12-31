@@ -15,25 +15,18 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from datetime import datetime
-from functools import cache
-from itertools import permutations
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from app.camera.calibration import Camera, calibrate, draw_grid, fit
+from app.camera.calibration import Camera, calibrate, draw_grid
+from app.camera.detection import Detection, EmptyBoard
 from app.camera.devices import Device, DeviceInfo, list_devices
-from app.camera.fields import neighbours
-from app.camera.tracker import Tracker
 
 FEEDS_PER_SECOND = 7  # the limits of the tracker count pictures at this rate
 PICTURES_PER_SECOND = 3
-RETRY = 5.0  # seconds between two attempts to open the cameras or to find the grid
-FIT_TIME = 10.0  # so long somebody may stand in front of the board at the start
-FIT_POINTS, FIT_ERROR = 150, 1.0  # a right calibration has about 300 points, 0.5 mm
-STORE_INTERVAL = 60.0
+RETRY = 5.0  # seconds between two attempts to open the cameras
 END_TIME = 3.0  # a camera driver can block; then the program ends without it
 
 NO_PICTURE = "Erst müssen alle drei Kameras ein Bild liefern."
@@ -42,13 +35,10 @@ CANNOT_OPEN = "Kamera {} lässt sich nicht öffnen. Benutzt sie ein anderes Prog
 logger = logging.getLogger(__name__)
 
 
-def _jpeg(picture: np.ndarray, quality: int = 85) -> bytes:
-    options = [cv2.IMWRITE_JPEG_QUALITY, quality]
-    return cv2.imencode(".jpg", picture, options)[1].tobytes()
-
-
 def _base64(picture: np.ndarray) -> str:
-    return base64.b64encode(_jpeg(picture)).decode()
+    options = [cv2.IMWRITE_JPEG_QUALITY, 85]
+    jpeg = cv2.imencode(".jpg", picture, options)[1].tobytes()
+    return base64.b64encode(jpeg).decode()
 
 
 def _sharpness(picture: np.ndarray) -> float:
@@ -56,22 +46,6 @@ def _sharpness(picture: np.ndarray) -> float:
     h, w = grey.shape
     middle = grey[h // 5 : -h // 5, w // 5 : -w // 5]
     return round(float(cv2.Laplacian(middle, cv2.CV_64F).var()), 1)
-
-
-def _matching_order(
-    pictures: list[np.ndarray], cams: list[Camera]
-) -> tuple[int, ...] | None:
-    """Which picture belongs to each calibration, None if they do not fit."""
-
-    @cache
-    def matches(picture: int, cam: int) -> bool:
-        points, error = fit(pictures[picture], cams[cam])
-        return points >= FIT_POINTS and error < FIT_ERROR
-
-    for order in permutations(range(len(pictures)), len(cams)):
-        if all(matches(picture, cam) for cam, picture in enumerate(order)):
-            return order
-    return None
 
 
 class Worker:
@@ -92,13 +66,12 @@ class Worker:
         self._list_devices = list_devices
         self._open_device = open_device
         self._send = send
-        self._data_dir = data_dir
         self._clock = clock
+        self._empty_board = EmptyBoard(data_dir, clock)
         self._mode = "off"  # off, choose, align, detect
         self._reported = {"state": "off", "cameras": []}
         self._infos: list[DeviceInfo] = []
         self._devices: list[Device | None] = []  # None: could not be opened
-        self._last_stored = -np.inf
         self._reset()
 
     def _reset(self) -> None:
@@ -107,14 +80,10 @@ class Worker:
         self._snapshot: list[np.ndarray] | None = None
         self._blocked: set[int] = set()  # cameras with a reported error
         # Detection
+        self._detection: Detection | None = None
         self._kinds: set[str] = set()
-        self._exposures: list[float] = []
-        self._cams: list[Camera] = []  # one per calibration, their order counts
-        self._tracker: Tracker | None = None
+        self._exposures: list[float] = []  # in the order of the calibrations
         self._next_open = -np.inf
-        self._need_button = False  # no stored picture of the empty board
-        self._compared = False  # the board does not look like the stored picture
-        self._store_now = False
         self._forget_pictures()
 
     def _forget_pictures(self) -> None:
@@ -122,8 +91,6 @@ class Worker:
         self._assigned = False  # the devices are in the order of the calibrations
         self._last: list[np.ndarray] = []
         self._lost_since: float | None = None
-        self._unfit_since: float | None = None
-        self._next_fit = -np.inf
 
     # ---- commands ----
 
@@ -153,7 +120,7 @@ class Worker:
             case "snapshot":
                 self._snapshot = self._setup_pictures()
                 if self._snapshot is not None:
-                    self._send_pictures(self._snapshot)
+                    self._send_pictures(self._snapshot, snapshot=True)
             case "calibrate":
                 self._calibrate(command["camera"], command["clicks"])
             case "detect":
@@ -235,9 +202,7 @@ class Worker:
         except Exception:
             logger.exception("round failed")
             if detecting:
-                # A new tracker starts with the stored empty board, so no other dart
-                # of this visit is reported
-                self._tracker = None
+                self._detection.restart()
                 self._give_up([False] * len(self._infos), now + RETRY)
 
     # ---- setup ----
@@ -254,7 +219,9 @@ class Worker:
         self._send({"type": "error", "text": NO_PICTURE})
         return None
 
-    def _send_pictures(self, pictures: list[np.ndarray | None]) -> None:
+    def _send_pictures(
+        self, pictures: list[np.ndarray | None], snapshot: bool = False
+    ) -> None:
         shown = [
             {
                 "index": info.index,
@@ -266,7 +233,7 @@ class Worker:
             for info, picture in zip(self._infos, pictures)
             if picture is not None
         ]
-        self._send({"type": "pictures", "pictures": shown})
+        self._send({"type": "pictures", "snapshot": snapshot, "pictures": shown})
 
     def _calibrate(self, camera: int, clicks: list[list[float]]) -> None:
         answer = dict.fromkeys(("error", "params", "size", "deviation", "jpeg"))
@@ -296,7 +263,8 @@ class Worker:
         if len(cams) != 3 or len(exposures) != 3:
             raise ValueError("the detection needs three cameras")
         self._kinds = set(command["kinds"])
-        self._cams, self._exposures = cams, exposures
+        self._exposures = exposures
+        self._detection = Detection(cams, self._empty_board, self._send)
         self._mode = "detect"
         self._set_state("starting", [])
 
@@ -315,8 +283,9 @@ class Worker:
             return
         self._last = pictures
         if self._assigned:
-            self._track(pictures)
-        elif now >= self._next_fit:
+            self._detection.feed(pictures)
+            self._show_detection()
+        elif now >= self._detection.next_fit:
             self._assign(pictures, now)
 
     def _open_for_detection(self) -> None:
@@ -340,13 +309,7 @@ class Worker:
     def _without_picture(self, working: list[bool], now: float) -> None:
         if self._lost_since is None:
             self._lost_since = now
-            self._unfit_since = None
-            if self._tracker is not None and self._tracker.empty is not None:
-                self._tracker.hold()
-            elif self._tracker is not None:
-                # Darts can land now: the next picture is not the empty board any more,
-                # even if the button was pressed
-                self._load_reference()
+            self._detection.interrupt()
         if now - self._lost_since >= RETRY:
             self._give_up(working, now)
         elif self._reported["state"] != "starting":  # a camera needs a moment
@@ -354,15 +317,9 @@ class Worker:
 
     def _assign(self, pictures: list[np.ndarray], now: float) -> None:
         """Find out which camera belongs to which calibration."""
-        order = _matching_order(pictures, self._cams)
+        order = self._detection.find_order(pictures, now)
         if order is None:
-            if self._unfit_since is None:
-                self._unfit_since = now
-            if now - self._unfit_since >= FIT_TIME:
-                self._next_fit = now + RETRY
-                self._set_state("recalibrate", [True] * len(pictures))
-            elif self._reported["state"] != "starting":
-                self._set_state("starting", [])
+            self._show_detection()
             return
         for i, device in enumerate(self._devices):
             if i not in order:
@@ -374,110 +331,18 @@ class Worker:
                 device.set_exposure(exposure)
         self._last = []
         self._assigned = True
-        if self._tracker is None:
-            self._tracker = Tracker(self._cams)
-            self._load_reference()
 
-    def _load_reference(self) -> None:
-        """Let the tracker wait for the stored empty board."""
-        reference = [self._read_reference(i, c) for i, c in enumerate(self._cams)]
-        self._need_button = any(picture is None for picture in reference)
-        self._compared = False
-        if not self._need_button:
-            self._tracker.start(reference)
-
-    def _track(self, pictures: list[np.ndarray]) -> None:
-        tracker = self._tracker
-        if not self._need_button:
-            was_restless = tracker.restless
-            event = tracker.feed(pictures)
-            if event == "dart":
-                self._report_dart()
-            elif event == "empty":
-                self._send({"type": "empty"})
-                self._store_reference()
-            elif tracker.empty is None:
-                if was_restless and not tracker.restless:
-                    self._load_reference()  # as after a lost picture
-                elif not tracker.moving and not tracker.window:
-                    self._compared = True
-        if self._need_button:
-            state = "board_unknown"
-        elif tracker.restless:
-            state = "restless"
-        elif tracker.empty is not None:
-            state = "ready"
-        else:
-            state = "board_unknown" if self._compared else "starting"
-        if state != "starting":
-            self._set_state(state, [True] * 3)
-        elif self._reported["state"] != "starting":
-            self._set_state(state, [])
-
-    def _report_dart(self) -> None:
-        hit = self._tracker.hits[-1]
-        dart = {
-            "type": "dart",
-            "field": hit.field,
-            "sure": bool(hit.sure),
-            "neighbours": neighbours(hit.pos),
-        }
-        self._send(dart)
-        logger.info("%s %s", dart, hit.reason)
-        folder = os.environ.get("DARTS_CAMERA_PICTURES")
-        if folder:
-            self._store_dart(Path(folder))
+    def _show_detection(self) -> None:
+        state = self._detection.state
+        # While starting, it is not known yet which cameras are used
+        working = [] if state == "starting" else [True] * len(self._infos)
+        self._set_state(state, working)
 
     def _board_empty(self) -> None:
         # In the other states there is no picture that could show the empty board
         if self._reported["state"] in ("ready", "board_unknown", "restless"):
-            self._tracker.set_empty()
-            self._need_button = False
-            self._compared = self._store_now = True
-            self._set_state("board_unknown", [True] * 3)
-
-    # ---- files ----
-
-    def _reference_path(self, i: int) -> Path:
-        return self._data_dir / f"empty_{i}.png"
-
-    def _read_reference(self, i: int, cam: Camera) -> np.ndarray | None:
-        """None if the file is missing, damaged or of another size."""
-        try:
-            data = np.frombuffer(self._reference_path(i).read_bytes(), np.uint8)
-            picture = cv2.imdecode(data, cv2.IMREAD_COLOR)
-        except (OSError, cv2.error):
-            return None
-        if picture is None or picture.shape[1::-1] != cam.size:
-            return None
-        return picture
-
-    def _store_reference(self) -> None:
-        now = self._clock()
-        if not self._store_now and now - self._last_stored < STORE_INTERVAL:
-            return
-        self._store_now, self._last_stored = False, now
-        try:
-            self._data_dir.mkdir(parents=True, exist_ok=True)
-            for i, picture in enumerate(self._tracker.empty):
-                path = self._reference_path(i)
-                new = path.with_suffix(".tmp")
-                new.write_bytes(cv2.imencode(".png", picture)[1].tobytes())
-                new.replace(path)
-        except OSError:
-            logger.exception("cannot store the empty board")
-
-    def _store_dart(self, folder: Path) -> None:
-        """Pictures before and after the last dart, to examine errors later."""
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
-        try:
-            folder.mkdir(parents=True, exist_ok=True)
-            for name, pictures in zip(("before", "after"), self._tracker.pictures):
-                for i, picture in enumerate(pictures):
-                    path = folder / f"{stamp}_{i + 1}_{name}.jpg"
-                    path.write_bytes(_jpeg(picture, 92))
-        except OSError:
-            logger.exception("cannot store the pictures of a dart")
+            self._detection.set_empty()
+            self._show_detection()
 
 
 def _read_commands(commands: queue.Queue) -> None:

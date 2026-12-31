@@ -554,6 +554,15 @@ def test_align_uses_the_order_of_the_indexes(plain):
     assert [p["index"] for p in pictures] == [3, 1, 2]
 
 
+def test_the_answer_to_snapshot_is_marked(plain):
+    plain.command("align", indexes=[1, 2, 3])
+    plain.run(1)
+    plain.command("snapshot")
+    plain.run(3)
+    marks = [m["snapshot"] for m in plain.messages("pictures")]
+    assert marks == [False, True, False]
+
+
 def test_at_most_three_pictures_per_second(plain):
     plain.command("align", indexes=[1, 2, 3])
     for _ in range(100):
