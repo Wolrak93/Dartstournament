@@ -6,10 +6,15 @@ const CAMERAS = 3
 
 interface ChooseStepProps {
   pictures: CameraPicture[]
+  /** Cameras without a picture for some time */
+  missing: Camera[]
+  /** The cameras are being opened. */
+  isSearching: boolean
   /** In the order of the choice */
   chosen: Camera[]
   onChoose: (cameras: Camera[]) => void
   alerts: ReactNode
+  onSearch: () => void
   onBack: () => void
   onNext: (cameras: Camera[]) => void
 }
@@ -17,9 +22,12 @@ interface ChooseStepProps {
 /** First step of the setup: tap the pictures of the three cameras at the board. */
 export default function ChooseStep({
   pictures,
+  missing,
+  isSearching,
   chosen,
   onChoose,
   alerts,
+  onSearch,
   onBack,
   onNext,
 }: ChooseStepProps) {
@@ -34,12 +42,13 @@ export default function ChooseStep({
     }
   }
 
-  const columns = Math.max(2, Math.ceil(Math.sqrt(pictures.length)))
+  const tiles = pictures.length + missing.length
+  const columns = Math.max(2, Math.ceil(Math.sqrt(tiles)))
 
   return (
     <main className="cam-setup">
       <div className="cam-view">
-        {pictures.length === 0 ? (
+        {tiles === 0 ? (
           <p>Noch kein Bild. Sind die Kameras angeschlossen?</p>
         ) : (
           <div className={`cam-stage cam-stage--${columns}`}>
@@ -59,6 +68,12 @@ export default function ChooseStep({
                 </button>
               )
             })}
+            {missing.map(({ index, name }) => (
+              <figure key={index} className="cam-tile">
+                <p className="cam-no-picture">Kein Bild – benutzt sie ein anderes Programm?</p>
+                <figcaption className="cam-name">{name}</figcaption>
+              </figure>
+            ))}
           </div>
         )}
       </div>
@@ -67,6 +82,14 @@ export default function ChooseStep({
         <h1>Kameras auswählen</h1>
         <p className="cam-instruction">Tippe auf die drei Bilder der Kameras am Dartboard.</p>
         <p>{`${selected.length} von ${CAMERAS} ausgewählt`}</p>
+        <button
+          type="button"
+          className="admin-btn admin-btn--quiet"
+          disabled={isSearching}
+          onClick={onSearch}
+        >
+          Kameras neu suchen
+        </button>
         {alerts}
         <div className="cam-nav">
           <button type="button" className="admin-btn admin-btn--quiet" onClick={onBack}>

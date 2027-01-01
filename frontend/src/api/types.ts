@@ -624,6 +624,8 @@ export type CameraPoint = [x: number, y: number]
 export interface CameraInfo {
   index: number
   name: string
+  // In the order of the calibration; null: not known
+  number: number | null
   // Has a picture
   ok: boolean
 }

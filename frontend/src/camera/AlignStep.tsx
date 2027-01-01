@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { lockCameraExposure } from '../api/client'
 import type { CameraPicture } from '../api/types'
 import type { Camera } from './cameraStatus'
@@ -27,6 +27,14 @@ export default function AlignStep({
 }: AlignStepProps) {
   const [isExposureFixed, setIsExposureFixed] = useState(false)
   const [busy, setBusy] = useState(false)
+  const isMounted = useRef(false)
+
+  useEffect(() => {
+    isMounted.current = true
+    return () => {
+      isMounted.current = false
+    }
+  }, [])
 
   // The last picture of the webcam from the first step can still arrive now.
   const views = cameras.map((camera) => ({
@@ -42,7 +50,7 @@ export default function AlignStep({
       await lockCameraExposure()
       setIsExposureFixed(true)
     } catch (err) {
-      onError(err)
+      if (isMounted.current) onError(err)
     } finally {
       setBusy(false)
     }
@@ -83,6 +91,7 @@ export default function AlignStep({
           Jede Kamera muss das ganze Board zeigen. Stelle die Schärfe so ein, dass der Wert
           möglichst hoch ist.
         </p>
+        <p>Schalte den Lichtring ein, bevor du die Belichtung festlegst.</p>
         <button
           type="button"
           className={`admin-btn${isExposureFixed ? ' admin-btn--quiet' : ''}`}
@@ -94,6 +103,7 @@ export default function AlignStep({
         {isExposureFixed && <p className="cam-done">Die Belichtung ist festgelegt.</p>}
         <p>Danach dürfen sich die Kameras nicht mehr bewegen.</p>
         {alerts}
+        <p className="cam-before-nav">Für den nächsten Schritt muss das Board leer sein.</p>
         <div className="cam-nav">
           <button
             type="button"

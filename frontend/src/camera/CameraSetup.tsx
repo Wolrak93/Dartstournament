@@ -14,6 +14,10 @@ const LIVE_INTERVAL = 400
 const KEEP_ALIVE_INTERVAL = 3000
 // The backend ends a setup without a request for this time, e.g. if the laptop slept.
 const SETUP_TIME = 15_000
+// So long a camera may have no picture, e.g. because it is being opened
+const PICTURE_TIME = 5000
+// If there is no picture at all after this time, there is no camera.
+const SEARCH_TIME = 10_000
 
 const INTERRUPTED = 'Die Einrichtung wurde unterbrochen. Bitte beginne neu.'
 /** Answers of the backend if the setup is no longer running. */
@@ -43,11 +47,18 @@ export default function CameraSetup({ status, onStatus, onBack, onSaved }: Camer
   const [chosen, setChosen] = useState<Camera[]>([])
   const [pictures, setPictures] = useState<CameraPicture[]>([])
   const [highest, setHighest] = useState<Record<number, number>>({})
+  // Cameras without a picture for some time
+  const [missing, setMissing] = useState<Camera[]>([])
+  const [isSearching, setIsSearching] = useState(true)
+  // Before the answer, the status belongs to what the cameras did before.
+  const [isModeAnswered, setIsModeAnswered] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // The setup cannot go on, only begin again.
   const [failure, setFailure] = useState<string | null>(null)
   const hasStarted = useRef(false)
   const lastContact = useRef<number | null>(null)
+  const modeAnswered = useRef<number | null>(null)
+  const missingSince = useRef<Record<number, number>>({})
 
   const handleMode = useEffectEvent(onStatus)
 
@@ -59,7 +70,10 @@ export default function CameraSetup({ status, onStatus, onBack, onSaved }: Camer
       lastContact.current = Date.now()
       requestMode(mode.name, mode.indexes)
         .then((next) => {
-          if (active) handleMode(next)
+          if (!active) return
+          modeAnswered.current = Date.now()
+          setIsModeAnswered(true)
+          handleMode(next)
         })
         .catch((err: unknown) => {
           if (active) setFailure(`Die Kameras konnten nicht starten: ${errorText(err)}`)
@@ -89,6 +103,19 @@ export default function CameraSetup({ status, onStatus, onBack, onSaved }: Camer
       }
       lastContact.current = now
       setPictures(next)
+      const answered = modeAnswered.current
+      const isOpen =
+        !isSearching || (answered !== null && (next.length > 0 || now - answered >= SEARCH_TIME))
+      if (isOpen) setIsSearching(false)
+      // While the cameras are being opened, the status can still be the one from before.
+      const without = (isOpen && status !== null ? status.cameras : []).filter(
+        (camera) => !camera.ok && next.every(({ index }) => index !== camera.index),
+      )
+      const since = missingSince.current
+      missingSince.current = Object.fromEntries(
+        without.map(({ index }) => [index, since[index] ?? now]),
+      )
+      setMissing(without.filter(({ index }) => now - missingSince.current[index] >= PICTURE_TIME))
       setHighest((prev) => {
         const values = { ...prev }
         for (const { index, sharpness } of next) {
@@ -113,11 +140,17 @@ export default function CameraSetup({ status, onStatus, onBack, onSaved }: Camer
     setMode({ name: nextStep, indexes })
     setPictures([])
     setHighest({})
+    setMissing([])
+    missingSince.current = {}
+    setIsSearching(true)
+    setIsModeAnswered(false)
+    modeAnswered.current = null
     setError(null)
     setFailure(null)
   }
 
-  const problem = failure ?? (status?.state === 'stopped' ? `${STATE_TEXTS.stopped}.` : null)
+  const hasStopped = isModeAnswered && status?.state === 'stopped'
+  const problem = failure ?? (hasStopped ? `${STATE_TEXTS.stopped}.` : null)
   if (problem !== null) {
     return (
       <main className="cameras-screen">
@@ -155,9 +188,15 @@ export default function CameraSetup({ status, onStatus, onBack, onSaved }: Camer
     return (
       <ChooseStep
         pictures={pictures}
+        missing={missing}
+        isSearching={isSearching}
         chosen={chosen}
         onChoose={setChosen}
         alerts={alerts}
+        onSearch={() => {
+          setChosen([])
+          start('choose')
+        }}
         onBack={onBack}
         onNext={(cameras) => {
           setChosen(cameras)

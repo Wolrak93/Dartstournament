@@ -18,3 +18,9 @@ export const STATE_TEXTS: Record<CameraState, string> = {
 export function currentError(status: CameraStatus | null): string | null {
   return status?.cameras.some(({ ok }) => !ok) ? status.error : null
 }
+
+/** Why the detection does not run. The backend also keeps errors that are solved. */
+export function detectionError(status: CameraStatus): string | null {
+  const isMissing = status.state === 'no_picture' || (status.enabled && status.state === 'off')
+  return isMissing ? status.error : currentError(status)
+}

@@ -4,7 +4,7 @@ import { getCameraStatus, reportBoardEmpty, setCameraEnabled } from '../api/clie
 import type { CameraState, CameraStatus } from '../api/types'
 import { errorText } from '../mobile/errorText'
 import CameraSetup from './CameraSetup'
-import { currentError, STATE_TEXTS } from './cameraStatus'
+import { detectionError, STATE_TEXTS } from './cameraStatus'
 import { usePolling } from './usePolling'
 import './cameras.css'
 
@@ -65,7 +65,8 @@ export default function CamerasScreen() {
     )
   }
 
-  const cameraError = currentError(status)
+  const cameraError = status && detectionError(status)
+  const needsSetup = status !== null && (!status.calibrated || status.state === 'recalibrate')
   const hasUnsureDart = status?.darts.some(({ sure }) => !sure)
 
   return (
@@ -91,6 +92,9 @@ export default function CamerasScreen() {
           <p className={`cameras-state cameras-state--${status.state}`} role="status">
             {STATE_TEXTS[status.state]}
           </p>
+          {status.state === 'recalibrate' && (
+            <p>Ist der Lichtring an und die Sicht frei? Sonst bitte die Kameras neu einrichten.</p>
+          )}
           {cameraError !== null && (
             <p className="admin-error" role="alert">
               {cameraError}
@@ -121,7 +125,7 @@ export default function CamerasScreen() {
             </button>
             <button
               type="button"
-              className={`admin-btn${status.calibrated ? ' admin-btn--quiet' : ''}`}
+              className={`admin-btn${needsSetup ? '' : ' admin-btn--quiet'}`}
               disabled={busy}
               onClick={() => {
                 setActionError(null)
@@ -137,9 +141,9 @@ export default function CamerasScreen() {
 
           {status.cameras.length > 0 && (
             <ul className="cameras-list" aria-label="Kameras">
-              {status.cameras.map(({ index, name, ok }) => (
+              {status.cameras.map(({ index, name, number, ok }) => (
                 <li key={index}>
-                  <strong>{name}</strong>
+                  <strong>{number === null ? name : `${number} · ${name}`}</strong>
                   <span className={ok ? 'cameras-ok' : 'cameras-missing'}>
                     {ok ? 'Bild da' : 'kein Bild'}
                   </span>

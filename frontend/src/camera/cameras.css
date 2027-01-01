@@ -280,6 +280,12 @@
   place-items: center;
 }
 
+.cam-no-picture {
+  padding: 0 16px;
+  color: #fca5a5;
+  text-align: center;
+}
+
 button.cam-tile {
   cursor: pointer;
 }
@@ -402,6 +408,14 @@ button.cam-tile {
   display: flex;
   gap: 12px;
   margin-top: auto;
+}
+
+.cam-before-nav {
+  margin-top: auto;
+}
+
+.cam-before-nav + .cam-nav {
+  margin-top: 0;
 }
 
 .cam-nav .admin-btn {
