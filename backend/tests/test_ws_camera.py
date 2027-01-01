@@ -374,6 +374,31 @@ def test_two_devices_take_over_from_each_other(cameras, connect):
         assert other.sees() == ELSEWHERE
 
 
+@pytest.mark.parametrize("opened", [False, True])
+def test_visits_confirmed_without_the_cameras_get_no_darts(cameras, connect, opened):
+    """During an outage, or by another device before it was taken over."""
+    phone, screen = connect("phone"), connect("screen")
+    phone.enter()
+    cameras.send(dart("1"), {"type": "empty"}, dart("2"), {"type": "empty"}, dart("3"))
+    device = screen if opened else phone
+    device.enter(opened=opened, visit=2)
+    assert device.sees() == ("ready", 2, [])
+    cameras.send(dart("4"), {"type": "empty"}, dart("5"))
+    assert device.sees() == ("ready", 2, ["5"])
+    device.enter(opened=False, visit=1)
+    assert device.sees() == ("ready", 1, [])
+
+
+def test_quickmatch_jumps_over_the_visit_of_the_computer(cameras, connect):
+    screen = connect("screen")
+    screen.enter(game="quickmatch:a")
+    cameras.send(dart("1"), {"type": "empty"}, dart("2"))
+    screen.enter(game="quickmatch:a", visit=2)
+    assert screen.sees() == ("ready", 2, ["2"])
+    screen.enter(opened=False, game="quickmatch:a", visit=0)
+    assert screen.sees() == ("ready", 0, ["1"])
+
+
 def test_without_cameras_nobody_is_told_of_the_other_device(cameras, connect):
     phone, screen = connect("phone"), connect("screen")
     phone.enter()

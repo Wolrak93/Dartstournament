@@ -56,15 +56,22 @@ class CameraVisits:
             return self._assigned[visit]
         return self._waiting[0] if self._waiting else None
 
-    def enter(self, game: str, leg: int, visit: int) -> None:
-        """visit: number of visits of the leg that were already recorded."""
+    def enter(self, game: str, leg: int, visit: int, *, may_skip: bool = False) -> None:
+        """visit: number of visits of the leg that were already recorded.
+
+        may_skip: numbers that were never entered are visits without camera darts, e.g.
+            of the computer. Otherwise, they were confirmed during an outage.
+        """
         old, self._entry = self._entry, (game, leg, visit)
         if old is None or old[:2] != (game, leg):
             self._assigned = {}
             self._waiting = []
             self._close()
         elif visit > old[2]:
-            if old[2] not in self._assigned:
+            skipped = range(old[2] + 1, visit)
+            if not may_skip and any(n not in self._assigned for n in skipped):
+                self._lose_track(range(old[2], visit))
+            elif old[2] not in self._assigned:
                 self._confirm(old[2])
         elif visit < old[2]:
             # Missing numbers were recorded before the backend was started: the
@@ -77,6 +84,13 @@ class CameraVisits:
         self._assigned[visit] = confirmed
         if confirmed is self._open:
             self._close()
+
+    def _lose_track(self, numbers: range) -> None:
+        """Nobody knows which of the waiting visits belong to these numbers."""
+        for number in numbers:
+            self._assigned.setdefault(number, None)
+        self._waiting = []
+        self._close()
 
     def _close(self) -> None:
         """The open visit gets no more darts."""

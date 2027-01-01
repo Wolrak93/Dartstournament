@@ -21,8 +21,14 @@ def throw(v: CameraVisits, *thrown: str) -> None:
         v.dart(field, True, ["20"])
 
 
-def enter(v: CameraVisits, visit: int, leg: int = 1, game: str = "match:1") -> None:
-    v.enter(game, leg, visit)
+def enter(
+    v: CameraVisits,
+    visit: int,
+    leg: int = 1,
+    game: str = "match:1",
+    may_skip: bool = False,
+) -> None:
+    v.enter(game, leg, visit, may_skip=may_skip)
 
 
 # ---- visits in order ----
@@ -184,12 +190,67 @@ def test_numbers_jump_against_the_computer(v):
     throw(v, "T20")
     v.emptied()
     shown = []
-    enter(v, 2)
+    enter(v, 2, may_skip=True)
     throw(v, "5")
     for visit in (2, 0, 2):
-        enter(v, visit)
+        enter(v, visit, may_skip=True)
         shown.append(fields(v))
     assert shown == [["5"], ["T20"], ["5"]]
+
+
+def test_several_visits_confirmed_during_an_outage(v):
+    """Otherwise all later darts of the leg would appear one visit late."""
+    enter(v, 0)
+    throw(v, "1")
+    v.emptied()
+    enter(v, 1)
+    for field in ("2", "3"):
+        throw(v, field)
+        v.emptied()
+    throw(v, "4")
+    enter(v, 3)
+    assert fields(v) == []
+    throw(v, "5")  # still the same visit in the board
+    assert fields(v) == []
+    v.emptied()
+    throw(v, "6")
+    shown = [fields(v)]
+    for visit in (2, 1, 0, 3):
+        enter(v, visit)
+        shown.append(fields(v))
+    assert shown == [["6"], [], [], ["1"], ["6"]]
+
+
+def test_several_visits_confirmed_while_the_board_is_empty(v):
+    enter(v, 0)
+    for field in ("1", "2"):
+        throw(v, field)
+        v.emptied()
+    enter(v, 2)
+    assert fields(v) == []
+    throw(v, "3")
+    assert fields(v) == ["3"]
+
+
+def test_jump_over_known_visits_only(v):
+    """After a correction, or with an outdated number, nothing is missing."""
+    for visit, field in enumerate(("1", "2", "3", "4")):
+        enter(v, visit)
+        throw(v, field)
+        if visit < 3:
+            v.emptied()
+    enter(v, 1)
+    enter(v, 3)
+    throw(v, "5")
+    assert fields(v) == ["4", "5"]
+    enter(v, 1)
+    enter(v, 4)  # from a known visit over an unknown one
+    assert fields(v) == []
+    shown = []
+    for visit in (3, 2, 1):
+        enter(v, visit)
+        shown.append(fields(v))
+    assert shown == [[], ["3"], ["2"]]
 
 
 def test_outdated_number_of_a_phone_that_wakes_up(v):

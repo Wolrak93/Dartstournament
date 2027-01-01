@@ -398,7 +398,9 @@ class CameraService:
         if opened or self._owner is None:
             self._owner = client
         if self.is_owner(client):
-            self._visits.enter(game, leg, visit)
+            # Only there, the number also counts the visits of the computer
+            may_skip = game.startswith("quickmatch:")
+            self._visits.enter(game, leg, visit, may_skip=may_skip)
         self._tell_clients()
 
     def is_owner(self, client: str | None) -> bool:
