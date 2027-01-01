@@ -43,11 +43,18 @@ export const TRIPLE_ROW: DartField[] = [
   })),
 ]
 
+const ALL_FIELDS = [...SINGLE_ROW, ...DOUBLE_ROW, ...TRIPLE_ROW]
+
+/** The field of a label on the buttons, e.g. of a dart reported by the cameras. */
+export function fieldByLabel(label: string): DartField {
+  const field = ALL_FIELDS.find((candidate) => candidate.label === label)
+  if (field === undefined) throw new Error(`Unknown field ${label}`)
+  return field
+}
+
 /** Label of a dart on the buttons, e.g. "T20", "BE" or "0" for a miss. */
 export function dartLabel(value: number, band: string): string {
-  const field = [...SINGLE_ROW, ...DOUBLE_ROW, ...TRIPLE_ROW].find(
-    (candidate) => candidate.band === band && candidate.value === value,
-  )
+  const field = ALL_FIELDS.find((candidate) => candidate.band === band && candidate.value === value)
   return field?.label ?? String(value)
 }
 

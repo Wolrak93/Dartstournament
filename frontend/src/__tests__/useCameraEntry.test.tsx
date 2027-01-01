@@ -1,0 +1,279 @@
+import { act, renderHook } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useCameraEntry } from '../camera/useCameraEntry'
+
+class FakeWebSocket {
+  static instances: FakeWebSocket[] = []
+  onopen: (() => void) | null = null
+  onmessage: ((ev: { data: string }) => void) | null = null
+  onclose: (() => void) | null = null
+  onerror: (() => void) | null = null
+  url: string
+  sent: Record<string, unknown>[] = []
+  isClosed = false
+
+  constructor(url: string) {
+    this.url = url
+    FakeWebSocket.instances.push(this)
+  }
+
+  send(text: string) {
+    this.sent.push(JSON.parse(text) as Record<string, unknown>)
+  }
+
+  close() {
+    // onclose is driven by the tests.
+    this.isClosed = true
+  }
+}
+
+type Entry = Parameters<typeof useCameraEntry>[0]
+
+const FIRST: Entry = { game: 'match:12', leg: 1, visit: 0 }
+const T20 = { id: 1798805349106, field: 'T20', sure: true, neighbours: ['20'] }
+
+const socket = (index = 0) => FakeWebSocket.instances[index]
+const open = (index = 0) => act(() => socket(index).onopen?.())
+
+const answer = (entry: Entry, darts = [T20], state = 'ready', index = 0) =>
+  act(() => {
+    const data = { state, game: null, leg: null, visit: null, ...entry, darts }
+    socket(index).onmessage?.({ data: JSON.stringify({ type: 'camera', data }) })
+  })
+
+const reconnect = () => {
+  act(() => socket(0).onclose?.())
+  act(() => vi.advanceTimersByTime(3000))
+}
+
+const render = (entry: Entry, wrapper?: typeof StrictMode) =>
+  renderHook((props: { entry: Entry }) => useCameraEntry(props.entry), {
+    initialProps: { entry },
+    wrapper,
+  })
+
+const entryMessage = (opened: boolean, entry: Entry) => ({
+  type: 'entry',
+  client: expect.any(String),
+  opened,
+  ...entry,
+})
+
+describe('useCameraEntry', () => {
+  beforeEach(() => {
+    FakeWebSocket.instances = []
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('is off until the backend says otherwise', () => {
+    const { result } = render(FIRST)
+    expect(socket().url).toMatch(/\/ws\/camera$/)
+    expect(result.current).toMatchObject({ state: 'off', isOn: false, darts: [] })
+  })
+
+  it.each([
+    ['off', false],
+    ['elsewhere', false],
+    ['starting', true],
+    ['ready', true],
+    ['stopped', true],
+  ])('reports the state %s', (state, isOn) => {
+    const { result } = render(FIRST)
+    open()
+    answer(FIRST, [], state)
+    expect(result.current).toMatchObject({ state, isOn })
+  })
+
+  it('opens the entry once the connection is there', () => {
+    render(FIRST)
+    expect(socket().sent).toEqual([])
+    open()
+    expect(socket().sent).toEqual([entryMessage(true, FIRST)])
+  })
+
+  it('goes on with the next visit and a new leg without opening again', () => {
+    const { rerender } = render(FIRST)
+    open()
+    rerender({ entry: { ...FIRST!, visit: 1 } })
+    rerender({ entry: { ...FIRST!, leg: 2 } })
+    expect(socket().sent.slice(1)).toEqual([
+      entryMessage(false, { ...FIRST!, visit: 1 }),
+      entryMessage(false, { ...FIRST!, leg: 2 }),
+    ])
+  })
+
+  it('sends nothing for the same entry in a new object', () => {
+    const { rerender } = render(FIRST)
+    open()
+    rerender({ entry: { ...FIRST! } })
+    expect(socket().sent).toHaveLength(1)
+  })
+
+  it('opens another game', () => {
+    const { rerender } = render(FIRST)
+    open()
+    const other = { game: 'rumble:3', leg: 1, visit: 0 }
+    rerender({ entry: other })
+    expect(socket().sent[1]).toEqual(entryMessage(true, other))
+  })
+
+  it('sends no entry without one and opens it when it appears', () => {
+    const { result, rerender } = render(null)
+    open()
+    answer(null)
+    expect(socket().sent).toEqual([])
+    expect(result.current.darts).toEqual([])
+    rerender({ entry: FIRST })
+    rerender({ entry: null })
+    rerender({ entry: FIRST })
+    expect(socket().sent).toEqual([entryMessage(true, FIRST), entryMessage(true, FIRST)])
+  })
+
+  it('uses the same client id for every entry of the page', () => {
+    render(FIRST)
+    render(FIRST)
+    open(0)
+    open(1)
+    expect(socket(0).sent[0].client).toBe(socket(1).sent[0].client)
+    expect(socket(0).sent[0].client).not.toBe('')
+  })
+
+  it('does not need a secure context for the client id', async () => {
+    // Phones open the page with http, where crypto.randomUUID does not exist.
+    vi.stubGlobal('crypto', {})
+    vi.resetModules()
+    const module = await import('../camera/useCameraEntry')
+    renderHook(() => module.useCameraEntry(FIRST))
+    open()
+    expect(socket().sent[0].client).not.toBe('')
+  })
+
+  it('gives the darts of the current visit only', () => {
+    const { result, rerender } = render(FIRST)
+    open()
+    answer(FIRST)
+    expect(result.current.darts).toEqual([T20])
+    const next = { ...FIRST!, visit: 1 }
+    rerender({ entry: next })
+    expect(result.current.darts).toEqual([])
+    answer(FIRST)
+    expect(result.current.darts).toEqual([])
+    answer(next)
+    expect(result.current.darts).toEqual([T20])
+  })
+
+  it.each([
+    ['game', { game: 'match:13' }],
+    ['leg', { leg: 2 }],
+    ['visit', { visit: 1 }],
+  ])('ignores the darts of another %s', (_, other) => {
+    const { result } = render(FIRST)
+    open()
+    answer({ ...FIRST!, ...other })
+    expect(result.current.darts).toEqual([])
+  })
+
+  it('waits for a new answer after going back to a visit', () => {
+    const { result, rerender } = render(FIRST)
+    open()
+    answer(FIRST)
+    rerender({ entry: { ...FIRST!, visit: 1 } })
+    rerender({ entry: FIRST })
+    expect(result.current.darts).toEqual([])
+  })
+
+  it('keeps state and darts while the connection is lost and enters again', () => {
+    const { result } = render(FIRST)
+    open()
+    answer(FIRST)
+    act(() => socket().onclose?.())
+    expect(result.current).toMatchObject({ state: 'ready', darts: [T20] })
+    act(() => vi.advanceTimersByTime(2999))
+    expect(FakeWebSocket.instances).toHaveLength(1)
+    act(() => vi.advanceTimersByTime(1))
+    open(1)
+    expect(socket(1).sent).toEqual([entryMessage(false, FIRST)])
+  })
+
+  it('sends only the newest visit after a reconnect', () => {
+    const { rerender } = render(FIRST)
+    open()
+    act(() => socket().onclose?.())
+    rerender({ entry: { ...FIRST!, visit: 1 } })
+    rerender({ entry: { ...FIRST!, visit: 2 } })
+    act(() => vi.advanceTimersByTime(3000))
+    open(1)
+    expect(socket(0).sent).toHaveLength(1)
+    expect(socket(1).sent).toEqual([entryMessage(false, { ...FIRST!, visit: 2 })])
+  })
+
+  it('still opens a game that was opened while the connection was lost', () => {
+    const { rerender } = render(FIRST)
+    open()
+    act(() => socket().onclose?.())
+    const other = { game: 'match:13', leg: 1, visit: 0 }
+    rerender({ entry: other })
+    act(() => vi.advanceTimersByTime(3000))
+    open(1)
+    expect(socket(1).sent).toEqual([entryMessage(true, other)])
+  })
+
+  it('reports a deleted dart and an empty board', () => {
+    const { result } = render(FIRST)
+    open()
+    act(() => {
+      result.current.removeDart(T20.id)
+      result.current.reportEmpty()
+    })
+    expect(socket().sent.slice(1)).toEqual([
+      { type: 'remove', dart: T20.id },
+      { type: 'board_empty' },
+    ])
+  })
+
+  it('drops deletions and reports while the connection is lost', () => {
+    const { result } = render(FIRST)
+    open()
+    act(() => socket().onclose?.())
+    act(() => {
+      result.current.removeDart(T20.id)
+      result.current.reportEmpty()
+    })
+    act(() => vi.advanceTimersByTime(3000))
+    open(1)
+    expect(socket(0).sent).toHaveLength(1)
+    expect(socket(1).sent).toEqual([entryMessage(false, FIRST)])
+  })
+
+  it('opens the entry once with the double effects of StrictMode', () => {
+    render(FIRST, StrictMode)
+    expect(FakeWebSocket.instances).toHaveLength(2)
+    expect(socket(0).isClosed).toBe(true)
+    open(0)
+    open(1)
+    expect(socket(0).sent).toEqual([])
+    expect(socket(1).sent).toEqual([entryMessage(true, FIRST)])
+  })
+
+  it('stays closed after the page has been left', () => {
+    const { unmount } = render(FIRST)
+    open()
+    unmount()
+    expect(socket().isClosed).toBe(true)
+    reconnect()
+    expect(FakeWebSocket.instances).toHaveLength(1)
+  })
+
+  it('ignores other messages', () => {
+    const { result } = render(FIRST)
+    open()
+    act(() => socket().onmessage?.({ data: '{"type": "pong"}' }))
+    expect(result.current.state).toBe('off')
+  })
+})
