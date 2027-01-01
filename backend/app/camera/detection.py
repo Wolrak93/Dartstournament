@@ -137,7 +137,9 @@ class Detection:
             if now - self._unfit_since >= FIT_TIME:
                 self.state = "recalibrate"
                 self.next_fit = now + FIT_RETRY
-        elif self._tracker is None:
+            return None
+        self._unfit_since = None
+        if self._tracker is None:
             self._tracker = Tracker(self._cams)
             self._load_empty_board()
         return order
@@ -153,12 +155,18 @@ class Detection:
             self.state = "board_unknown"
         elif self._tracker.empty is not None:
             self.state = "ready"
+        elif (
+            self._unfit_since is not None
+            and self._clock() - self._unfit_since >= FIT_TIME
+        ):
+            self.state = "recalibrate"  # the checks for the button go on
         else:
             self.state = "board_unknown" if self._compared else "starting"
 
     def set_empty(self) -> None:
         """The next still picture that shows the whole board is the empty board."""
         self._next_check = -np.inf
+        self._unfit_since = None
         self._tracker.set_empty(self._can_be_empty)
         self._need_button = False
         self._compared = self._store_now = True
@@ -169,13 +177,19 @@ class Detection:
         if self._clock() < self._next_check:
             return False
         answer = all(shows_board(p, c) for p, c in zip(pictures, self._cams))
-        self._next_check = self._clock() + CHECK_INTERVAL
+        now = self._clock()
+        self._next_check = now + CHECK_INTERVAL
+        if answer:
+            self._unfit_since = None
+        elif self._unfit_since is None:
+            self._unfit_since = now
         return answer
 
     def _load_empty_board(self) -> None:
         """Let the tracker wait for the stored empty board."""
         stored = self._empty_board.load(self._cams)
         self._need_button = stored is None
+        self._unfit_since = None
         self._compared = False
         if stored is not None:
             self._tracker.start(stored)

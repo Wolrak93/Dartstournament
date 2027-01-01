@@ -320,6 +320,63 @@ def test_the_picture_for_the_button_is_checked_once_a_second(bench, monkeypatch)
     assert min(b - a for a, b in zip(checks, checks[1:])) >= 1
 
 
+def test_the_button_cannot_find_the_board_of_a_bumped_camera(new_bench, sim):
+    bench = new_bench
+    bench.detect()
+
+    def bumped():
+        first, *others = bench.board()
+        return [np.roll(first, 4, 1), *others]
+
+    bench.hardware.read = bumped
+    bench.command("board_empty")
+    bench.run(9 * FEEDS_PER_SECOND)
+    assert bench.states[-1] == "board_unknown"
+    bench.run(3 * FEEDS_PER_SECOND)
+    assert bench.states[-1] == "recalibrate" and bench.events == []
+    assert list(bench.data_dir.iterdir()) == []
+    bench.hardware.read = bench.board
+    bench.run(2 * CHANGE)
+    assert bench.states[-1] == "ready" and bench.events == ["empty"]
+    throw(bench, sim, T20)
+    assert bench.fields == ["T20"]
+
+
+def test_a_short_cover_after_the_button_needs_no_calibration(bench):
+    bench.detect()
+    for _ in range(2):  # the second time starts from the beginning
+        bench.hardware.read = lambda: [cover(p) for p in bench.board()]
+        bench.command("board_empty")
+        bench.run(8 * FEEDS_PER_SECOND)
+        assert bench.states[-1] == "board_unknown"
+        bench.hardware.read = bench.board
+        bench.run(2 * CHANGE)
+        assert bench.states[-1] == "ready"
+    assert "recalibrate" not in bench.states
+
+
+def test_found_again_after_a_loss_it_waits_for_the_empty_board(bench, sim):
+    """The time without a fitting picture is over when the cameras are assigned."""
+    sim.throw(T20)
+    bench.detect()
+    bench.hardware.lost = {2}
+    bench.run(1)
+    bench.now += 5
+    bench.run(2)
+    bench.hardware.lost = set()
+    bench.hardware.read = lambda: [cover(p) for p in bench.board()]
+    bench.run(3)
+    bench.now += 10
+    bench.run(1)
+    assert bench.states[-1] == "recalibrate"
+    bench.hardware.read = bench.board
+    bench.now += 5
+    bench.run(START)
+    assert bench.states[-1] == "board_unknown"
+    pull(bench, sim)
+    assert bench.states[-1] == "ready"
+
+
 @pytest.mark.parametrize("damage", ["half", "nothing in it", "other size"])
 def test_unreadable_reference_counts_as_missing(bench, damage):
     path = bench.data_dir / "empty_1.png"
