@@ -5,7 +5,7 @@ import type { QuickmatchAdvice } from '../api/types'
 import QuickmatchScreen from '../quickmatch/QuickmatchScreen'
 import type { QuickmatchSettings } from '../quickmatch/engine'
 import { loadMatch, saveMatch } from '../quickmatch/storage'
-import { dart, passLock, report, sentEntries, switchOn } from './fakeCamera'
+import { acceptAgain, dart, passLock, report, sentEntries, switchOn } from './fakeCamera'
 import { COMPUTER, GUEST, LARS, makeQuickmatch, visit } from './quickmatchFixtures'
 
 vi.mock('../api/client', () => ({
@@ -374,6 +374,24 @@ describe('with cameras', () => {
     await click('✓')
     expect(visits()).toBe(2)
     expect(panel('Gast')).toHaveTextContent('82')
+  })
+
+  it('shows a dart once that was typed before the connection proved dead', async () => {
+    await open()
+    switchOn()
+    await wait(1000)
+    await click('T20')
+    await wait(6999)
+    expect(screen.getByText('Kamera bereit')).toBeInTheDocument()
+    await wait(1)
+    expect(
+      screen.getByText('Keine Verbindung zur Kamera – bitte von Hand eingeben'),
+    ).toBeInTheDocument()
+    acceptAgain([dart(1, 'T20')])
+    expect(screen.getByText('Kamera bereit')).toBeInTheDocument()
+    expect(slots()).toEqual(['Dart 1: T20', 'Dart 2: leer', 'Dart 3: leer'])
+    report([dart(1, 'T20'), dart(2, '5')])
+    expect(slots()[1]).toBe('Dart 2: 5')
   })
 
   it('goes back to the last visit of a finished match', async () => {

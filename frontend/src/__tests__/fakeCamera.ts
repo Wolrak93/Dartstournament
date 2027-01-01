@@ -85,6 +85,13 @@ export function switchOn(darts: CameraDart[] = [], state: CameraState = 'ready')
   report(darts, state)
 }
 
+/** Accepts the connection that replaces a lost one. */
+export function acceptAgain(darts: CameraDart[]) {
+  act(() => socket().onopen?.())
+  report([], 'ready', NO_ENTRY)
+  report(darts)
+}
+
 /** Ends the connection. The result connects again, without waiting for 3 s. */
 export function disconnect(): (darts: CameraDart[]) => void {
   let connect = () => {}
@@ -96,8 +103,6 @@ export function disconnect(): (darts: CameraDart[]) => void {
   timer.mockRestore()
   return (darts) => {
     act(() => connect())
-    act(() => socket().onopen?.())
-    report([], 'ready', NO_ENTRY)
-    report(darts)
+    acceptAgain(darts)
   }
 }

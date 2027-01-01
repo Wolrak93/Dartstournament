@@ -16,7 +16,7 @@ interface Props {
   state?: CameraState
   disabled?: boolean
   visit?: number
-  isConnected?: boolean
+  missingSince?: number | null
 }
 
 /** Shows what the parent was told last. */
@@ -25,7 +25,7 @@ function Entry({
   state = 'ready',
   disabled = false,
   visit = 0,
-  isConnected = true,
+  missingSince = null,
 }: Props) {
   const [text, setText] = useState('0 in 0')
   return (
@@ -33,7 +33,15 @@ function Entry({
       <p data-testid="reported">{text}</p>
       <CameraFieldSelector
         key={visit}
-        camera={{ state, isOn: true, isConnected, darts, removeDart, reportEmpty }}
+        camera={{
+          state,
+          isOn: true,
+          isConnected: missingSince === null,
+          missingSince,
+          darts,
+          removeDart,
+          reportEmpty,
+        }}
         onConfirm={onConfirm}
         onDartsChange={(total, count) => setText(`${total} in ${count}`)}
         disabled={disabled}
@@ -140,7 +148,7 @@ describe('CameraFieldSelector', () => {
   it('does not fill in darts again that were corrected or typed during an outage', async () => {
     const landed = [dart(1, '1'), dart(2, '5')]
     const { rerender } = render(<Entry darts={landed.slice(0, 1)} />)
-    rerender(<Entry darts={landed.slice(0, 1)} isConnected={false} />)
+    rerender(<Entry darts={landed.slice(0, 1)} missingSince={performance.now()} />)
     expect(
       screen.getByText('Keine Verbindung zur Kamera – bitte von Hand eingeben'),
     ).toBeInTheDocument()
@@ -151,6 +159,24 @@ describe('CameraFieldSelector', () => {
     expect(slots()).toEqual(['Dart 1: T20', 'Dart 2: leer', 'Dart 3: leer'])
     rerender(<Entry darts={[...landed, dart(3, '19')]} />)
     expect(slots()).toEqual(['Dart 1: T20', 'Dart 2: 19', 'Dart 3: leer'])
+  })
+
+  it('counts darts typed before the outage was noticed, but not before the last message', async () => {
+    const { rerender } = render(<Entry darts={[]} />)
+    await click('1')
+    passLock(10)
+    const lastMessage = performance.now()
+    rerender(<Entry darts={[]} missingSince={lastMessage} />)
+    rerender(<Entry darts={[dart(1, 'T20')]} />)
+    expect(slots()).toEqual(['Dart 1: 1', 'Dart 2: T20', 'Dart 3: leer'])
+    passLock(10)
+    await click('5')
+    rerender(<Entry darts={[dart(1, 'T20')]} missingSince={lastMessage + 5} />)
+    rerender(<Entry darts={[dart(1, 'T20'), dart(2, '5')]} />)
+    expect(slots()).toEqual(['Dart 1: 1', 'Dart 2: T20', 'Dart 3: 5'])
+    await click('Dart 1: 1')
+    await click('DEL')
+    expect(slots()).toEqual(['Dart 1: T20', 'Dart 2: 5', 'Dart 3: leer'])
   })
 
   it('shows the state of the cameras', async () => {
@@ -208,7 +234,7 @@ describe('CameraFieldSelector', () => {
     it.each<[string, Props]>([
       ['another state', { darts: [], state: 'board_unknown' }],
       ['the next visit', { darts: [], visit: 1 }],
-      ['a lost connection', { darts: [], isConnected: false }],
+      ['a lost connection', { darts: [], missingSince: 0 }],
     ])('forgets the question with %s', async (_, props) => {
       const { rerender } = render(<Entry darts={[]} />)
       await click('Board ist leer')

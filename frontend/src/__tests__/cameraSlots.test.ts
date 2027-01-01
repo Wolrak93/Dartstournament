@@ -6,6 +6,7 @@ import {
   remove,
   select,
   skip,
+  typedSince,
   unsureCount,
   type CameraDart,
   type Slots,
@@ -20,7 +21,8 @@ const dart = (id: number, field: string, sure = true, neighbours: string[] = [])
 })
 
 const labels = (state: Slots) => state.slots.map((slot) => slot.field.label)
-const pick = (state: Slots, label: string) => choose(state, fieldByLabel(label))
+const pick = (state: Slots, label: string, time = 0) =>
+  choose(state, fieldByLabel(label), time)
 
 const THREE = [dart(1, 'T20'), dart(2, '5'), dart(3, 'D18')]
 const FOUR = [...THREE, dart(4, 'BE')]
@@ -122,6 +124,22 @@ describe('skip', () => {
     const state = receive(NO_SLOTS, THREE)
     expect(skip(state, THREE)).toBe(state)
     expect(labels(skip(state, FOUR))).toEqual(['T20', '5', 'D18'])
+  })
+})
+
+describe('typedSince', () => {
+  const camera = receive(NO_SLOTS, [dart(1, 'T20')])
+
+  it.each<[string, Slots, boolean]>([
+    ['nothing', NO_SLOTS, false],
+    ['a camera dart', camera, false],
+    ['a dart typed before', pick(camera, '5', 9), false],
+    ['a dart typed then', pick(camera, '5', 10), true],
+    ['a dart typed before and corrected then', pick(select(pick(camera, '5', 9), 1), '1', 11), true],
+    ['a camera dart corrected then', pick(select(camera, 0), 'T1', 11), true],
+    ['a dart typed and deleted', remove(pick(camera, '5', 11), 1), false],
+  ])('looks at the darts in the slots: %s', (_, state, expected) => {
+    expect(typedSince(state, 10)).toBe(expected)
   })
 })
 

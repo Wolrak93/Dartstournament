@@ -361,6 +361,173 @@ describe('useCameraEntry', () => {
     expect(FakeWebSocket.instances).toHaveLength(1)
   })
 
+  describe('a dead connection', () => {
+    const PING = { type: 'ping' }
+    const pings = (index = 0) => socket(index).sent.filter(({ type }) => type === 'ping').length
+    const pong = (index = 0) => act(() => socket(index).onmessage?.({ data: '{"type": "pong"}' }))
+    const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+    const show = (isVisible: boolean) =>
+      act(() => {
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(
+          isVisible ? 'visible' : 'hidden',
+        )
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+    const start = (wrapper?: typeof StrictMode) => {
+      const view = render(FIRST, wrapper)
+      const index = FakeWebSocket.instances.length - 1
+      open(index)
+      answer(FIRST, [T20], 'ready', index)
+      return view
+    }
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('is noticed without an answer to the ping, and replaced at once', () => {
+      const { result } = start()
+      pass(4999)
+      expect(pings()).toBe(0)
+      pass(1)
+      expect(socket().sent.at(-1)).toEqual(PING)
+      pass(2999)
+      expect(result.current.isConnected).toBe(true)
+      expect(FakeWebSocket.instances).toHaveLength(1)
+      pass(1)
+      expect(result.current).toMatchObject({ isConnected: false, darts: [T20] })
+      expect(socket().isClosed).toBe(true)
+      expect(FakeWebSocket.instances).toHaveLength(2)
+      open(1)
+      expect(socket(1).sent).toEqual([entryMessage(false, FIRST)])
+      answer(FIRST, [T20], 'ready', 1)
+      expect(result.current.isConnected).toBe(true)
+      pass(5000)
+      expect([pings(0), pings(1)]).toEqual([1, 1])
+    })
+
+    it('is not assumed while messages arrive', () => {
+      const { result } = start()
+      for (let round = 1; round <= 4; round += 1) {
+        pass(round === 1 ? 5000 : 2001)
+        expect(pings()).toBe(round)
+        pass(2999)
+        if (round % 2 === 0) pong()
+        else answer(FIRST)
+      }
+      pass(2000)
+      expect(result.current.isConnected).toBe(true)
+      expect(FakeWebSocket.instances).toHaveLength(1)
+    })
+
+    it('has no effect any more with its late events', () => {
+      const { result } = start()
+      pass(8000)
+      open(1)
+      answer(FIRST, [], 'ready', 1)
+      open(0)
+      answer(FIRST, [T20], 'stopped', 0)
+      act(() => socket(0).onclose?.())
+      pass(3000)
+      expect(result.current).toMatchObject({ state: 'ready', isConnected: true, darts: [] })
+      expect(FakeWebSocket.instances).toHaveLength(2)
+      act(() => result.current.reportEmpty())
+      expect(socket(1).sent.at(-1)).toEqual({ type: 'board_empty' })
+    })
+
+    it('is looked for at once when the page is visible again', () => {
+      const { result } = start()
+      show(false)
+      expect(pings()).toBe(0)
+      show(true)
+      expect(pings()).toBe(1)
+      pass(2999)
+      expect(result.current.isConnected).toBe(true)
+      pass(1)
+      expect(result.current.isConnected).toBe(false)
+      expect(FakeWebSocket.instances).toHaveLength(2)
+    })
+
+    it('is replaced at once when the page is visible again', () => {
+      start()
+      act(() => socket().onclose?.())
+      show(false)
+      expect(FakeWebSocket.instances).toHaveLength(1)
+      show(true)
+      expect(FakeWebSocket.instances).toHaveLength(2)
+      pass(3000)
+      expect(FakeWebSocket.instances).toHaveLength(2) // not once more by the timer
+    })
+
+    it('is not assumed because of a timer in a hidden page', () => {
+      const { result } = start()
+      pass(5000)
+      show(false)
+      pass(3000)
+      expect(result.current.isConnected).toBe(true)
+      pass(1000)
+      show(true)
+      pass(2999)
+      expect(result.current.isConnected).toBe(true)
+      pong()
+      pass(1)
+      expect(result.current.isConnected).toBe(true)
+      expect(FakeWebSocket.instances).toHaveLength(1)
+    })
+
+    it('is not assumed because of a timer that a sleeping device has delayed', () => {
+      const { result } = start()
+      pass(5000)
+      vi.setSystemTime(Date.now() + 60_000)
+      pass(3000) // the answer can still wait behind this timer
+      expect(result.current.isConnected).toBe(true)
+      expect(pings()).toBe(2)
+      pass(3000)
+      expect(result.current.isConnected).toBe(false)
+    })
+
+    it('hides darts since its last message', () => {
+      const { result } = start()
+      expect(result.current.missingSince).toBeNull()
+      pass(1000)
+      pong()
+      const last = performance.now()
+      pass(4000 + 3000)
+      expect(result.current.missingSince).toBe(last)
+      // The next one does not get an answer either
+      open(1)
+      pass(1000)
+      act(() => socket(1).onclose?.())
+      expect(result.current.missingSince).toBe(last)
+      pass(3000)
+      open(2)
+      answer(FIRST, [T20], 'ready', 2)
+      expect(result.current.missingSince).toBeNull()
+    })
+
+    it('is replaced only once with the double effects of StrictMode', () => {
+      start(StrictMode)
+      expect(FakeWebSocket.instances).toHaveLength(2)
+      pass(8000)
+      expect([pings(0), pings(1)]).toEqual([0, 1])
+      expect(FakeWebSocket.instances).toHaveLength(3)
+    })
+
+    it.each<[string, () => void]>([
+      ['a connection', () => undefined],
+      ['a ping without an answer', () => pass(5000)],
+      ['a lost connection', () => act(() => socket().onclose?.())],
+    ])('leaves no timer behind after %s', (_, happen) => {
+      const { unmount } = start()
+      happen()
+      unmount()
+      expect(vi.getTimerCount()).toBe(0)
+      const sent = socket().sent.length
+      show(true)
+      expect(socket().sent).toHaveLength(sent)
+      expect(FakeWebSocket.instances).toHaveLength(1)
+    })
+  })
+
   it('ignores other messages', () => {
     const { result } = render(FIRST)
     open()

@@ -13,6 +13,8 @@ export interface Slot {
   isUnsure: boolean
   // Nearest first
   neighbours: DartField[]
+  // Time of the last entry by hand
+  typedAt?: number
 }
 
 export interface Slots {
@@ -57,14 +59,19 @@ export function skip(state: Slots, darts: CameraDart[]): Slots {
   return skipped.length === 0 ? state : { ...state, seen: [...state.seen, ...skipped] }
 }
 
+/** Whether a dart is in a slot that was entered or changed by hand since then. */
+export function typedSince(state: Slots, time: number): boolean {
+  return state.slots.some(({ typedAt }) => typedAt !== undefined && typedAt >= time)
+}
+
 /** A field entered by hand: replaces the selected slot, otherwise fills the next one. */
-export function choose(state: Slots, field: DartField): Slots {
+export function choose(state: Slots, field: DartField, time: number): Slots {
   if (state.active >= MAX_SLOTS) return state
   const old = state.slots[state.active]
   const slot: Slot =
     old === undefined
-      ? { field, cameraId: null, isUnsure: false, neighbours: [] }
-      : { ...old, field, isUnsure: false }
+      ? { field, cameraId: null, isUnsure: false, neighbours: [], typedAt: time }
+      : { ...old, field, isUnsure: false, typedAt: time }
   const slots = [...state.slots]
   slots[state.active] = slot
   return { ...state, slots, active: slots.length }

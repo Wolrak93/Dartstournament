@@ -897,6 +897,15 @@ describe('RefereePage', () => {
       expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: 5', 'Dart 3: leer'])
     })
 
+    it('fills in the darts of an outage if the typed ones were deleted again', async () => {
+      await open()
+      const connect = disconnect()
+      await tap('5')
+      await tap('Löschen')
+      connect([dart(1, 'T20')])
+      expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: leer', 'Dart 3: leer'])
+    })
+
     it('fills in the darts of an outage if nothing was typed', async () => {
       await open([dart(1, '1')])
       const connect = disconnect()
