@@ -143,6 +143,32 @@ cd backend
 uv run python scripts/reset_admin_pin.py
 ```
 
+## Cameras
+
+Optional: three USB cameras on the light ring recognise the darts. Without them, everything
+works as before.
+
+1. Connect the three cameras to the laptop, if necessary through one USB hub.
+2. Close every other program that uses a camera (e.g. Teams, the Windows camera app):
+   only one program at a time can open a camera.
+3. Open "Kameras" on the start page, then "Kameras einrichten":
+   1. Tap the pictures of the three cameras at the board, not the webcam of the laptop.
+   2. Turn the cameras until each one shows the whole board, and focus them until the
+      value is as high as possible. Switch on the light ring before "Belichtung festlegen".
+      From now on, the cameras must not move.
+   3. Empty the board. For each camera, click the four wires named on the page, each at
+      the outer edge of the double ring. Accept the grid only if it lies exactly on the
+      wires.
+4. The cameras are now switched on. Empty the board and tap "Board ist leer" if the page
+   asks for it. Then throw some darts and compare the fields on the page with the board.
+
+The setup survives a restart of the app. Repeat it if a camera was moved or the page says
+"Bitte neu kalibrieren". If the setup page is closed or the laptop sleeps for more than 15
+seconds, an unfinished setup is dropped.
+
+The backend runs the cameras in a program of its own and stores pictures of the empty
+board in `backend/camera_data/`.
+
 ## Phone Access (Same Network)
 
 1. Start the frontend so that it accepts connections from the network:
