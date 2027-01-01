@@ -53,6 +53,9 @@ For development, also install the test tools and the linter (pytest, ruff):
 uv sync --extra dev
 ```
 
+After an update, run `uv sync` again (`uv run` also does it by itself). The first start
+after the update with the cameras needs internet once, because OpenCV is downloaded.
+
 ## Frontend Setup
 
 ```bash
@@ -132,7 +135,8 @@ Main screen: `http://localhost:5173`
 
 ### Admin PIN
 
-The start page, "Neues Turnier" and the player management are protected by an admin PIN.
+The start page, "Neues Turnier", the player management, the setup of a quickmatch and the
+camera page are protected by an admin PIN.
 The first visitor sets it, so open the start page right after the installation. The
 browser then stays unlocked for 24 hours; "Sperren" ends that at once.
 
@@ -142,6 +146,34 @@ A forgotten PIN can be removed on the PC. The start page then asks for a new one
 cd backend
 uv run python scripts/reset_admin_pin.py
 ```
+
+## Cameras
+
+Optional: three USB cameras on the light ring recognise the darts. Without them, everything
+works as before.
+
+1. Connect the three cameras to the laptop, if necessary through one USB hub.
+2. Close every other program that uses a camera (e.g. Teams, the Windows camera app):
+   only one program at a time can open a camera.
+3. Open "Kameras" on the start page, then "Kameras einrichten":
+   1. Tap the pictures of the three cameras at the board, not the webcam of the laptop.
+   2. Turn the cameras until each one shows the whole board, and focus them until the
+      value is as high as possible. Switch on the light ring before "Belichtung festlegen".
+      From now on, the cameras must not move.
+   3. Empty the board. For each camera, click the four wires named on the page, each at
+      the outer edge of the double ring. Accept the grid only if it lies exactly on the
+      wires.
+4. The cameras are now switched on. Empty the board and tap "Board ist leer" if the page
+   asks for it. Then throw some darts and compare the fields on the page with the board.
+
+The setup survives a restart of the app. If the page says "Bitte neu kalibrieren", first
+check that the light ring is on and that nothing blocks the view of the cameras; the
+detection then goes on by itself. Otherwise, or if a camera was moved, repeat the setup.
+If the setup page is closed or the laptop sleeps for more than 15 seconds, an unfinished
+setup is dropped.
+
+The backend runs the cameras in a program of its own and stores pictures of the empty
+board in `backend/camera_data/`.
 
 ## Phone Access (Same Network)
 

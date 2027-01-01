@@ -25,6 +25,9 @@ user_input/
 *.db
 *.sqlite
 
+# Pictures of the empty board
+camera_data/
+
 # OS
 .DS_Store
 Thumbs.db

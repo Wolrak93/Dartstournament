@@ -17,11 +17,11 @@ from app.services.match import DartBand
 # Numbers clockwise, starting at the top.
 SEGMENTS = (20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5)
 
-# Official radii in mm
-_R_BULLSEYE = 6.35
-_R_BULL = 15.9
-_R_TRIPLE = (99.0, 107.0)
-_R_DOUBLE = (162.0, 170.0)
+# Official radii in mm: bullseye, bull, then the two wires of triple and double ring
+RINGS = (6.35, 15.9, 99.0, 107.0, 162.0, 170.0)
+_R_BULLSEYE, _R_BULL = RINGS[:2]
+_R_TRIPLE = RINGS[2:4]
+_R_DOUBLE = RINGS[4:]
 
 MAX_DART = 60
 BULL = "Bull"

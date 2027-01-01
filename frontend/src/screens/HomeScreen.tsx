@@ -148,6 +148,9 @@ export default function HomeScreen() {
       <button type="button" className="home-players-btn" onClick={() => navigate('/players')}>
         Spieler verwalten
       </button>
+      <button type="button" className="home-players-btn" onClick={() => navigate('/cameras')}>
+        Kameras
+      </button>
 
       {loadError && (
         <p className="home-error" role="alert">

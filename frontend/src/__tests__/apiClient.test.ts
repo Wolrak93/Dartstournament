@@ -69,6 +69,26 @@ describe('API client', () => {
     [() => client.cloneTournament(2), 'POST', '/tournaments/2/clone'],
     [() => client.renameTournament(2, 'Finale'), 'PATCH', '/tournaments/2', { name: 'Finale' }],
     [() => client.deleteTournament(2), 'DELETE', '/tournaments/2'],
+    [() => client.getCameraStatus(), 'GET', '/camera/status'],
+    [() => client.getCameraPictures(), 'GET', '/camera/pictures'],
+    [() => client.setCameraMode('off'), 'POST', '/camera/mode', { mode: 'off' }],
+    [
+      () => client.setCameraMode('align', [1, 2, 3]),
+      'POST',
+      '/camera/mode',
+      { mode: 'align', indexes: [1, 2, 3] },
+    ],
+    [() => client.lockCameraExposure(), 'POST', '/camera/exposure'],
+    [() => client.takeCameraSnapshot(), 'POST', '/camera/snapshot'],
+    [
+      () => client.calibrateCamera(0, [[640, 360]]),
+      'POST',
+      '/camera/calibrate',
+      { camera: 0, clicks: [[640, 360]] },
+    ],
+    [() => client.saveCameraCalibration(), 'PUT', '/camera/calibration'],
+    [() => client.setCameraEnabled(true), 'PUT', '/camera/enabled', { enabled: true }],
+    [() => client.reportBoardEmpty(), 'POST', '/camera/board-empty'],
   ]
 
   const phone: [() => Promise<unknown>, string, string, unknown?][] = [

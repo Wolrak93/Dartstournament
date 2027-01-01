@@ -11,6 +11,8 @@ dependencies = [
     "websockets>=13.0",
     "pyjwt>=2.13.0",
     "numpy>=2.5.5",
+    "opencv-python-headless>=5.1",
+    "cv2-enumerate-cameras>=1.4",
 ]
 
 [project.optional-dependencies]

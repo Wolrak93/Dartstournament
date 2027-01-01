@@ -601,3 +601,69 @@ export interface MobileBettingResponse extends BettingOverview {
   // Payout of the own system stake
   my_rumble_winnings: number | null
 }
+
+// ---------------------------------------------------------------------------
+// Cameras
+// ---------------------------------------------------------------------------
+
+export type CameraState =
+  | 'off'
+  | 'starting'
+  | 'board_unknown'
+  | 'ready'
+  | 'no_picture'
+  | 'restless'
+  | 'recalibrate'
+  | 'stopped'
+
+export type CameraMode = 'choose' | 'align' | 'off'
+
+/** Position in the 1280x720 picture of a camera. */
+export type CameraPoint = [x: number, y: number]
+
+export interface CameraInfo {
+  index: number
+  name: string
+  // In the order of the calibration; null: not known
+  number: number | null
+  // Has a picture
+  ok: boolean
+}
+
+export interface CameraDart {
+  // T20, B, BE or 0
+  field: string
+  sure: boolean
+  // Nearest first
+  neighbours: string[]
+}
+
+export interface CameraStatus {
+  enabled: boolean
+  calibrated: boolean
+  state: CameraState
+  cameras: CameraInfo[]
+  // The last error; it stays after the problem is solved
+  error: string | null
+  // Since the last empty board
+  darts: CameraDart[]
+}
+
+export interface CameraPicture {
+  index: number
+  name: string
+  // USB vendor and product
+  kind: string
+  // Base64
+  jpeg: string
+  sharpness: number
+}
+
+export interface CameraCalibration {
+  // The clicks did not fit
+  error: string | null
+  // In mm
+  deviation: number | null
+  // The picture with the grid, base64
+  jpeg: string | null
+}

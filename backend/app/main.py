@@ -13,6 +13,7 @@ from app.exceptions import AppError
 from app.routers import (
     admin,
     betting,
+    camera,
     matches,
     mobile,
     players,
@@ -24,12 +25,15 @@ from app.routers import (
     ws,
 )
 from app.services import media
+from app.services.camera import camera as camera_service
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    await camera_service.start()
     yield
+    await camera_service.stop()
 
 
 app = FastAPI(title="Backsberger Open", version="0.1.0", lifespan=lifespan)
@@ -79,6 +83,7 @@ app.include_router(throw_profiles.router)
 app.include_router(referee.router)
 app.include_router(rumble.router)
 app.include_router(quickmatch.router)
+app.include_router(camera.router)
 
 
 # ---------------------------------------------------------------------------

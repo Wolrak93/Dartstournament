@@ -48,7 +48,14 @@ function renderHome(tournaments: Tournament[]) {
       <TournamentProvider>
         <Routes>
           <Route path="/" element={<HomeScreen />} />
-          {['setup', 'standings', 'bracket', 'quickmatch', 'quickmatch/play'].map((name) => (
+          {[
+            'setup',
+            'standings',
+            'bracket',
+            'quickmatch',
+            'quickmatch/play',
+            'cameras',
+          ].map((name) => (
             <Route key={name} path={`/${name}`} element={<Target name={name} />} />
           ))}
         </Routes>
@@ -73,6 +80,12 @@ describe('HomeScreen', () => {
     renderHome([])
     await userEvent.click(screen.getByRole('button', { name: 'Quickmatch' }))
     expect(screen.getByText(/^quickmatch /)).toBeInTheDocument()
+  })
+
+  it('leads to the cameras', async () => {
+    renderHome([])
+    await userEvent.click(screen.getByRole('button', { name: 'Kameras' }))
+    expect(screen.getByText(/^cameras /)).toBeInTheDocument()
   })
 
   it('continues a running quickmatch', async () => {
