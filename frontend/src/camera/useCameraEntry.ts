@@ -57,6 +57,10 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
   const entryRef = useRef<Visit | null>(null)
   // The backend still has to learn that this entry was opened, not only reconnected
   const isOpeningRef = useRef(false)
+  // Deleted darts of this game. A remove sent while the connection is down or dead is
+  // lost, so they are sent again on a new connection; doing it twice does no harm.
+  const removedRef = useRef<{ game: string | null; darts: number[] }>({ game: null, darts: [] })
+  const isResendDueRef = useRef(false)
 
   const send = useCallback((message: object) => {
     socketRef.current?.send(JSON.stringify(message))
@@ -67,6 +71,11 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
     const opened = isOpeningRef.current
     send({ type: 'entry', client: CLIENT_ID, opened, ...entryRef.current })
     isOpeningRef.current = false
+    // Only after the entry: the backend ignores a remove from a client without one
+    if (isResendDueRef.current) {
+      isResendDueRef.current = false
+      removedRef.current.darts.forEach((dart) => send({ type: 'remove', dart }))
+    }
   }, [send])
 
   useEffect(() => {
@@ -79,6 +88,7 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
     if (previous?.game === game && previous.leg === leg && previous.visit === visit) return
     entryRef.current = { game, leg, visit }
     if (previous?.game !== game) isOpeningRef.current = true
+    if (removedRef.current.game !== game) removedRef.current = { game, darts: [] }
     sendEntry()
   }, [game, leg, visit, sendEntry])
 
@@ -93,6 +103,7 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
       ws.onopen = () => {
         if (cancelled) return
         socketRef.current = ws
+        isResendDueRef.current = true
         sendEntry()
       }
 
@@ -123,7 +134,13 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
     }
   }, [sendEntry])
 
-  const removeDart = useCallback((id: number) => send({ type: 'remove', dart: id }), [send])
+  const removeDart = useCallback(
+    (id: number) => {
+      removedRef.current.darts.push(id)
+      send({ type: 'remove', dart: id })
+    },
+    [send],
+  )
   const reportEmpty = useCallback(() => send({ type: 'board_empty' }), [send])
 
   const isAnswer = data.game === game && data.leg === leg && data.visit === visit

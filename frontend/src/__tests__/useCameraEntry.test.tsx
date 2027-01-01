@@ -237,7 +237,9 @@ describe('useCameraEntry', () => {
     ])
   })
 
-  it('drops deletions and reports while the connection is lost', () => {
+  const remove = { type: 'remove', dart: T20.id }
+
+  it('sends a dart deleted while disconnected after the entry, but no empty board', () => {
     const { result } = render(FIRST)
     open()
     act(() => socket().onclose?.())
@@ -248,7 +250,42 @@ describe('useCameraEntry', () => {
     act(() => vi.advanceTimersByTime(3000))
     open(1)
     expect(socket(0).sent).toHaveLength(1)
-    expect(socket(1).sent).toEqual([entryMessage(false, FIRST)])
+    expect(socket(1).sent).toEqual([entryMessage(false, FIRST), remove])
+  })
+
+  it('sends a deletion again that may have gone into a dead connection', () => {
+    const { result, rerender } = render(FIRST)
+    open()
+    act(() => result.current.removeDart(T20.id))
+    const next = { ...FIRST!, visit: 1 }
+    rerender({ entry: next })
+    expect(socket().sent.slice(1)).toEqual([remove, entryMessage(false, next)])
+    reconnect()
+    open(1)
+    expect(socket(1).sent).toEqual([entryMessage(false, next), remove])
+  })
+
+  it('keeps a deletion until the entry can be sent', () => {
+    const { result, rerender } = render(FIRST)
+    open()
+    act(() => result.current.removeDart(T20.id))
+    rerender({ entry: null })
+    reconnect()
+    open(1)
+    expect(socket(1).sent).toEqual([])
+    rerender({ entry: FIRST })
+    expect(socket(1).sent).toEqual([entryMessage(true, FIRST), remove])
+  })
+
+  it('forgets the deletions when another game starts', () => {
+    const { result, rerender } = render(FIRST)
+    open()
+    act(() => result.current.removeDart(T20.id))
+    const other = { game: 'match:13', leg: 1, visit: 0 }
+    rerender({ entry: other })
+    reconnect()
+    open(1)
+    expect(socket(1).sent).toEqual([entryMessage(false, other)])
   })
 
   it('opens the entry once with the double effects of StrictMode', () => {
