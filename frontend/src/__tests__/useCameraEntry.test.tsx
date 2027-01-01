@@ -361,6 +361,77 @@ describe('useCameraEntry', () => {
     expect(FakeWebSocket.instances).toHaveLength(1)
   })
 
+  describe('the cameras used by another device', () => {
+    const entries = (index = 0) => socket(index).sent.filter(({ type }) => type === 'entry')
+
+    it('are taken over with the current entry', () => {
+      const { result, rerender } = render(FIRST)
+      open()
+      answer(FIRST)
+      answer(null, [], 'elsewhere')
+      const next = { ...FIRST!, visit: 1 }
+      rerender({ entry: next })
+      answer(null, [], 'elsewhere')
+      expect(result.current).toMatchObject({ state: 'elsewhere', isOn: false, darts: [] })
+      act(() => result.current.takeOver())
+      expect(socket().sent.at(-1)).toEqual(entryMessage(true, next))
+      answer(next)
+      expect(result.current).toMatchObject({ state: 'ready', isOn: true, darts: [T20] })
+      // Back at the other device, and here again
+      answer(null, [], 'elsewhere')
+      act(() => result.current.takeOver())
+      answer(next)
+      expect(result.current.state).toBe('ready')
+      expect(entries().map(({ opened }) => opened)).toEqual([true, false, true, true])
+      reconnect()
+      open(1)
+      expect(socket(1).sent).toEqual([entryMessage(false, next)])
+    })
+
+    it('are taken over after the reconnect if the connection is lost', () => {
+      const { result } = render(FIRST)
+      open()
+      answer(null, [], 'elsewhere')
+      act(() => socket().onclose?.())
+      act(() => result.current.takeOver())
+      act(() => vi.advanceTimersByTime(3000))
+      open(1)
+      expect(socket(1).sent).toEqual([entryMessage(true, FIRST)])
+    })
+
+    it('are not taken over without an entry', () => {
+      const { result } = render(null)
+      open()
+      act(() => result.current.takeOver())
+      expect(socket().sent).toEqual([])
+    })
+
+    it('send no darts to this one', () => {
+      const { result } = render(FIRST)
+      open()
+      vi.advanceTimersByTime(100)
+      answer(null, [], 'elsewhere')
+      const since = performance.now()
+      vi.advanceTimersByTime(100)
+      answer(null, [], 'elsewhere')
+      expect(result.current).toMatchObject({ isConnected: true, missingSince: since })
+      answer(FIRST)
+      expect(result.current.missingSince).toBeNull()
+    })
+
+    it('are expected here as soon as this device opens an entry', () => {
+      const { result, rerender } = render(FIRST)
+      open()
+      answer(FIRST)
+      rerender({ entry: null })
+      answer(null, [], 'elsewhere')
+      rerender({ entry: FIRST })
+      expect(result.current.state).toBe('starting')
+      answer(FIRST)
+      expect(result.current.state).toBe('ready')
+    })
+  })
+
   describe('a dead connection', () => {
     const PING = { type: 'ping' }
     const pings = (index = 0) => socket(index).sent.filter(({ type }) => type === 'ping').length

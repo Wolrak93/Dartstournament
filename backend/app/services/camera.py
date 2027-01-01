@@ -416,7 +416,10 @@ class CameraService:
         else:
             game = leg = visit = None
             darts = []
-        elsewhere = client is not None and not self.is_owner(client)
+        # Without the cameras, no device is told of another one
+        elsewhere = (
+            client is not None and not self.is_owner(client) and self.state != "off"
+        )
         return {
             "state": "elsewhere" if elsewhere else self.state,
             "game": game,

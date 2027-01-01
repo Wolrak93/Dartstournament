@@ -73,6 +73,14 @@ export function report(
   act(() => socket().onmessage?.({ data: JSON.stringify({ type: 'camera', data }) }))
 }
 
+/** The page without the line of the cameras */
+export function withoutCameraLine(container: HTMLElement): string {
+  const copy = container.cloneNode(true) as HTMLElement
+  const line = copy.querySelector('.camera-status')
+  ;(line?.closest('.camera-bar') ?? line)?.remove()
+  return copy.innerHTML
+}
+
 /** The confirm button ignores taps for a moment. Needs a fake clock for `performance`. */
 export const passLock = (ms = 700) => act(() => vi.advanceTimersByTime(ms))
 

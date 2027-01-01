@@ -6,7 +6,7 @@ import ScoreEntryScreen from '../screens/ScoreEntryScreen'
 import { TournamentProvider } from '../contexts/TournamentContext'
 import type { MatchRead, MatchStateResponse, Player, VisitResponse } from '../api/types'
 import { splitTotal } from '../utils/dartUtils'
-import { dart, passLock, report, sentEntries, switchOn } from './fakeCamera'
+import { dart, passLock, report, sentEntries, switchOn, withoutCameraLine } from './fakeCamera'
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -924,10 +924,22 @@ describe('ScoreEntryScreen', () => {
       const before = container.innerHTML
       switchOn([], state)
       report([dart(1, 'T20')], state)
-      expect(container.innerHTML).toBe(before)
+      expect(state === 'off' ? container.innerHTML : withoutCameraLine(container)).toBe(before)
       await click('T19')
       report([dart(1, 'T20')], state)
       expect(slots()).toEqual(['Dart 1: T19', 'Dart 2: leer', 'Dart 3: leer'])
+    })
+
+    it('takes the cameras over from another device', async () => {
+      renderScoreEntry()
+      await waitForLoaded()
+      switchOn([], 'elsewhere')
+      expect(screen.getByText('Kamera wird an einem anderen Gerät benutzt')).toBeInTheDocument()
+      await click('Hier benutzen')
+      expect(sentEntries()).toEqual(['match:1 1 0 opened', 'match:1 1 0 opened'])
+      report([dart(1, 'T20')])
+      expect(screen.queryByText('Kamera wird an einem anderen Gerät benutzt')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Dart 1: T20' })).toBeInTheDocument()
     })
 
     it('fills in the darts, and score and checkout follow', async () => {
@@ -1088,6 +1100,7 @@ describe('ScoreEntryScreen', () => {
       switchOn([], 'elsewhere')
       expect(sentEntries()).toEqual([])
       expect(screen.queryByText('Kamera bereit')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Hier benutzen' })).toBeNull()
 
       const takeOver = async () => {
         vi.mocked(endRefereeRole).mockResolvedValue()

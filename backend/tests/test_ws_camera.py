@@ -362,6 +362,33 @@ def test_the_entry_opened_last_gets_the_darts(cameras, connect):
     assert screen.sees() == ELSEWHERE
 
 
+def test_two_devices_take_over_from_each_other(cameras, connect):
+    devices = [connect("phone"), connect("screen")]
+    for visit in range(4):
+        device, other = devices[visit % 2], devices[1 - visit % 2]
+        device.enter(visit=visit)
+        cameras.send({"type": "empty"}, dart(str(visit + 1)))
+        assert device.sees() == ("ready", visit, [str(visit + 1)])
+        # The other one goes on with the same match, but no longer gets the darts
+        other.enter(opened=False, visit=visit)
+        assert other.sees() == ELSEWHERE
+
+
+def test_without_cameras_nobody_is_told_of_the_other_device(cameras, connect):
+    phone, screen = connect("phone"), connect("screen")
+    phone.enter()
+    screen.enter()
+    assert phone.sees() == ELSEWHERE
+    cameras.switch(False)
+    assert phone.sees() == ("off", None, [])
+    assert screen.sees() == ("off", 0, [])
+    phone.enter(opened=False)
+    assert phone.sees() == ("off", None, [])
+    cameras.switch(True)
+    assert phone.sees() == ELSEWHERE
+    assert screen.sees() == ("starting", 0, [])
+
+
 def test_a_device_that_is_not_the_owner_changes_nothing(cameras, connect):
     phone, screen = connect("phone"), connect("screen")
     phone.enter()

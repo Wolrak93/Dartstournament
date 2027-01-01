@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import CameraFieldSelector from '../camera/CameraFieldSelector'
+import ElsewhereBar from '../camera/ElsewhereBar'
 import { useCameraEntry } from '../camera/useCameraEntry'
 import DartFieldSelector from '../components/DartFieldSelector'
 import { SingleOutPopup } from '../components/SingleOutPopup'
@@ -206,7 +207,10 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
             {camera.isOn ? (
               <CameraFieldSelector key={visitCount} camera={camera} {...entryProps} />
             ) : (
-              <DartFieldSelector key={visitCount} clearOnConfirm={false} {...entryProps} />
+              <>
+                <ElsewhereBar camera={camera} />
+                <DartFieldSelector key={visitCount} clearOnConfirm={false} {...entryProps} />
+              </>
             )}
           </div>
           {isComputer && (

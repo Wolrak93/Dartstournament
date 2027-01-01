@@ -17,6 +17,8 @@ export interface CameraEntry {
   darts: CameraDart[]
   removeDart(id: number): void
   reportEmpty(): void
+  /** Lets this device instead of another one get the darts for its entry. */
+  takeOver(): void
 }
 
 export interface Visit {
@@ -69,7 +71,11 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
   const [answeredEntry, setAnsweredEntry] = useState({ game, leg, visit })
   if (answeredEntry.game !== game || answeredEntry.leg !== leg || answeredEntry.visit !== visit) {
     setAnsweredEntry({ game, leg, visit })
-    setData((previous) => ({ ...previous, game: null, darts: NO_DARTS }))
+    // Opening a game takes the cameras from another device
+    const isTakingOver =
+      data.state === 'elsewhere' && game !== null && game !== answeredEntry.game
+    const state = isTakingOver ? 'starting' : data.state
+    setData({ ...data, state, game: null, darts: NO_DARTS })
   }
 
   const socketRef = useRef<WebSocket | null>(null) // only while it is open
@@ -176,7 +182,9 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
         if (!isAnswerTo(message.data, entryRef.current)) return
         isOpeningRef.current = false
         setIsConnected(true)
-        setMissingSince(null)
+        setMissingSince((previous) =>
+          message.data.state === 'elsewhere' ? (previous ?? lastMessageAt) : null,
+        )
       }
 
       ws.onclose = () => {
@@ -227,6 +235,11 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
     [send],
   )
   const reportEmpty = useCallback(() => send({ type: 'board_empty' }), [send])
+  const takeOver = useCallback(() => {
+    if (entryRef.current === null) return
+    isOpeningRef.current = true
+    sendEntry()
+  }, [sendEntry])
 
   const isAnswer = data.game === game && data.leg === leg && data.visit === visit
   return {
@@ -237,5 +250,6 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
     darts: game !== null && isAnswer ? data.darts : NO_DARTS,
     removeDart,
     reportEmpty,
+    takeOver,
   }
 }

@@ -5,7 +5,7 @@ import type { QuickmatchAdvice } from '../api/types'
 import QuickmatchScreen from '../quickmatch/QuickmatchScreen'
 import type { QuickmatchSettings } from '../quickmatch/engine'
 import { loadMatch, saveMatch } from '../quickmatch/storage'
-import { acceptAgain, dart, passLock, report, sentEntries, switchOn } from './fakeCamera'
+import { acceptAgain, dart, passLock, report, sentEntries, switchOn, withoutCameraLine } from './fakeCamera'
 import { COMPUTER, GUEST, LARS, makeQuickmatch, visit } from './quickmatchFixtures'
 
 vi.mock('../api/client', () => ({
@@ -305,7 +305,18 @@ describe('with cameras', () => {
     const before = container.innerHTML
     switchOn([], state)
     report([dart(1, 'T20')], state)
-    expect(container.innerHTML).toBe(before)
+    expect(state === 'off' ? container.innerHTML : withoutCameraLine(container)).toBe(before)
+  })
+
+  it('takes the cameras over from another window', async () => {
+    await open()
+    switchOn([], 'elsewhere')
+    expect(screen.getByText('Kamera wird an einem anderen Gerät benutzt')).toBeInTheDocument()
+    await click('Hier benutzen')
+    expect(entries()).toEqual(['1 0 opened', '1 0 opened'])
+    report([dart(1, 'T20')])
+    expect(screen.queryByText('Kamera wird an einem anderen Gerät benutzt')).toBeNull()
+    expect(slots()[0]).toBe('Dart 1: T20')
   })
 
   it('plays a leg', async () => {

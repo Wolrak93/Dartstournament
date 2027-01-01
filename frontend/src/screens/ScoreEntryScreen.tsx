@@ -20,6 +20,7 @@ import type {
   VisitResponse,
 } from '../api/types'
 import CameraFieldSelector from '../camera/CameraFieldSelector'
+import ElsewhereBar from '../camera/ElsewhereBar'
 import { useCameraEntry } from '../camera/useCameraEntry'
 import { useOpenLeg } from '../camera/useOpenLeg'
 import DartFieldSelector from '../components/DartFieldSelector'
@@ -645,7 +646,10 @@ export default function ScoreEntryScreen() {
             {...entryProps}
           />
         ) : (
-          <DartFieldSelector {...entryProps} />
+          <>
+            <ElsewhereBar camera={camera} />
+            <DartFieldSelector {...entryProps} />
+          </>
         ))}
 
       {/* ---- undo button ---- */}

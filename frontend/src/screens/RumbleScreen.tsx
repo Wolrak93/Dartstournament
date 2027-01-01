@@ -19,6 +19,7 @@ import type {
   SpecialEventItem,
 } from '../api/types'
 import CameraFieldSelector from '../camera/CameraFieldSelector'
+import ElsewhereBar from '../camera/ElsewhereBar'
 import { useCameraEntry } from '../camera/useCameraEntry'
 import DartFieldSelector from '../components/DartFieldSelector'
 import RefereeBar from '../components/RefereeBar'
@@ -339,7 +340,10 @@ export default function RumbleScreen() {
     return camera.isOn ? (
       <CameraFieldSelector key={state.total_visits} camera={camera} {...props} />
     ) : (
-      <DartFieldSelector key={state.total_visits} clearOnConfirm={false} {...props} />
+      <>
+        <ElsewhereBar camera={camera} />
+        <DartFieldSelector key={state.total_visits} clearOnConfirm={false} {...props} />
+      </>
     )
   }
 

@@ -28,6 +28,7 @@ import {
   sent,
   sentEntries,
   switchOn,
+  withoutCameraLine,
 } from './fakeCamera'
 
 vi.mock('../api/client', () => ({
@@ -535,7 +536,7 @@ describe('RefereePage', () => {
       await screen.findByRole('button', { name: 'Bestätigen' })
       const before = container.innerHTML
       switchOn([], state)
-      expect(container.innerHTML).toBe(before)
+      expect(state === 'off' ? container.innerHTML : withoutCameraLine(container)).toBe(before)
       expect(within(screen.getByRole('list', { name: 'Darts' })).queryByRole('button')).toBeNull()
       report([dart(1, 'T20')], state)
       expect(slots()).toEqual(['–', '–', '–'])
@@ -917,6 +918,39 @@ describe('RefereePage', () => {
       await tap('Löschen')
       report([dart(1, '1'), dart(2, 'T20'), dart(3, '5'), dart(4, '19')])
       expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: 5', 'Dart 3: 19'])
+    })
+
+    it('takes the cameras over from another device and loses them again', async () => {
+      await open([], 'elsewhere')
+      for (const id of [1, 2]) {
+        expect(screen.getByText('Kamera wird an einem anderen Gerät benutzt')).toBeInTheDocument()
+        await tap('Hier benutzen')
+        report([dart(id, 'T20')])
+        expect(screen.queryByText('Kamera wird an einem anderen Gerät benutzt')).toBeNull()
+        expect(slotNames()[id - 1]).toBe(`Dart ${id}: T20`)
+        report([], 'elsewhere', { game: null, leg: null, visit: null })
+      }
+      expect(sentEntries()).toEqual(Array(3).fill('match:1 1 4 opened'))
+    })
+
+    it('shows darts once that were typed while another device used the cameras', async () => {
+      await open([], 'elsewhere')
+      passLock(10)
+      await tap('5')
+      await tap('Hier benutzen')
+      report([dart(1, '5')])
+      expect(slotNames()).toEqual(['Dart 1: 5', 'Dart 2: leer', 'Dart 3: leer'])
+      report([dart(1, '5'), dart(2, '20')])
+      expect(slotNames()).toEqual(['Dart 1: 5', 'Dart 2: 20', 'Dart 3: leer'])
+    })
+
+    it('says first that the connection is lost', async () => {
+      await open([], 'elsewhere')
+      disconnect()
+      expect(
+        screen.getByText('Keine Verbindung zur Kamera – bitte von Hand eingeben'),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Hier benutzen' })).toBeNull()
     })
 
     it('reports the empty board', async () => {

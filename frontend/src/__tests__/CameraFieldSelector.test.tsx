@@ -41,6 +41,7 @@ function Entry({
           darts,
           removeDart,
           reportEmpty,
+          takeOver: vi.fn(),
         }}
         onConfirm={onConfirm}
         onDartsChange={(total, count) => setText(`${total} in ${count}`)}

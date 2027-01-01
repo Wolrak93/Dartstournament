@@ -492,6 +492,17 @@ describe('RumbleScreen', () => {
       expect(screen.queryByText('60 geworfen')).not.toBeInTheDocument()
     })
 
+    it('takes the cameras over from another device', async () => {
+      await renderScreen()
+      switchOn([], 'elsewhere')
+      expect(screen.getByText('Kamera wird an einem anderen Gerät benutzt')).toBeInTheDocument()
+      await click('Hier benutzen')
+      expect(sentEntries()).toEqual(['rumble:1 1 0 opened', 'rumble:1 1 0 opened'])
+      report([dart(1, 'T20')])
+      expect(screen.queryByText('Kamera wird an einem anderen Gerät benutzt')).toBeNull()
+      expect(button('Dart 1: T20')).toBeInTheDocument()
+    })
+
     it('looks as before with the cameras off', async () => {
       await renderScreen()
       const before = document.body.innerHTML
