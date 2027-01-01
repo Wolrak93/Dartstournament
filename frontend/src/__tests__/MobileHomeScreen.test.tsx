@@ -2,13 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { getMobileMatches } from '../api/client'
+import { getLiveQuickmatch, getMobileMatches } from '../api/client'
 import type { MobileLiveMatch, MobileMatchesResponse } from '../api/types'
 import { setToken } from '../mobile/mobileAuth'
 import HomeScreen from '../mobile/screens/HomeScreen'
+import { makeLive } from './liveQuickmatchFixtures'
 import { makeRumble } from './rumbleFixtures'
 
-vi.mock('../api/client', () => ({ getMobileMatches: vi.fn() }))
+vi.mock('../api/client', () => ({
+  getLiveQuickmatch: vi.fn(),
+  getMobileMatches: vi.fn(),
+}))
 
 const makeMatches = (liveCount: number): MobileMatchesResponse => ({
   tournament_id: 1,
@@ -50,6 +54,7 @@ describe('Mobile HomeScreen', () => {
   beforeEach(() => {
     localStorage.clear()
     vi.mocked(getMobileMatches).mockResolvedValue(makeMatches(0))
+    vi.mocked(getLiveQuickmatch).mockResolvedValue({ quickmatch: null })
   })
 
   it('renders all 6 tiles', async () => {
@@ -122,5 +127,21 @@ describe('Mobile HomeScreen', () => {
     })
     renderHome()
     expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
+  it.each([
+    [makeLive(), '1 Match aktiv'],
+    [makeLive({ status: 'finished' }), 'Kein Match aktiv'],
+    [makeLive({ is_open: false }), 'Kein Match aktiv'],
+  ])('counts a running quickmatch (%#)', async (quickmatch, text) => {
+    vi.mocked(getLiveQuickmatch).mockResolvedValue({ quickmatch })
+    renderHome()
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
+  it('does not need the quickmatch', async () => {
+    vi.mocked(getLiveQuickmatch).mockRejectedValue(new TypeError('offline'))
+    renderHome()
+    expect(await screen.findByText('Kein Match aktiv')).toBeInTheDocument()
   })
 })

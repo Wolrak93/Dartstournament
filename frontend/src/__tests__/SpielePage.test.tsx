@@ -3,8 +3,10 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import {
+  claimQuickmatch,
   claimReferee,
   claimRumbleReferee,
+  getLiveQuickmatch,
   getMatchState,
   getMobileMatches,
   getRumbleState,
@@ -18,10 +20,13 @@ import type {
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import { setToken } from '../mobile/mobileAuth'
 import SpielePage from '../mobile/screens/SpielePage'
+import { makeLive } from './liveQuickmatchFixtures'
 import { makeFinishedRumble, makeFinishRumble, makeRumble } from './rumbleFixtures'
 
 vi.mock('../api/client', () => ({
   getMobileMatches: vi.fn(),
+  getLiveQuickmatch: vi.fn(),
+  claimQuickmatch: vi.fn(),
   getMatchState: vi.fn(),
   claimReferee: vi.fn(),
   claimRumbleReferee: vi.fn(),
@@ -95,7 +100,7 @@ const makeState = (overrides: Partial<MatchStateResponse> = {}): MatchStateRespo
 })
 
 // Latest event per channel, as returned by the mocked useWebSocket.
-let events: { match: WsEvent | null; rumble: WsEvent | null; tournament: WsEvent | null }
+let events: Record<'match' | 'rumble' | 'tournament' | 'quickmatch', WsEvent | null>
 
 const page = () => (
   <MemoryRouter initialEntries={['/mobile/spiele']}>
@@ -104,6 +109,7 @@ const page = () => (
       <Route path="/mobile/schiedsrichter/5" element={<p>Entry of match 5</p>} />
       <Route path="/mobile/schiedsrichter/6" element={<p>Entry of match 6</p>} />
       <Route path="/mobile/rumble/1" element={<p>Entry of the Rumble</p>} />
+      <Route path="/mobile/quickmatch" element={<p>Entry of the quickmatch</p>} />
     </Routes>
   </MemoryRouter>
 )
@@ -111,7 +117,7 @@ const page = () => (
 describe('SpielePage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    events = { match: null, rumble: null, tournament: null }
+    events = { match: null, rumble: null, tournament: null, quickmatch: null }
     localStorage.clear()
     setToken('t', 7, 'Lena')
     vi.mocked(useWebSocket).mockImplementation((channel) => ({
@@ -119,6 +125,7 @@ describe('SpielePage', () => {
       isConnected: true,
     }))
     vi.mocked(getMobileMatches).mockResolvedValue(makeMatches())
+    vi.mocked(getLiveQuickmatch).mockResolvedValue({ quickmatch: null })
     vi.mocked(getMatchState).mockResolvedValue(makeState())
   })
 
@@ -200,7 +207,7 @@ describe('SpielePage', () => {
     vi.mocked(getMobileMatches).mockResolvedValue({ tournament_id: null, has_lightning: true, live: [], upcoming: [], completed: [], rumble: null })
     render(page())
     expect(await screen.findByText('Zurzeit gibt es kein aktives Turnier.')).toBeInTheDocument()
-    expect(useWebSocket).not.toHaveBeenCalled()
+    expect(useWebSocket).not.toHaveBeenCalledWith('tournament', expect.anything())
   })
 
   it('offers a retry when loading fails', async () => {
@@ -355,5 +362,65 @@ describe('SpielePage', () => {
       expect(completed.getByText('Rumble')).toBeInTheDocument()
       expect(completed.getByText('Cem')).toBeInTheDocument()
     })
+  })
+})
+
+describe('SpielePage with a quickmatch', () => {
+  const NOBODY = { controller_id: null, controller_name: null }
+  const NO_TOURNAMENT = { tournament_id: null, live: [], upcoming: [], completed: [] }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    events = { match: null, rumble: null, tournament: null, quickmatch: null }
+    setToken('t', 7, 'Lena')
+    vi.mocked(useWebSocket).mockImplementation((channel) => ({
+      lastEvent: events[channel],
+      isConnected: true,
+    }))
+    vi.mocked(getMobileMatches).mockResolvedValue(makeMatches(NO_TOURNAMENT))
+    vi.mocked(getLiveQuickmatch).mockResolvedValue({ quickmatch: makeLive(NOBODY) })
+    vi.mocked(claimQuickmatch).mockResolvedValue()
+  })
+
+  it('shows it without a tournament and takes over the entry', async () => {
+    render(page())
+    const live = await screen.findByRole('region', { name: 'Live' })
+    expect(await within(live).findByText('Lars am Wurf')).toBeInTheDocument()
+    expect(within(live).getByText('141')).toBeInTheDocument()
+    expect(screen.queryByText('Gerade läuft kein Match.')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Eingabe übernehmen' }))
+    expect(claimQuickmatch).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('Entry of the quickmatch')).toBeInTheDocument()
+  })
+
+  it('shows it next to the matches of a tournament', async () => {
+    vi.mocked(getMobileMatches).mockResolvedValue(makeMatches())
+    vi.mocked(getMatchState).mockResolvedValue(makeState())
+    render(page())
+    expect(await screen.findByText('Quickmatch')).toBeInTheDocument()
+    expect(await screen.findByText('Aufnahme 2, Mike am Wurf')).toBeInTheDocument()
+  })
+
+  it('names the phone that has the entry', async () => {
+    vi.mocked(getLiveQuickmatch).mockResolvedValue({ quickmatch: makeLive() })
+    const { rerender } = render(page())
+    expect(await screen.findByRole('link', { name: 'Zur Eingabe' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Eingabe übernehmen' })).toBeNull()
+
+    vi.mocked(getLiveQuickmatch).mockResolvedValue({
+      quickmatch: makeLive({ controller_id: 2, controller_name: 'Mike', status: 'finished', winner: 1 }),
+    })
+    events.quickmatch = { type: 'quickmatch_update', data: undefined }
+    rerender(page())
+    expect(await screen.findByText('Eingabe am Handy: Mike')).toBeInTheDocument()
+    expect(screen.getByText('Sieger: Gast')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Eingabe übernehmen' })).toBeInTheDocument()
+  })
+
+  it('hides it while the main screen is closed', async () => {
+    vi.mocked(getLiveQuickmatch).mockResolvedValue({ quickmatch: makeLive({ is_open: false }) })
+    render(page())
+    expect(await screen.findByText('Zurzeit gibt es kein aktives Turnier.')).toBeInTheDocument()
+    expect(screen.queryByText('Quickmatch')).toBeNull()
   })
 })

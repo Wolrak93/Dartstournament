@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
 import {
   claimReferee,
   claimRumbleReferee,
@@ -7,6 +6,7 @@ import {
   getMobileMatches,
 } from '../../api/client'
 import type {
+  LiveQuickmatch,
   MatchStateResponse,
   MatchStatus,
   MobileLiveMatch,
@@ -16,8 +16,9 @@ import type {
   RoundType,
 } from '../../api/types'
 import { useWebSocket } from '../../hooks/useWebSocket'
-import { errorText } from '../errorText'
-import { getStoredPlayerId } from '../mobileAuth'
+import QuickmatchCard from '../quickmatch/QuickmatchCard'
+import { useLiveQuickmatch } from '../quickmatch/useLiveQuickmatch'
+import RefereeLine from '../RefereeLine'
 import RumbleLive from '../RumbleLive'
 import TournamentData from '../TournamentData'
 import './SpielePage.css'
@@ -59,64 +60,6 @@ const describeThrow = (match: MobileLiveMatch, state: MatchStateResponse): strin
     ? state.visit_count_p1 + (state.visit_count_p3 ?? 0)
     : state.visit_count_p2 + (state.visit_count_p4 ?? 0)
   return `Aufnahme ${teamVisits + 1}, ${names.get(currentId) ?? '?'} am Wurf`
-}
-
-interface RefereeLineProps {
-  refereeId: number | null
-  refereeName: string | null
-  /** Whether the logged-in person could take the role now. */
-  canReferee: boolean
-  entryPath: string
-  onClaim: () => Promise<void>
-  /** Called if the role could not be taken, because the list is outdated then. */
-  onOutdated: () => void
-}
-
-/** Shows the referee of a game and lets players volunteer. */
-function RefereeLine({
-  refereeId,
-  refereeName,
-  canReferee,
-  entryPath,
-  onClaim,
-  onOutdated,
-}: RefereeLineProps) {
-  const navigate = useNavigate()
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const isOwn = refereeId !== null && refereeId === getStoredPlayerId()
-
-  const claim = async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      await onClaim()
-      navigate(entryPath)
-    } catch (err) {
-      setError(errorText(err))
-      setBusy(false)
-      onOutdated()
-    }
-  }
-
-  if (refereeName === null && !canReferee && error === null) return null
-
-  return (
-    <div className="referee-line">
-      {refereeName !== null && <span>{`Schiedsrichter: ${refereeName}`}</span>}
-      {isOwn && <Link to={entryPath}>Zur Eingabe</Link>}
-      {canReferee && (
-        <button type="button" onClick={() => void claim()} disabled={busy}>
-          {refereeId === null ? 'Ich bin Schiedsrichter' : 'Übernehmen'}
-        </button>
-      )}
-      {error !== null && (
-        <p className="referee-line-error" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  )
 }
 
 interface MatchRefereeLineProps {
@@ -214,7 +157,14 @@ function CompletedRow({ title, winner }: { title: string; winner: string }) {
   )
 }
 
-function Games({ data, reload }: { data: MobileMatchesResponse; reload: () => void }) {
+interface GamesProps {
+  data: MobileMatchesResponse
+  reload: () => void
+  quickmatch: LiveQuickmatch | null
+  reloadQuickmatch: () => void
+}
+
+function Games({ data, reload, quickmatch, reloadQuickmatch }: GamesProps) {
   const { live, upcoming, completed, rumble } = data
   const isRumble = (status: MatchStatus) => rumble !== null && rumble.state.status === status
   const nextRumble = isRumble('pending') ? rumble : null
@@ -226,7 +176,7 @@ function Games({ data, reload }: { data: MobileMatchesResponse; reload: () => vo
     <>
       <section aria-label="Live">
         <h2 className="mobile-heading mobile-heading--live">Live</h2>
-        {live.length === 0 && liveRumble === null && (
+        {live.length === 0 && liveRumble === null && quickmatch === null && (
           <p className="mobile-hint">Gerade läuft kein Match.</p>
         )}
         {liveRumble !== null && (
@@ -239,6 +189,9 @@ function Games({ data, reload }: { data: MobileMatchesResponse; reload: () => vo
         {live.map((match) => (
           <LiveMatchCard key={match.match_id} match={match} onOutdated={reload} />
         ))}
+        {quickmatch !== null && (
+          <QuickmatchCard match={quickmatch} onOutdated={reloadQuickmatch} />
+        )}
       </section>
       {(upcoming.length > 0 || nextRumble !== null) && (
         <section aria-label="Nächste Matches">
@@ -286,9 +239,22 @@ function Games({ data, reload }: { data: MobileMatchesResponse; reload: () => vo
 }
 
 export default function SpielePage() {
+  const { quickmatch, refresh } = useLiveQuickmatch()
+  const openQuickmatch = quickmatch?.is_open ? quickmatch : null
   return (
-    <TournamentData load={getMobileMatches} errorText="Spiele konnten nicht geladen werden.">
-      {(data, reload) => <Games data={data} reload={reload} />}
+    <TournamentData
+      load={getMobileMatches}
+      errorText="Spiele konnten nicht geladen werden."
+      showWithoutTournament={openQuickmatch !== null}
+    >
+      {(data, reload) => (
+        <Games
+          data={data}
+          reload={reload}
+          quickmatch={openQuickmatch}
+          reloadQuickmatch={refresh}
+        />
+      )}
     </TournamentData>
   )
 }

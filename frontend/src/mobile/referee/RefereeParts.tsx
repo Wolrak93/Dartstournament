@@ -34,11 +34,19 @@ interface RefereeFooterProps {
   onUndo: () => void
   canLeave: boolean
   onLeave: () => void
+  leaveText?: string
   busy: boolean
 }
 
 /** Correction and, after a confirmation, giving the role back. */
-export function RefereeFooter({ canUndo, onUndo, canLeave, onLeave, busy }: RefereeFooterProps) {
+export function RefereeFooter({
+  canUndo,
+  onUndo,
+  canLeave,
+  onLeave,
+  leaveText = 'Schiedsrichter abgeben',
+  busy,
+}: RefereeFooterProps) {
   const [isLeaving, setIsLeaving] = useState(false)
   return (
     <div className="referee-footer">
@@ -60,7 +68,7 @@ export function RefereeFooter({ canUndo, onUndo, canLeave, onLeave, busy }: Refe
           )}
           {canLeave && (
             <button type="button" onClick={() => setIsLeaving(true)}>
-              Schiedsrichter abgeben
+              {leaveText}
             </button>
           )}
         </>

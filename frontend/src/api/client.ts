@@ -34,6 +34,8 @@ import type {
   BetSide,
   PendingBullThrow,
   PendingDart,
+  LiveQuickmatch,
+  QuickmatchAction,
   QuickmatchAdvice,
   RumbleState,
   RumbleVisitResult,
@@ -129,8 +131,11 @@ async function apiSendAuth(
   })
   if (!response.ok) {
     if (response.status === 401) expireLogin()
-    const err = await response.json().catch(() => ({ detail: response.statusText }))
-    throw new Error((err as { detail?: string }).detail ?? response.statusText)
+    const err = (await response.json().catch(() => ({ detail: response.statusText }))) as {
+      detail?: string
+      code?: string
+    }
+    throw new ApiError(err.detail ?? response.statusText, err.code)
   }
 }
 
@@ -447,6 +452,30 @@ export const refereeRecordVisit = (matchId: number, body: VisitRequest): Promise
 
 export const refereeUndoVisit = (matchId: number, knownVisits: number): Promise<void> =>
   apiSendAuth('DELETE', `/matches/${matchId}/visits/last?known_visits=${knownVisits}`)
+
+// ---- Quickmatch of the main screen ----
+
+export const getLiveQuickmatch = (): Promise<{ quickmatch: LiveQuickmatch | null }> =>
+  apiGetAuth('/mobile/quickmatch')
+
+export const claimQuickmatch = (): Promise<void> =>
+  apiSendAuth('PUT', '/mobile/quickmatch/control')
+
+export const releaseQuickmatch = (): Promise<void> =>
+  apiSendAuth('DELETE', '/mobile/quickmatch/control')
+
+export const sendQuickmatchDarts = (
+  match: string,
+  totalVisits: number,
+  darts: PendingDart[],
+): Promise<void> =>
+  apiSendAuth('POST', '/mobile/quickmatch/darts', { match, total_visits: totalVisits, darts })
+
+/** Answered when the main screen has carried it out. */
+export const sendQuickmatchAction = (action: QuickmatchAction): Promise<void> =>
+  apiSendAuth('POST', '/mobile/quickmatch/actions', action)
+
+// ---- Referee of the Rumble ----
 
 export const claimRumbleReferee = (rumbleId: number): Promise<void> =>
   apiSendAuth('PUT', `/mobile/rumbles/${rumbleId}/referee`)
