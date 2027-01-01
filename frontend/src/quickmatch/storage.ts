@@ -1,4 +1,5 @@
-import { randomId, replay, type Quickmatch } from './engine'
+import { randomId } from '../utils/randomId'
+import { replay, type Quickmatch } from './engine'
 
 const STORAGE_KEY = 'quickmatch'
 

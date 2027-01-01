@@ -4,9 +4,8 @@ import { choose, NO_SLOTS, receive, remove, select, skip, unsureCount, type Slot
 import type { CameraEntry } from './useCameraEntry'
 
 const SLOTS = 3
-// The darts of the next player can already wait and appear at once after saving. The second
-// tap of a double tap would then confirm them, although nobody has checked them.
-const CONFIRM_LOCK_MS = 700
+/** So long after a change of the buttons, a tap can be the second one of a double tap. */
+export const DOUBLE_TAP_MS = 700
 
 /**
  * The darts of one visit, entered by hand and, if they are on, by the cameras. Render the
@@ -52,6 +51,8 @@ export function useCameraSlots(
     [],
   )
 
+  // The darts of the next player can already wait and appear at once after saving. The second
+  // tap of a double tap would then confirm them, although nobody has checked them.
   const shownAt = useRef(0)
   useEffect(() => {
     shownAt.current = performance.now()
@@ -70,7 +71,7 @@ export function useCameraSlots(
     confirmText: unsure > 0 ? `Bestätigen (${unsure} unsicher)` : null,
     /** With the cameras, ignores a tap right after the entry of this visit has appeared. */
     confirm: (save: () => void) => {
-      if (isOn && performance.now() - shownAt.current < CONFIRM_LOCK_MS) return
+      if (isOn && performance.now() - shownAt.current < DOUBLE_TAP_MS) return
       save()
     },
     chooseField: (field: DartField) => {

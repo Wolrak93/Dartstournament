@@ -987,6 +987,28 @@ describe('ScoreEntryScreen', () => {
       expect(slots()[0]).toBe('Dart 1: leer')
     })
 
+    it('goes on with the next visit if only the answer to saving was lost', async () => {
+      vi.mocked(recordVisit).mockRejectedValueOnce(new Error('Verbindungsfehler'))
+      await open([dart(1, 'T20')])
+      serve({ remaining_p1: 241, total_visits: 1, current_player_id: 20 })
+      passLock()
+      await click('✓')
+      expect(await screen.findByText('241')).toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent('Verbindungsfehler')
+      expect(slots()).toEqual(['Dart 1: leer', 'Dart 2: leer', 'Dart 3: leer'])
+      expect(sentEntries()).toEqual(['match:1 1 0 opened', 'match:1 1 1'])
+    })
+
+    it('does not load again after an error with the cameras off', async () => {
+      vi.mocked(recordVisit).mockRejectedValueOnce(new Error('Verbindungsfehler'))
+      await open([], 'off')
+      vi.mocked(getMatchState).mockClear()
+      await click('T20')
+      await click('✓')
+      expect(await screen.findByRole('alert')).toHaveTextContent('Verbindungsfehler')
+      expect(getMatchState).not.toHaveBeenCalled()
+    })
+
     it('saves once, without the darts that land meanwhile', async () => {
       vi.mocked(recordVisit).mockReturnValue(new Promise(() => undefined))
       await open([dart(1, 'T20')])

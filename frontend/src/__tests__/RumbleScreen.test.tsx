@@ -479,6 +479,17 @@ describe('RumbleScreen', () => {
       expect(sentEntries()).toEqual(['rumble:1 1 0 opened'])
       report([dart(1, 'T20')])
       expect(screen.getByText('60 geworfen')).toBeInTheDocument()
+      // The event can be slower than the answer to the takeover.
+      await emit('referee_update', { referee_id: null, referee_name: null, released_by: 'laptop' })
+      expect(button('Dart 1: T20')).toBeInTheDocument()
+      expect(screen.getByText('60 geworfen')).toBeInTheDocument()
+
+      vi.mocked(getRumbleState).mockResolvedValue(makeRumble(withReferee))
+      await emit('referee_update', { ...withReferee, released_by: null })
+      vi.mocked(getRumbleState).mockResolvedValue(makeRumble())
+      await click('Eingabe übernehmen')
+      await screen.findByRole('button', { name: 'DEL' })
+      expect(screen.queryByText('60 geworfen')).not.toBeInTheDocument()
     })
 
     it('looks as before with the cameras off', async () => {

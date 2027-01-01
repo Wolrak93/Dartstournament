@@ -2,6 +2,7 @@
  * Rules of the quickmatch. A match is only its settings and the visits; everything else
  * is calculated from them, so a correction just removes visits.
  */
+import { randomId } from '../utils/randomId'
 
 export type SideIndex = 0 | 1
 
@@ -57,11 +58,6 @@ export interface QuickmatchState {
 
 function otherSide(side: SideIndex): SideIndex {
   return side === 0 ? 1 : 0
-}
-
-/** Not with crypto.randomUUID, which only exists with HTTPS or on localhost. */
-export function randomId(): string {
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
 }
 
 export function createMatch(

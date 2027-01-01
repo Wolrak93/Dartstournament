@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CameraState as ProgramState } from '../api/types'
 import { WS_BASE } from '../api/client'
+import { randomId } from '../utils/randomId'
 import type { CameraDart } from './slots'
 
 // 'elsewhere': another device gets the darts
@@ -39,8 +40,8 @@ const isAnswerTo = (data: CameraData, entry: Visit | null) =>
   data.state === 'elsewhere' ||
   (data.game === entry.game && data.leg === entry.leg && data.visit === entry.visit)
 
-// Once per page load. Not crypto.randomUUID: phones use http, where it does not exist.
-const CLIENT_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+// Once per page load
+const CLIENT_ID = randomId()
 
 /**
  * Darts of the cameras for the visit that this device enters. Reconnects after 3 s.

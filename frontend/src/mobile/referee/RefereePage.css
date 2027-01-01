@@ -1,4 +1,5 @@
-/* Referee page — everything fits on a small phone (360 × 640) without scrolling */
+/* Referee page — everything fits on a small phone (360 × 640) without scrolling, except
+   while the neighbours of an unsure camera dart are shown */
 
 .referee-page {
   display: flex;

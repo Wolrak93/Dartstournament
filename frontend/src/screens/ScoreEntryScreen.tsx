@@ -432,6 +432,8 @@ export default function ScoreEntryScreen() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Fehler beim Speichern')
+      // The answer may have been lost although the visit was saved.
+      if (camera.isOn) reload().catch(() => undefined)
     } finally {
       setSubmitting(false)
     }

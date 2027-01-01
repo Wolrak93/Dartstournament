@@ -206,7 +206,6 @@ export default function RumbleScreen() {
           released_by: 'phone' | 'laptop' | null
         }
         setPhoneDarts([])
-        setOwnDarts(NO_DARTS)
         if (state?.status === 'finished' && refereeId === null && releasedBy === 'phone') {
           leave()
         } else {
@@ -226,6 +225,15 @@ export default function RumbleScreen() {
   useWebSocket('rumble', id, (event) => {
     handleEvent(event).catch(() => undefined)
   })
+
+  // Reset the own darts when the entry moves to the phone or back. Not with the event: it
+  // can arrive after the camera darts of the new entry.
+  const refereeId = state?.referee_id
+  const [resetFor, setResetFor] = useState(refereeId)
+  if (resetFor !== refereeId) {
+    setResetFor(refereeId)
+    setOwnDarts(NO_DARTS)
+  }
 
   const camera = useCameraEntry(
     state?.status === 'in_progress' && state.referee_id === null

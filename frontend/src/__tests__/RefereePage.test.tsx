@@ -610,6 +610,21 @@ describe('RefereePage', () => {
       expect(removedDarts()).toEqual([])
     })
 
+    it('ignores the second tap on a neighbour, which hits the bands', async () => {
+      await open([dart(1, '5', '20')])
+      await tap('Triple') // works at once without such a choice
+      await tap('Dart 1: 5, unsicher')
+      await userEvent.click(within(findPicker()!).getByRole('button', { name: '20' }))
+      const triple = screen.getByRole('button', { name: 'Triple' })
+      await userEvent.click(triple)
+      passLock(699)
+      await userEvent.click(triple)
+      expect(triple).toHaveAttribute('aria-pressed', 'false')
+      passLock(1)
+      await userEvent.click(triple)
+      expect(triple).toHaveAttribute('aria-pressed', 'true')
+    })
+
     it('accepts the detected field of an unsure dart', async () => {
       await open([dart(1, '5', '20')])
       await tap('Dart 1: 5, unsicher')

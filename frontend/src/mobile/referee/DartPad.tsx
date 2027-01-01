@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import CameraStatus from '../../camera/CameraStatus'
 import UnsurePicker from '../../camera/UnsurePicker'
 import type { CameraEntry } from '../../camera/useCameraEntry'
-import { slotLabel, slotText, useCameraSlots } from '../../camera/useCameraSlots'
+import { DOUBLE_TAP_MS, slotLabel, slotText, useCameraSlots } from '../../camera/useCameraSlots'
 import { DOUBLE_ROW, SINGLE_ROW, TRIPLE_ROW, type DartField } from '../../utils/dartFields'
 
 type Band = 'Single' | 'Double' | 'Triple'
@@ -56,6 +56,13 @@ export default function DartPad({
     setBand('Single')
   }
 
+  // The neighbours disappear after the choice, and the bands move under the finger
+  const pickedAt = useRef(-Infinity)
+  const pick = (field: DartField) => {
+    pickedAt.current = performance.now()
+    enter(field)
+  }
+
   return (
     <section className="referee-entry" aria-label="Eingabe">
       {children({ total: entry.total, count: darts.length })}
@@ -82,7 +89,7 @@ export default function DartPad({
         })}
       </ol>
       {entry.unsureSlot !== null && !busy && (
-        <UnsurePicker slot={entry.unsureSlot} onChoose={enter} />
+        <UnsurePicker slot={entry.unsureSlot} onChoose={pick} />
       )}
       <div className="referee-bands" role="group" aria-label="Feldart">
         {(Object.keys(NUMBERS) as Band[]).map((name) => (
@@ -90,7 +97,9 @@ export default function DartPad({
             key={name}
             type="button"
             aria-pressed={band === name}
-            onClick={() => setBand(name)}
+            onClick={() => {
+              if (performance.now() - pickedAt.current >= DOUBLE_TAP_MS) setBand(name)
+            }}
           >
             {name}
           </button>
