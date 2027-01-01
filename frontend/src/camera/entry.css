@@ -1,0 +1,39 @@
+/* Camera darts at the entry, on the phone and on the main screen */
+
+.camera-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  color: #fbbf24;
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+
+.camera-status--ready,
+.camera-status--starting {
+  color: #9ca3af;
+}
+
+.unsure-picker {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+/* Yellow is only for darts that are not sure */
+.unsure-picker button,
+.referee-page .unsure-picker button {
+  min-height: 52px;
+  background: #3a2f0b;
+  border: 2px solid #fbbf24;
+  border-radius: 8px;
+  color: #fde68a;
+  font: inherit;
+  font-size: 1.3rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}

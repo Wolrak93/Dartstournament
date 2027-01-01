@@ -1,4 +1,5 @@
 import type { MatchRead, MatchStateResponse } from '../../api/types'
+import type { CameraEntry } from '../../camera/useCameraEntry'
 import { currentCheckoutText, currentFinishText } from '../../utils/checkout'
 import type { DartField } from '../../utils/dartFields'
 import DartPad, { type PendingScore } from './DartPad'
@@ -9,6 +10,7 @@ interface DartEntryProps {
   state: MatchStateResponse
   players: PlayerMap
   busy: boolean
+  camera?: CameraEntry
   onDartsChange: (darts: DartField[]) => void
   onConfirm: (darts: DartField[]) => void
 }
@@ -19,6 +21,7 @@ export default function DartEntry({
   state,
   players,
   busy,
+  camera,
   onDartsChange,
   onConfirm,
 }: DartEntryProps) {
@@ -44,6 +47,7 @@ export default function DartEntry({
   return (
     <DartPad
       busy={busy}
+      camera={camera}
       canConfirm={currentId !== null}
       onDartsChange={onDartsChange}
       onConfirm={onConfirm}

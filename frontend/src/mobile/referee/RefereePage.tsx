@@ -18,6 +18,8 @@ import type {
   PendingBullThrow,
   PendingDart,
 } from '../../api/types'
+import { useCameraEntry } from '../../camera/useCameraEntry'
+import { useOpenLeg } from '../../camera/useOpenLeg'
 import { useWebSocket } from '../../hooks/useWebSocket'
 import { toVisitRequest, type DartField } from '../../utils/dartFields'
 import { getStoredPlayerId } from '../mobileAuth'
@@ -75,6 +77,24 @@ export default function RefereePage() {
     [matchId],
   )
   const sendDarts = usePendingEntry(send, data?.state.total_visits ?? 0)
+
+  const isEntering =
+    data !== null &&
+    data.state.referee_id === getStoredPlayerId() &&
+    data.state.status === 'in_progress' &&
+    !isLegDone
+  const camera = useCameraEntry(
+    useOpenLeg(
+      isEntering
+        ? {
+            game: `match:${data.match.id}`,
+            leg: data.state.current_leg,
+            visit: data.state.total_visits,
+          }
+        : null,
+      busy,
+    ),
+  )
 
   const sendSelection = useCallback(
     (_knownVisits: number, selection: PendingBullThrow) =>
@@ -173,6 +193,7 @@ export default function RefereePage() {
         state={state}
         players={players}
         busy={busy}
+        camera={camera}
         onDartsChange={(darts) =>
           sendDarts(darts.map(({ label, value }) => ({ label, value })))
         }

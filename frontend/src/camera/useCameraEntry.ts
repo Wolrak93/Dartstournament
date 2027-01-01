@@ -14,7 +14,7 @@ export interface CameraEntry {
   reportEmpty(): void
 }
 
-interface Visit {
+export interface Visit {
   game: string
   leg: number
   visit: number

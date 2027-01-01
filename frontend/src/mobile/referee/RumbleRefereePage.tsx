@@ -9,6 +9,7 @@ import {
   sendRumblePendingDarts,
 } from '../../api/client'
 import type { PendingDart, RumblePlayer, RumbleState } from '../../api/types'
+import { useCameraEntry } from '../../camera/useCameraEntry'
 import { useWebSocket } from '../../hooks/useWebSocket'
 import { currentCheckoutText, currentFinishText } from '../../utils/checkout'
 import { toVisitRequest, type DartField } from '../../utils/dartFields'
@@ -122,6 +123,12 @@ export default function RumbleRefereePage() {
   )
   const sendDarts = usePendingEntry(send, state?.total_visits ?? 0)
 
+  const camera = useCameraEntry(
+    state?.status === 'in_progress' && state.referee_id === getStoredPlayerId()
+      ? { game: `rumble:${state.rumble_id}`, leg: 1, visit: state.total_visits }
+      : null,
+  )
+
   if (state === null) {
     return (
       <RefereeLoading
@@ -192,6 +199,7 @@ export default function RumbleRefereePage() {
         <DartPad
           key={state.total_visits}
           busy={busy}
+          camera={camera}
           canConfirm
           onDartsChange={(darts) =>
             sendDarts(darts.map(({ label, value }) => ({ label, value })))

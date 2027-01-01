@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { StrictMode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -18,8 +19,10 @@ import type { MatchRead, MatchStateResponse, Player } from '../api/types'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import { setToken } from '../mobile/mobileAuth'
 import RefereePage from '../mobile/referee/RefereePage'
+import { dart, removedDarts, report, sent, sentEntries, switchOn } from './fakeCamera'
 
 vi.mock('../api/client', () => ({
+  WS_BASE: 'ws://test',
   getMatch: vi.fn(),
   getMatchState: vi.fn(),
   getPlayers: vi.fn(),
@@ -488,6 +491,337 @@ describe('RefereePage', () => {
       expect(
         screen.queryByRole('button', { name: '↩ Letzten Wurf korrigieren' }),
       ).not.toBeInTheDocument()
+    })
+  })
+
+  describe('with cameras', () => {
+    const CONFIRM_UNSURE = 'Bestätigen (1 unsicher)'
+    const EMPTY = ['Dart 1: leer', 'Dart 2: leer', 'Dart 3: leer']
+    const slotNames = () =>
+      within(screen.getByRole('list', { name: 'Darts' }))
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label'))
+    const findPicker = () => screen.queryByRole('group', { name: 'Welches Feld?' })
+    const open = async (...cameras: Parameters<typeof switchOn>) => {
+      const view = render(page())
+      await screen.findByRole('button', { name: 'Bestätigen' })
+      switchOn(...cameras)
+      return view
+    }
+    /** What the laptop was told. */
+    const pendingDarts = () =>
+      vi
+        .mocked(sendPendingDarts)
+        .mock.calls.map(([, , darts]) => darts.map(({ label }) => label).join(' '))
+
+    it.each(['off', 'elsewhere'] as const)('looks as before in the state "%s"', async (state) => {
+      const { container } = render(page())
+      await screen.findByRole('button', { name: 'Bestätigen' })
+      const before = container.innerHTML
+      switchOn([], state)
+      expect(container.innerHTML).toBe(before)
+      expect(within(screen.getByRole('list', { name: 'Darts' })).queryByRole('button')).toBeNull()
+      report([dart(1, 'T20')], state)
+      expect(slots()).toEqual(['–', '–', '–'])
+      expect(sendPendingDarts).not.toHaveBeenCalled()
+    })
+
+    it('fills in the darts, shows them on the laptop and saves them', async () => {
+      await open()
+      expect(sentEntries()).toEqual(['match:1 1 4 opened'])
+      expect(screen.getByText('Kamera bereit')).toBeInTheDocument()
+      expect(slotNames()).toEqual(EMPTY)
+      expect(sendPendingDarts).not.toHaveBeenCalled()
+
+      report([dart(1, 'T20')])
+      report([dart(1, 'T20')]) // the same message again
+      expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: leer', 'Dart 3: leer'])
+      expect(screen.getByText('(121)')).toBeInTheDocument()
+      await waitFor(() => expect(pendingDarts()).toEqual(['T20']))
+      report([dart(1, 'T20'), dart(2, '5'), dart(3, 'BE')])
+      await waitFor(() => expect(pendingDarts()).toEqual(['T20', 'T20 5 BE']))
+      expect(sendPendingDarts).toHaveBeenLastCalledWith(1, 4, [
+        { label: 'T20', value: 60 },
+        { label: '5', value: 5 },
+        { label: 'BE', value: 50 },
+      ])
+      expect(screen.getByRole('button', { name: '7' })).toBeDisabled()
+
+      await tap('Bestätigen')
+      expect(refereeRecordVisit).toHaveBeenCalledExactlyOnceWith(1, {
+        player_id: 10,
+        dart1: 60,
+        dart2: 5,
+        dart3: 50,
+        bounce_flags: [false, false, false],
+        robin_hood_flags: [false, false, false],
+        dart_bands: ['triple', 'single', 'bullseye'],
+        known_visits: 4,
+      })
+    })
+
+    it('reports darts once in StrictMode', async () => {
+      render(<StrictMode>{page()}</StrictMode>)
+      await screen.findByRole('button', { name: 'Bestätigen' })
+      switchOn([dart(1, 'T20')])
+      expect(slotNames()[0]).toBe('Dart 1: T20')
+      await waitFor(() => expect(pendingDarts()).toEqual(['T20']))
+      expect(sentEntries()).toEqual(['match:1 1 4 opened'])
+    })
+
+    it('marks an unsure dart and offers the neighbours', async () => {
+      await open([dart(1, 'T20'), dart(2, '5', '20', 'T5')])
+      const unsure = screen.getByRole('button', { name: 'Dart 2: 5, unsicher' })
+      expect(unsure).toHaveTextContent('5 ?')
+      expect(findPicker()).toBeNull()
+      expect(screen.getByRole('button', { name: CONFIRM_UNSURE })).toBeEnabled()
+
+      await userEvent.click(unsure)
+      const picker = within(findPicker()!)
+      expect(picker.getAllByRole('button').map((button) => button.textContent)).toEqual([
+        '5', '20', 'T5',
+      ])
+      await userEvent.click(picker.getByRole('button', { name: '20' }))
+      expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: 20', 'Dart 3: leer'])
+      expect(findPicker()).toBeNull()
+      expect(screen.getByRole('button', { name: 'Bestätigen' })).toBeEnabled()
+      await waitFor(() => expect(pendingDarts()).toEqual(['T20 5', 'T20 20']))
+
+      // The slot is not overwritten, and nothing was deleted.
+      report([dart(1, 'T20'), dart(2, '5', '20', 'T5'), dart(3, '1')])
+      expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: 20', 'Dart 3: 1'])
+      expect(removedDarts()).toEqual([])
+    })
+
+    it('accepts the detected field of an unsure dart', async () => {
+      await open([dart(1, '5', '20')])
+      await tap('Dart 1: 5, unsicher')
+      await userEvent.click(within(findPicker()!).getByRole('button', { name: '5' }))
+      expect(slotNames()[0]).toBe('Dart 1: 5')
+      // The same darts are not sent again.
+      expect(pendingDarts()).toEqual(['5'])
+    })
+
+    it('confirms a visit with an unsure dart', async () => {
+      await open([dart(1, '5', '20')])
+      await tap(CONFIRM_UNSURE)
+      expect(refereeRecordVisit).toHaveBeenCalledWith(1, expect.objectContaining({ dart1: 5 }))
+    })
+
+    it('corrects any dart with the normal fields', async () => {
+      await open([dart(1, '1'), dart(2, '2'), dart(3, '3')])
+      await tap('Dart 2: 2')
+      expect(screen.getByRole('button', { name: 'Dart 2: 2' })).toHaveAttribute(
+        'aria-pressed', 'true',
+      )
+      await tap('Triple')
+      await tap('T19')
+      expect(slotNames()).toEqual(['Dart 1: 1', 'Dart 2: T19', 'Dart 3: 3'])
+      expect(removedDarts()).toEqual([])
+      expect(screen.getByRole('button', { name: '7' })).toBeDisabled()
+    })
+
+    it('takes a bounce between two camera darts', async () => {
+      await open([dart(1, 'T20')])
+      await tap('Bounce')
+      report([dart(1, 'T20'), dart(2, '5')])
+      expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: B0', 'Dart 3: 5'])
+      await tap('Bestätigen')
+      expect(refereeRecordVisit).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          dart1: 60, dart2: 0, dart3: 5, bounce_flags: [false, true, false],
+        }),
+      )
+    })
+
+    it('deletes the selected dart, otherwise the last one', async () => {
+      const darts = [dart(1, 'T20'), dart(2, '5'), dart(3, '1'), dart(4, '7')]
+      await open(darts)
+      await tap('Dart 1: T20')
+      await tap('Löschen')
+      // The darts move up, and the fourth one gets a slot.
+      expect(slotNames()).toEqual(['Dart 1: 5', 'Dart 2: 1', 'Dart 3: 7'])
+      await tap('Löschen')
+      expect(slotNames()).toEqual(['Dart 1: 5', 'Dart 2: 1', 'Dart 3: leer'])
+      expect(removedDarts()).toEqual([1, 4])
+      report(darts) // crossed with the message
+      expect(slotNames()).toEqual(['Dart 1: 5', 'Dart 2: 1', 'Dart 3: leer'])
+    })
+
+    it('moves a waiting dart up after a dart entered by hand is deleted', async () => {
+      await open()
+      await tap('1')
+      report([dart(1, '2'), dart(2, '3'), dart(3, '4')])
+      await tap('Dart 1: 1')
+      await tap('Löschen')
+      expect(slotNames()).toEqual(['Dart 1: 2', 'Dart 2: 3', 'Dart 3: 4'])
+      expect(removedDarts()).toEqual([])
+    })
+
+    it('tells the laptop when the last dart is gone', async () => {
+      await open([dart(1, 'T20')])
+      await tap('Löschen')
+      await waitFor(() => expect(pendingDarts()).toEqual(['T20', '']))
+    })
+
+    it('starts the next visit empty', async () => {
+      const old = [dart(1, 'T20'), dart(2, '5', '20')]
+      await open(old)
+      serve({ total_visits: 5, current_player_id: 20 })
+      await tap(CONFIRM_UNSURE)
+      await screen.findByText(/Mike wirft/)
+      expect(slotNames()).toEqual(EMPTY)
+      report(old, 'ready', { game: 'match:1', leg: 1, visit: 4 }) // on its way before
+      expect(slotNames()).toEqual(EMPTY)
+      expect(sentEntries()).toEqual(['match:1 1 4 opened', 'match:1 1 5'])
+      report([dart(3, '19')])
+      expect(slotNames()[0]).toBe('Dart 1: 19')
+      await waitFor(() => expect(pendingDarts()).toEqual(['T20 5', '19']))
+    })
+
+    it('keeps the darts if saving fails', async () => {
+      vi.mocked(refereeRecordVisit).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      await open([dart(1, 'T20'), dart(2, '5', '20')])
+      await tap(CONFIRM_UNSURE)
+      expect(await screen.findByRole('alert')).toHaveTextContent('Keine Verbindung.')
+      expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: 5, unsicher', 'Dart 3: leer'])
+      serve({ total_visits: 5, current_player_id: 20 })
+      await tap(CONFIRM_UNSURE)
+      await screen.findByText(/Mike wirft/)
+      expect(slotNames()).toEqual(EMPTY)
+      expect(refereeRecordVisit).toHaveBeenCalledTimes(2)
+    })
+
+    it('saves once, and accepts only camera darts meanwhile', async () => {
+      vi.mocked(refereeRecordVisit).mockReturnValue(new Promise(() => {}))
+      await open([dart(1, 'T20')])
+      await userEvent.dblClick(screen.getByRole('button', { name: 'Bestätigen' }))
+      expect(refereeRecordVisit).toHaveBeenCalledTimes(1)
+      expect(refereeRecordVisit).toHaveBeenCalledWith(1, expect.objectContaining({ dart2: 0 }))
+      expect(screen.getByRole('button', { name: 'Dart 1: T20' })).toBeDisabled()
+      report([dart(1, 'T20'), dart(2, '5')])
+      expect(slotNames()[1]).toBe('Dart 2: 5')
+    })
+
+    it('brings the darts back for a correction', async () => {
+      const first = [dart(1, 'T20')]
+      const second = [dart(2, '19')]
+      await open(first)
+      const confirm = async () => {
+        serve({ total_visits: 5, current_player_id: 20 })
+        await tap('Bestätigen')
+        await screen.findByText(/Mike wirft/)
+        report(second)
+        expect(slotNames()[0]).toBe('Dart 1: 19')
+      }
+      await confirm()
+      serve()
+      await tap('↩ Letzten Wurf korrigieren')
+      await screen.findByText(/Lars wirft/)
+      expect(slotNames()).toEqual(EMPTY)
+      report(first)
+      expect(slotNames()[0]).toBe('Dart 1: T20')
+      await confirm()
+      expect(sentEntries()).toEqual([
+        'match:1 1 4 opened', 'match:1 1 5', 'match:1 1 4', 'match:1 1 5',
+      ])
+    })
+
+    it('keeps typed darts if the cameras are switched on, and all darts if they stop', async () => {
+      render(page())
+      await tap('5')
+      switchOn([dart(1, 'T20')])
+      expect(slotNames()).toEqual(['Dart 1: 5', 'Dart 2: T20', 'Dart 3: leer'])
+      await tap('Dart 1: 5')
+      report([dart(1, 'T20')], 'off')
+      expect(slots()).toEqual(['5', 'T20', '–'])
+      await tap('7') // appended: nothing can be selected any more
+      expect(slots()).toEqual(['5', 'T20', '7'])
+    })
+
+    it('still marks an unsure dart if the cameras are switched off', async () => {
+      await open([dart(1, '5', '20')])
+      report([dart(1, '5', '20')], 'off')
+      expect(slots()).toEqual(['5 ?', '–', '–'])
+      expect(screen.getByRole('button', { name: CONFIRM_UNSURE })).toBeEnabled()
+    })
+
+    it('sends no entry before the match and without the role', async () => {
+      serve({ status: 'bull_throw' })
+      const { rerender } = render(page())
+      await screen.findByRole('button', { name: 'Weiter' })
+      switchOn()
+      expect(sentEntries()).toEqual([])
+      serve()
+      await tap('Weiter')
+      expect(await screen.findByText('Kamera bereit')).toBeInTheDocument()
+      expect(sentEntries()).toEqual(['match:1 1 4 opened'])
+
+      serve({ referee_id: 5, referee_name: 'Joachim' })
+      lastEvent = { type: 'referee_update', data: {} }
+      rerender(page())
+      await screen.findByText('Joachim ist jetzt Schiedsrichter.')
+      serve({ total_visits: 5 })
+      lastEvent = { type: 'referee_update', data: {} }
+      rerender(page())
+      await screen.findByRole('button', { name: 'Bestätigen' })
+      expect(sentEntries()).toEqual(['match:1 1 4 opened', 'match:1 1 5 opened'])
+    })
+
+    it('opens the next leg only when it is started', async () => {
+      const final = { round_type: 'ko', legs_to_win: 2 } as const
+      const nextLeg = { ...final, current_leg: 2, legs_p1: 1, total_visits: 5, remaining_p1: 501 }
+      serve(final, final)
+      const { rerender } = await open([dart(1, 'D20')])
+      // The event of the own visit is faster than the answer to the request.
+      let saved: () => void = () => undefined
+      vi.mocked(refereeRecordVisit).mockReturnValueOnce(
+        new Promise((resolve) => { saved = resolve }),
+      )
+      await tap('Bestätigen')
+      serve(nextLeg, final)
+      lastEvent = { type: 'score_update', data: {} }
+      rerender(page())
+      await screen.findByText('501')
+      saved()
+      await screen.findByText('Leg 1 ist beendet.')
+      expect(sentEntries()).toEqual(['match:1 1 4 opened'])
+
+      // A correction goes back to the same visit: the backend still has its darts.
+      serve(final, final)
+      await tap('↩ Letzten Wurf korrigieren')
+      await screen.findByRole('button', { name: 'Bestätigen' })
+      expect(sentEntries()).toEqual(['match:1 1 4 opened', 'match:1 1 4 opened'])
+      report([dart(1, 'D20')])
+      serve(nextLeg, final)
+      await tap('Bestätigen')
+      await tap('Leg 2 starten')
+      expect(sentEntries().slice(2)).toEqual(['match:1 2 5 opened'])
+      expect(sendPendingDarts).toHaveBeenLastCalledWith(1, 5, [])
+    })
+
+    it.each([
+      ['ready', 'Kamera bereit'],
+      ['starting', 'Kamera startet ...'],
+      ['board_unknown', 'Board leeren, dann tippen'],
+      ['no_picture', 'Kamera ohne Bild – bitte von Hand eingeben'],
+      ['restless', 'Kamera sieht zu viel Bewegung – bitte von Hand eingeben'],
+      ['recalibrate', 'Kamera neu kalibrieren – bitte von Hand eingeben'],
+      ['stopped', 'Kamera ausgefallen – bitte von Hand eingeben'],
+    ] as const)('shows the state "%s"', async (state, text) => {
+      await open([], state)
+      expect(screen.getByText(text)).toBeInTheDocument()
+      const hasButton = state === 'ready' || state === 'board_unknown'
+      expect(screen.queryByRole('button', { name: 'Board ist leer' }) !== null).toBe(hasButton)
+      await tap('5')
+      expect(slotNames()[0]).toBe('Dart 1: 5')
+    })
+
+    it('reports the empty board', async () => {
+      await open([], 'board_unknown')
+      await tap('Board ist leer')
+      expect(sent('board_empty')).toHaveLength(1)
     })
   })
 

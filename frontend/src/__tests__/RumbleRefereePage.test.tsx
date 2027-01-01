@@ -14,9 +14,11 @@ import type { RumbleState } from '../api/types'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import { setToken } from '../mobile/mobileAuth'
 import RumbleRefereePage from '../mobile/referee/RumbleRefereePage'
+import { dart, report, sentEntries, switchOn } from './fakeCamera'
 import { makeFinishedRumble, makeFinishRumble, makeRumble } from './rumbleFixtures'
 
 vi.mock('../api/client', () => ({
+  WS_BASE: 'ws://test',
   getRumbleState: vi.fn(),
   refereeRecordRumbleVisit: vi.fn(),
   refereeStartRumble: vi.fn(),
@@ -236,5 +238,56 @@ describe('RumbleRefereePage', () => {
     rerender(page())
     answer({ ...afterCheckout(), ...REFEREE })
     await waitFor(async () => expect(await entry()).toHaveTextContent('Cem'))
+  })
+
+  describe('with cameras', () => {
+    const findSlot = (name: string) => screen.findByRole('button', { name })
+
+    it('enters a visit and corrects an unsure dart', async () => {
+      serve(makeFinishRumble())
+      render(page())
+      await entry()
+      switchOn([dart(1, '5', 'D20')])
+      expect(sentEntries()).toEqual(['rumble:1 1 4 opened'])
+      expect(screen.getByText('Kamera bereit')).toBeInTheDocument()
+      await tap('Dart 1: 5, unsicher')
+      const picker = within(screen.getByRole('group', { name: 'Welches Feld?' }))
+      await userEvent.click(picker.getByRole('button', { name: 'D20' }))
+      await waitFor(() =>
+        expect(sendRumblePendingDarts).toHaveBeenLastCalledWith(1, 4, [
+          { label: 'D20', value: 40 },
+        ]),
+      )
+      serve(afterCheckout())
+      await tap('Bestätigen')
+      expect(refereeRecordRumbleVisit).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ dart1: 40, dart_bands: ['double', 'miss', 'miss'] }),
+      )
+      expect(await findSlot('Dart 1: leer')).toBeInTheDocument()
+      expect(sentEntries()).toEqual(['rumble:1 1 4 opened', 'rumble:1 1 5'])
+      report([dart(2, '19')])
+      expect(await findSlot('Dart 1: 19')).toBeInTheDocument()
+    })
+
+    it('sends no entry before the start', async () => {
+      serve(makeRumble({ status: 'pending' }))
+      render(page())
+      await screen.findByRole('button', { name: 'Rumble starten' })
+      switchOn()
+      expect(sentEntries()).toEqual([])
+      serve(makeRumble())
+      await tap('Rumble starten')
+      await entry()
+      expect(sentEntries()).toEqual(['rumble:1 1 0 opened'])
+    })
+
+    it('looks as before with the cameras off', async () => {
+      const { container } = render(page())
+      await entry()
+      const before = container.innerHTML
+      switchOn([], 'off')
+      expect(container.innerHTML).toBe(before)
+    })
   })
 })
