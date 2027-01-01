@@ -4,6 +4,9 @@ import { choose, NO_SLOTS, receive, remove, select, unsureCount, type Slot } fro
 import type { CameraEntry } from './useCameraEntry'
 
 const SLOTS = 3
+// The darts of the next player can already wait and appear at once after saving. The second
+// tap of a double tap would then confirm them, although nobody has checked them.
+const CONFIRM_LOCK_MS = 700
 
 /**
  * The darts of one visit, entered by hand and, if they are on, by the cameras. Render the
@@ -43,6 +46,11 @@ export function useCameraSlots(
     [],
   )
 
+  const shownAt = useRef(0)
+  useEffect(() => {
+    shownAt.current = performance.now()
+  }, [])
+
   return {
     slots,
     /** The selected slot, otherwise the next free one; 3 if there is none. */
@@ -54,6 +62,11 @@ export function useCameraSlots(
     isFull: active >= SLOTS,
     /** Text of the button that confirms a visit with unsure darts, otherwise null */
     confirmText: unsure > 0 ? `Bestätigen (${unsure} unsicher)` : null,
+    /** With the cameras, ignores a tap right after the entry of this visit has appeared. */
+    confirm: (save: () => void) => {
+      if (isOn && performance.now() - shownAt.current < CONFIRM_LOCK_MS) return
+      save()
+    },
     chooseField: (field: DartField) => setStored(choose(entry, field)),
     selectSlot: (index: number) => setStored(select(entry, index)),
     /** Deletes the selected dart, otherwise the last one. */

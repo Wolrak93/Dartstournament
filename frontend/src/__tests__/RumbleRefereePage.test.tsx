@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getRumbleState,
   refereeRecordRumbleVisit,
@@ -14,7 +14,7 @@ import type { RumbleState } from '../api/types'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import { setToken } from '../mobile/mobileAuth'
 import RumbleRefereePage from '../mobile/referee/RumbleRefereePage'
-import { dart, report, sentEntries, switchOn } from './fakeCamera'
+import { dart, passLock, report, sentEntries, switchOn } from './fakeCamera'
 import { makeFinishedRumble, makeFinishRumble, makeRumble } from './rumbleFixtures'
 
 vi.mock('../api/client', () => ({
@@ -241,6 +241,13 @@ describe('RumbleRefereePage', () => {
   })
 
   describe('with cameras', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['performance'] })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
     const findSlot = (name: string) => screen.findByRole('button', { name })
 
     it('enters a visit and corrects an unsure dart', async () => {
@@ -259,6 +266,7 @@ describe('RumbleRefereePage', () => {
         ]),
       )
       serve(afterCheckout())
+      passLock()
       await tap('Bestätigen')
       expect(refereeRecordRumbleVisit).toHaveBeenCalledWith(
         1,

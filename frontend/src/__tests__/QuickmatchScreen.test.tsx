@@ -5,7 +5,7 @@ import type { QuickmatchAdvice } from '../api/types'
 import QuickmatchScreen from '../quickmatch/QuickmatchScreen'
 import type { QuickmatchSettings } from '../quickmatch/engine'
 import { loadMatch, saveMatch } from '../quickmatch/storage'
-import { dart, report, sentEntries, switchOn } from './fakeCamera'
+import { dart, passLock, report, sentEntries, switchOn } from './fakeCamera'
 import { COMPUTER, GUEST, LARS, makeQuickmatch, visit } from './quickmatchFixtures'
 
 vi.mock('../api/client', () => ({
@@ -314,11 +314,13 @@ describe('with cameras', () => {
     expect(sentEntries()).toEqual([`quickmatch:${id()} 1 0 opened`])
     expect(screen.getByText('Kamera bereit')).toBeInTheDocument()
     expect(panel('Lars')).toHaveTextContent('(41)')
+    passLock()
     await click('✓')
     expect(panel('Lars')).toHaveTextContent('41')
     expect(panel('Gast')).not.toHaveTextContent('(')
     expect(slots()).toEqual(EMPTY)
     await click('0')
+    passLock()
     await click('✓')
     report([dart(2, '1'), dart(3, '5', 'D20')])
     expect(panel('Lars')).toHaveTextContent('(35)')
@@ -326,6 +328,7 @@ describe('with cameras', () => {
     fireEvent.click(
       within(screen.getByRole('group', { name: 'Welches Feld?' })).getByText('D20'),
     )
+    passLock()
     await click('✓')
     expect(screen.getByText('Leg gewonnen: Lars')).toBeInTheDocument()
     expect(entries()).toEqual(['1 0 opened', '1 1', '1 2'])
@@ -338,6 +341,7 @@ describe('with cameras', () => {
     await open(AGAINST_COMPUTER)
     const first = [dart(1, '20')]
     switchOn(first)
+    passLock()
     await click('✓')
     report([dart(2, '1')]) // somebody throws while it is the turn of the computer
     await wait(4000)
@@ -355,9 +359,27 @@ describe('with cameras', () => {
     expect(panel('Lars')).toHaveTextContent('(81)')
   })
 
+  it('ignores a double tap while darts of the next player wait', async () => {
+    await open()
+    switchOn([dart(1, 'T20')])
+    passLock()
+    await click('✓')
+    report([dart(2, '19')])
+    await click('✓')
+    passLock(699)
+    await click('✓')
+    expect(visits()).toBe(1)
+    expect(slots()[0]).toBe('Dart 1: 19')
+    passLock(1)
+    await click('✓')
+    expect(visits()).toBe(2)
+    expect(panel('Gast')).toHaveTextContent('82')
+  })
+
   it('goes back to the last visit of a finished match', async () => {
     await open({}, ['T20', '0'])
     switchOn([dart(1, '1'), dart(2, 'D20')])
+    passLock()
     await click('✓')
     expect(screen.getByText('Sieger: Lars')).toBeInTheDocument()
     await click(UNDO)

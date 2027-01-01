@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getMatch,
   getMatchState,
@@ -19,7 +19,7 @@ import type { MatchRead, MatchStateResponse, Player } from '../api/types'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import { setToken } from '../mobile/mobileAuth'
 import RefereePage from '../mobile/referee/RefereePage'
-import { dart, removedDarts, report, sent, sentEntries, switchOn } from './fakeCamera'
+import { dart, removedDarts, passLock, report, sent, sentEntries, switchOn } from './fakeCamera'
 
 vi.mock('../api/client', () => ({
   WS_BASE: 'ws://test',
@@ -495,6 +495,13 @@ describe('RefereePage', () => {
   })
 
   describe('with cameras', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['performance'] })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
     const CONFIRM_UNSURE = 'Bestätigen (1 unsicher)'
     const EMPTY = ['Dart 1: leer', 'Dart 2: leer', 'Dart 3: leer']
     const slotNames = () =>
@@ -547,6 +554,7 @@ describe('RefereePage', () => {
       ])
       expect(screen.getByRole('button', { name: '7' })).toBeDisabled()
 
+      passLock()
       await tap('Bestätigen')
       expect(refereeRecordVisit).toHaveBeenCalledExactlyOnceWith(1, {
         player_id: 10,
@@ -604,6 +612,7 @@ describe('RefereePage', () => {
 
     it('confirms a visit with an unsure dart', async () => {
       await open([dart(1, '5', '20')])
+      passLock()
       await tap(CONFIRM_UNSURE)
       expect(refereeRecordVisit).toHaveBeenCalledWith(1, expect.objectContaining({ dart1: 5 }))
     })
@@ -626,6 +635,7 @@ describe('RefereePage', () => {
       await tap('Bounce')
       report([dart(1, 'T20'), dart(2, '5')])
       expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: B0', 'Dart 3: 5'])
+      passLock()
       await tap('Bestätigen')
       expect(refereeRecordVisit).toHaveBeenCalledWith(
         1,
@@ -669,6 +679,7 @@ describe('RefereePage', () => {
       const old = [dart(1, 'T20'), dart(2, '5', '20')]
       await open(old)
       serve({ total_visits: 5, current_player_id: 20 })
+      passLock()
       await tap(CONFIRM_UNSURE)
       await screen.findByText(/Mike wirft/)
       expect(slotNames()).toEqual(EMPTY)
@@ -683,19 +694,43 @@ describe('RefereePage', () => {
     it('keeps the darts if saving fails', async () => {
       vi.mocked(refereeRecordVisit).mockRejectedValueOnce(new TypeError('Failed to fetch'))
       await open([dart(1, 'T20'), dart(2, '5', '20')])
+      passLock()
       await tap(CONFIRM_UNSURE)
       expect(await screen.findByRole('alert')).toHaveTextContent('Keine Verbindung.')
       expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: 5, unsicher', 'Dart 3: leer'])
       serve({ total_visits: 5, current_player_id: 20 })
+      passLock()
       await tap(CONFIRM_UNSURE)
       await screen.findByText(/Mike wirft/)
       expect(slotNames()).toEqual(EMPTY)
       expect(refereeRecordVisit).toHaveBeenCalledTimes(2)
     })
 
+    it('ignores a double tap while darts of the next player wait', async () => {
+      await open([dart(1, 'T20')])
+      passLock()
+      serve({ total_visits: 5, current_player_id: 20 })
+      await tap('Bestätigen')
+      await screen.findByText(/Mike wirft/)
+      report([dart(2, '19')])
+      await tap('Bestätigen')
+      passLock(699)
+      await tap('Bestätigen')
+      expect(refereeRecordVisit).toHaveBeenCalledTimes(1)
+      expect(slotNames()[0]).toBe('Dart 1: 19')
+      passLock(1)
+      await tap('Bestätigen')
+      expect(refereeRecordVisit).toHaveBeenCalledTimes(2)
+      expect(refereeRecordVisit).toHaveBeenLastCalledWith(
+        1,
+        expect.objectContaining({ player_id: 20, dart1: 19, known_visits: 5 }),
+      )
+    })
+
     it('saves once, and accepts only camera darts meanwhile', async () => {
       vi.mocked(refereeRecordVisit).mockReturnValue(new Promise(() => {}))
       await open([dart(1, 'T20')])
+      passLock()
       await userEvent.dblClick(screen.getByRole('button', { name: 'Bestätigen' }))
       expect(refereeRecordVisit).toHaveBeenCalledTimes(1)
       expect(refereeRecordVisit).toHaveBeenCalledWith(1, expect.objectContaining({ dart2: 0 }))
@@ -710,6 +745,7 @@ describe('RefereePage', () => {
       await open(first)
       const confirm = async () => {
         serve({ total_visits: 5, current_player_id: 20 })
+        passLock()
         await tap('Bestätigen')
         await screen.findByText(/Mike wirft/)
         report(second)
@@ -779,6 +815,7 @@ describe('RefereePage', () => {
       vi.mocked(refereeRecordVisit).mockReturnValueOnce(
         new Promise((resolve) => { saved = resolve }),
       )
+      passLock()
       await tap('Bestätigen')
       serve(nextLeg, final)
       lastEvent = { type: 'score_update', data: {} }
@@ -795,6 +832,7 @@ describe('RefereePage', () => {
       expect(sentEntries()).toEqual(['match:1 1 4 opened', 'match:1 1 4 opened'])
       report([dart(1, 'D20')])
       serve(nextLeg, final)
+      passLock()
       await tap('Bestätigen')
       await tap('Leg 2 starten')
       expect(sentEntries().slice(2)).toEqual(['match:1 2 5 opened'])

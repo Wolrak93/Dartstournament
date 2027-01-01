@@ -1,11 +1,11 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { StrictMode, useState } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CameraFieldSelector from '../camera/CameraFieldSelector'
 import type { CameraDart } from '../camera/slots'
 import type { CameraState } from '../camera/useCameraEntry'
-import { dart } from './fakeCamera'
+import { dart, passLock } from './fakeCamera'
 
 const removeDart = vi.fn()
 const reportEmpty = vi.fn()
@@ -42,7 +42,13 @@ const slots = () =>
 const findPicker = () => screen.queryByRole('group', { name: 'Welches Feld?' })
 
 describe('CameraFieldSelector', () => {
-  beforeEach(() => vi.resetAllMocks())
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.useFakeTimers({ toFake: ['performance'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
 
   it('fills the slots and reports the score', async () => {
     const { rerender } = render(<Entry darts={[]} />)
@@ -52,6 +58,9 @@ describe('CameraFieldSelector', () => {
     expect(reported()).toBe('60 in 1')
     await click('5')
     expect(reported()).toBe('65 in 2')
+    await click('✓') // too early
+    expect(onConfirm).not.toHaveBeenCalled()
+    passLock()
     await click('✓')
     expect(onConfirm).toHaveBeenCalledExactlyOnceWith([
       expect.objectContaining({ label: 'T20' }),

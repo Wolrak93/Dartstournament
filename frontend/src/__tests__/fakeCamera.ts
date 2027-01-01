@@ -1,5 +1,6 @@
 /** Stands in for the backend at the other end of /ws/camera. */
 import { act } from '@testing-library/react'
+import { vi } from 'vitest'
 import type { CameraDart } from '../camera/slots'
 import type { CameraState } from '../camera/useCameraEntry'
 
@@ -68,8 +69,14 @@ export function report(darts: CameraDart[], state: CameraState = 'ready', entry?
   act(() => socket().onmessage?.({ data: JSON.stringify({ type: 'camera', data }) }))
 }
 
+/** The confirm button ignores taps for a moment. Needs a fake clock for `performance`. */
+export const passLock = (ms = 700) => act(() => vi.advanceTimersByTime(ms))
+
 /** Connects to the backend with the cameras switched on. */
 export function switchOn(darts: CameraDart[] = [], state: CameraState = 'ready') {
   act(() => socket().onopen?.())
+  // Like the backend, first without an entry. Showing this also runs all effects that are
+  // still due, so afterwards the entry has been sent.
+  report([], state)
   report(darts, state)
 }

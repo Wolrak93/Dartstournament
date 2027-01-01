@@ -81,7 +81,9 @@ export default function CameraFieldSelector({
           <button
             type="button"
             className={`dart-btn dart-btn--confirm${entry.confirmText ? ' dart-btn--unsure' : ''}`}
-            onClick={() => onConfirm([0, 1, 2].map((index) => darts.at(index) ?? null))}
+            onClick={() =>
+              entry.confirm(() => onConfirm([0, 1, 2].map((index) => darts.at(index) ?? null)))
+            }
             disabled={disabled || darts.length === 0}
           >
             {entry.confirmText ?? '✓'}

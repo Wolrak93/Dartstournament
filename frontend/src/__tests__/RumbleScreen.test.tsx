@@ -15,7 +15,7 @@ import type { Player, SpecialEventItem } from '../api/types'
 import { useAudio } from '../hooks/useAudio'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import RumbleScreen from '../screens/RumbleScreen'
-import { dart, report, sentEntries, switchOn } from './fakeCamera'
+import { dart, passLock, report, sentEntries, switchOn } from './fakeCamera'
 import { makeFinishedRumble, makeFinishRumble, makeRumble, makeRumbleVisit } from './rumbleFixtures'
 
 vi.mock('../api/client', () => ({
@@ -420,6 +420,13 @@ describe('RumbleScreen', () => {
   // ---- cameras ----
 
   describe('with cameras', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['performance'] })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
     it('enters a visit', async () => {
       vi.mocked(getRumbleState).mockResolvedValue(makeFinishRumble())
       await renderScreen()
@@ -430,6 +437,7 @@ describe('RumbleScreen', () => {
       vi.mocked(getRumbleState).mockResolvedValue(
         makeFinishRumble({ total_visits: 5, current_player_id: 3 }),
       )
+      passLock()
       await click('Bestätigen (1 unsicher)')
       expect(recordRumbleVisit).toHaveBeenCalledExactlyOnceWith(
         1,
@@ -446,6 +454,7 @@ describe('RumbleScreen', () => {
       vi.mocked(recordRumbleVisit).mockRejectedValue(new Error('Keine Verbindung'))
       await renderScreen()
       switchOn([dart(1, '20')])
+      passLock()
       await click('✓')
       expect(await screen.findByRole('alert')).toHaveTextContent('Keine Verbindung')
       expect(button('Dart 1: 20')).toBeInTheDocument()
