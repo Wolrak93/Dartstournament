@@ -53,6 +53,7 @@ describe('API client', () => {
     fun_fact: '',
     best_performance: '',
   }
+  const undo = { match: 'a', total_visits: 2, action: 'undo' as const, darts: [] }
   const newTournament = { player_ids: [1, 2], mode: 'swiss' as const, has_lightning: true }
   const admin: [() => Promise<unknown>, string, string, unknown?][] = [
     [() => client.getAdminStatus(), 'GET', '/admin/status'],
@@ -112,6 +113,16 @@ describe('API client', () => {
     [() => client.refereeRecordRumbleVisit(4, visit), 'POST', '/rumbles/4/visits', visit],
     [() => client.placeBet(3, 2, 50), 'PUT', '/mobile/bets/3', { side: 2, amount: 50 }],
     [() => client.withdrawBet(3), 'DELETE', '/mobile/bets/3'],
+    [() => client.getLiveQuickmatch(), 'GET', '/mobile/quickmatch'],
+    [() => client.claimQuickmatch(), 'PUT', '/mobile/quickmatch/control'],
+    [() => client.releaseQuickmatch(), 'DELETE', '/mobile/quickmatch/control'],
+    [
+      () => client.sendQuickmatchDarts('a', 2, [{ label: 'T20', value: 60 }]),
+      'POST',
+      '/mobile/quickmatch/darts',
+      { match: 'a', total_visits: 2, darts: [{ label: 'T20', value: 60 }] },
+    ],
+    [() => client.sendQuickmatchAction(undo), 'POST', '/mobile/quickmatch/actions', undo],
     [
       () => client.placeRumbleBet(4, 9, 50),
       'PUT',

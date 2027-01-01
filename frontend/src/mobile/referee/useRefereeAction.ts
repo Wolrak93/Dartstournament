@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ApiError } from '../../api/ApiError'
 import { errorText as describeError } from '../errorText'
 
 /** The part of a game state that shows whether an action has been saved. */
@@ -14,6 +15,10 @@ interface ActionError {
   sentIn: Progress | null
 }
 
+/** Whether the action may have been carried out nevertheless. */
+const isAnswerMissing = (err: unknown) =>
+  err instanceof TypeError || (err instanceof ApiError && err.code === 'no_answer')
+
 const hasProgressed = (before: Progress, after: Progress) =>
   after.total_visits !== before.total_visits || after.status !== before.status
 
@@ -25,7 +30,7 @@ export function useRefereeAction<S extends Progress>(state: S | null, load: () =
   const busyRef = useRef(false)
 
   const showError = (err: unknown) =>
-    setError({ text: describeError(err), sentIn: err instanceof TypeError ? state : null })
+    setError({ text: describeError(err), sentIn: isAnswerMissing(err) ? state : null })
 
   /** Returns the new state, or null if the action failed. */
   const run = async (action: () => Promise<void>): Promise<S | null> => {
@@ -40,7 +45,7 @@ export function useRefereeAction<S extends Progress>(state: S | null, load: () =
       const next = await load().catch(() => null)
       // The answer got lost, but the server has saved the action.
       if (
-        err instanceof TypeError &&
+        isAnswerMissing(err) &&
         state !== null &&
         next !== null &&
         hasProgressed(state, next)

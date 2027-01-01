@@ -278,6 +278,47 @@ export type QuickmatchAdvice = Pick<MatchStateResponse, 'checkout_plan' | 'finis
   checkout_suggestion: { text: string } | null
 }
 
+/** The quickmatch as the main screen publishes it. Pairs are in the order of the sides. */
+export interface LiveQuickmatchState {
+  match: string
+  rematch_of: string | null
+  status: 'versus' | 'playing' | 'leg_done' | 'finished'
+  total_visits: number // of the whole match
+  leg: number // counted through the whole match
+  sides: [LiveQuickmatchSide, LiveQuickmatchSide]
+  current: 0 | 1
+  remaining: [number, number]
+  legs: [number, number] // in the current set
+  sets: [number, number]
+  legs_to_win: number
+  sets_to_win: number
+  single_out: boolean // for the current side
+  can_undo: boolean
+  winner: 0 | 1 | null
+  computer_darts: string[]
+}
+
+export interface LiveQuickmatchSide {
+  kind: 'human' | 'computer'
+  name: string
+  player_id: number | null // null for a guest and the computer
+}
+
+/** The running quickmatch as the phones get it. */
+export interface LiveQuickmatch extends LiveQuickmatchState {
+  is_open: boolean // on the main screen
+  controller_id: number | null // the player whose phone enters the darts
+  controller_name: string | null
+}
+
+/** An action of the phone; match and total_visits: what it showed at that moment. */
+export interface QuickmatchAction {
+  match: string
+  total_visits: number
+  action: 'visit' | 'undo' | 'next_leg' | 'rematch'
+  darts: { value: number; band: string }[] // three for a visit, otherwise none
+}
+
 // ---------------------------------------------------------------------------
 // Rumble
 // ---------------------------------------------------------------------------

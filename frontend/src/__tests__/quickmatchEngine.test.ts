@@ -141,7 +141,8 @@ describe('start', () => {
 
   it('lets the other side start the rematch', () => {
     expect(rematch(makeQuickmatch({}, FIRST_WINS))).toEqual({
-      id: expect.any(String), settings: makeSettings(), firstSide: 1, visits: [],
+      id: expect.any(String), rematchOf: 'test', settings: makeSettings(), firstSide: 1,
+      visits: [],
     })
   })
 

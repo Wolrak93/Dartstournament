@@ -86,12 +86,34 @@ Event protocol (all messages are JSON objects with a "type" field):
                                         if another client gets the darts
                                       — game, leg, visit: the entry of the darts; null
                                         without an entry message and for "elsewhere"
+
+  Main screen → Server (/ws/quickmatch/host)
+  ------------------------------------------
+  {"type": "state", "state": {...}}   — QuickmatchState; on connect and after changes
+  {"type": "answer", "id": <int>, "done": <bool>}
+                                      — after the state that results from the action;
+                                        done false: the action no longer fits
+  {"type": "take_over"}               — button "Eingabe übernehmen"
+
+  Server → Main screen
+  --------------------
+  {"type": "control", "controller": <name or null>, "match", "total_visits",
+                      "darts": [{label, value}]}
+                                      — after the first state and every change; darts:
+                                        entered on the phone for this visit, not
+                                        confirmed yet
+  {"type": "action", "id", "match", "total_visits", "action", "darts": [{value, band}]}
+
+  Server → Phone (/ws/quickmatch/live)
+  ------------------------------------
+  {"type": "quickmatch_update"}       — on connect and after every change: load it again
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from contextlib import suppress
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
@@ -110,8 +132,15 @@ from app.schemas.camera import (
     RemoveMessage,
     camera_message,
 )
+from app.schemas.quickmatch_live import (
+    AnswerMessage,
+    StateMessage,
+    TakeOverMessage,
+    host_message,
+)
 from app.schemas.referee import PendingBullThrow
 from app.services.camera import camera
+from app.services.quickmatch_live import quickmatch_live
 from app.services.referee import pending_bull_throws
 from app.websocket import manager
 
@@ -332,5 +361,75 @@ async def ws_camera(websocket: WebSocket) -> None:
             pass
         except Exception:
             logger.exception("Unexpected error in ws_camera handler")
+        finally:
+            sender.cancel()
+
+
+# ---------------------------------------------------------------------------
+# WS /ws/quickmatch/host and /ws/quickmatch/live
+# ---------------------------------------------------------------------------
+
+
+async def _send_each(
+    websocket: WebSocket, next_message: Callable[[], Awaitable[dict]]
+) -> None:
+    """Runs in a task of its own, so that a slow client delays nobody."""
+    with suppress(WebSocketDisconnect, RuntimeError):  # already closed
+        while True:
+            await websocket.send_json(await next_message())
+
+
+@router.websocket("/ws/quickmatch/host")
+async def ws_quickmatch_host(websocket: WebSocket) -> None:
+    """Connects the main screen on which the quickmatch runs."""
+    await websocket.accept()
+    with quickmatch_live.connect_host() as host:
+        sender = asyncio.create_task(_send_each(websocket, host.messages.get))
+        try:
+            while True:
+                received = await websocket.receive()
+                if received["type"] == "websocket.disconnect":
+                    break
+                text = received.get("text") or received.get("bytes") or ""
+                try:
+                    message = host_message.validate_json(text, strict=True)
+                except ValidationError:
+                    logger.warning("not a message of a quickmatch: %.200r", text)
+                    continue
+                match message:
+                    case StateMessage():
+                        quickmatch_live.publish(host, message.state)
+                    case AnswerMessage():
+                        quickmatch_live.answer(host, message.id, message.done)
+                    case TakeOverMessage():
+                        quickmatch_live.take_over(host)
+        except WebSocketDisconnect:
+            pass
+        except Exception:
+            logger.exception("Unexpected error in ws_quickmatch_host handler")
+        finally:
+            sender.cancel()
+
+
+@router.websocket("/ws/quickmatch/live")
+async def ws_quickmatch_live(websocket: WebSocket) -> None:
+    """Tells a phone when to load the quickmatch again."""
+    await websocket.accept()
+    with quickmatch_live.subscribe() as news:
+        news.set()  # also after a reconnect
+
+        async def next_update() -> dict:
+            await news.wait()
+            news.clear()
+            return {"type": "quickmatch_update"}
+
+        sender = asyncio.create_task(_send_each(websocket, next_update))
+        try:
+            while (await websocket.receive())["type"] != "websocket.disconnect":
+                pass
+        except WebSocketDisconnect:
+            pass
+        except Exception:
+            logger.exception("Unexpected error in ws_quickmatch_live handler")
         finally:
             sender.cancel()

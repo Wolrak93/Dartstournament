@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getMobileMatches } from '../../api/client'
+import { getLiveQuickmatch, getMobileMatches } from '../../api/client'
 import { getStoredPlayerName } from '../mobileAuth'
 import './HomeScreen.css'
 
@@ -15,11 +15,14 @@ export default function HomeScreen() {
   const playerName = getStoredPlayerName()
 
   useEffect(() => {
-    getMobileMatches()
-      .then(({ live, rumble, has_lightning }) => {
-        setLiveText(
-          formatLiveCount(live.length + (rumble?.state.status === 'in_progress' ? 1 : 0)),
-        )
+    const loadQuickmatch = getLiveQuickmatch().catch(() => ({ quickmatch: null }))
+    Promise.all([getMobileMatches(), loadQuickmatch])
+      .then(([{ live, rumble, has_lightning }, { quickmatch }]) => {
+        const others = [
+          rumble?.state.status === 'in_progress',
+          quickmatch?.is_open && quickmatch.status !== 'finished',
+        ]
+        setLiveText(formatLiveCount(live.length + others.filter(Boolean).length))
         setHasLightning(has_lightning)
       })
       .catch(() => setLiveText('Live-Stand nicht verfügbar'))

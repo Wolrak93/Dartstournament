@@ -28,6 +28,7 @@ import BracketPage from './mobile/screens/BracketPage'
 import StatisticsPage from './mobile/screens/StatisticsPage'
 import ProfilPage from './mobile/screens/ProfilPage'
 import WettenPage from './mobile/screens/WettenPage'
+import QuickmatchPage from './mobile/quickmatch/QuickmatchPage'
 import RefereePage from './mobile/referee/RefereePage'
 import RumbleRefereePage from './mobile/referee/RumbleRefereePage'
 
@@ -71,6 +72,7 @@ const router = createBrowserRouter([
           { path: 'wetten', element: <WettenPage /> },
           { path: 'schiedsrichter/:matchId', element: <RefereePage /> },
           { path: 'rumble/:rumbleId', element: <RumbleRefereePage /> },
+          { path: 'quickmatch', element: <QuickmatchPage /> },
         ],
       },
     ],

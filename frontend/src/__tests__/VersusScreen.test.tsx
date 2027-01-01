@@ -5,9 +5,11 @@ import type { Player } from '../api/types'
 import type { Side } from '../quickmatch/engine'
 import { saveMatch } from '../quickmatch/storage'
 import VersusScreen from '../quickmatch/VersusScreen'
-import { COMPUTER, GUEST, LARS, makeQuickmatch } from './quickmatchFixtures'
+import { acceptHost, lastState, phoneDoes } from './fakeMainScreen'
+import { COMPUTER, GUEST, LARS, makeQuickmatch, visit } from './quickmatchFixtures'
 
 vi.mock('../api/client', () => ({
+  WS_BASE: 'ws://test',
   getPlayers: vi.fn(),
   playerPhotoUrl: (path: string) => `/static/${path}`,
 }))
@@ -103,4 +105,12 @@ it('works without the player data', async () => {
 it('leads to the setup without a match', async () => {
   await open(null)
   expect(screen.getByText('Setup')).toBeInTheDocument()
+})
+
+it('keeps the connection of the phone', async () => {
+  saveMatch({ ...makeQuickmatch({}), rematchOf: 'before' })
+  await open(null)
+  acceptHost('Mike')
+  expect(lastState()).toMatchObject({ status: 'versus', match: 'test', rematch_of: 'before' })
+  expect(phoneDoes('visit', visit('1 1 1'))).toBe(false)
 })

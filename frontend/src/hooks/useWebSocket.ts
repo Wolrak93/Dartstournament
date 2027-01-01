@@ -10,14 +10,15 @@ export interface WsEvent {
  * Connects to a WebSocket channel and returns the latest event plus connection
  * state. Automatically reconnects after 3 s on unexpected disconnect.
  *
- * @param channel - 'match', 'rumble' or 'tournament'
- * @param id      - match_id, rumble_id or tournament_id to subscribe to
+ * @param channel - 'match', 'rumble', 'tournament' or 'quickmatch'
+ * @param id      - match_id, rumble_id or tournament_id to subscribe to; 'live' for the
+ *                  only quickmatch
  * @param onEvent - called for every single event; `lastEvent` can skip some if
  *                  several arrive before the next render
  */
 export function useWebSocket(
-  channel: 'match' | 'rumble' | 'tournament',
-  id: number,
+  channel: 'match' | 'rumble' | 'tournament' | 'quickmatch',
+  id: number | 'live',
   onEvent?: (event: WsEvent) => void,
 ): { lastEvent: WsEvent | null; isConnected: boolean } {
   const [lastEvent, setLastEvent] = useState<WsEvent | null>(null)

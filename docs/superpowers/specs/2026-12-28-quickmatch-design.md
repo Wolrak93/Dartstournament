@@ -1,5 +1,8 @@
 # Quickmatch — Design
 
+> Changed on 2027-01-01: a phone can enter the darts, see
+> `2027-01-01-quickmatch-phone-design.md`.
+
 ## Intent
 
 A quick game between two players outside of a tournament, also against the computer. It

@@ -79,6 +79,7 @@ titles are never counted automatically.
 ## QUICKMATCH
 
 - Quick game outside of tournaments, started from the start page and entered on the main screen
+  or on a phone
 - Two sides: players, guests or one computer opponent with adjustable accuracy (3-dart
   average of about 10 to 100)
 - Starting points 101 to 1001, no handicap; legs and sets are "first to"
@@ -86,10 +87,17 @@ titles are never counted automatically.
 - The first throw is chosen or drawn and alternates with every leg, also across sets
 - A versus screen (photos, names, neon "VS"; about 4 seconds, a tap skips it) before the
   match and before a rematch
-- No walk-on, winner song, special events, bets or phones
+- No walk-on, winner song, special events or bets
 - Runs in the browser (localStorage); the backend only calculates checkout suggestions and
-  the throws of the computer, and passes on the darts of the cameras. Nothing is saved in the
-  database
+  the throws of the computer, and passes on the darts of the cameras and the phones. Nothing is
+  saved in the database
+- Phone: the page "Spiele" shows the quickmatch, also without a tournament. Everybody who is
+  logged in, also the players and guests, can take over the entry; one phone at a time. It can
+  enter, correct, start the next leg and the rematch, and keeps the entry for the rematch. A new
+  match starts on the main screen
+- The main screen stays in charge: it checks and carries out the actions of the phone, makes the
+  announcements and can take the entry back at any time. It has to stay open; without the
+  backend, it has the entry itself
 
 ## MATCH MECHANICS
 
