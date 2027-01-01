@@ -124,13 +124,18 @@ titles are never counted automatically.
   further dart waits for a free slot
 - Visits: the darts between two empty boards belong to one visit. Darts of the next player wait
   until the current visit is confirmed; "Letzten Wurf korrigieren" brings them back (same
-  leg). A new game or leg starts empty. One board: the entry opened last gets the darts. The
-  backend keeps the visits in memory only
+  leg). A new game or leg starts empty. The backend keeps the visits in memory only
+- One board: the entry opened last gets the darts. Another device with an open entry shows
+  "Kamera wird an einem anderen Gerät benutzt" and takes them over with "Hier benutzen"
 - The entry shows the camera state, with "Board ist leer" if the board is not known to be empty
-  or the detection got stuck
+  or the detection got stuck. In the state "ready", or with camera darts in the slots, the
+  button asks "Board wirklich leer?" first
 - After a camera fault, or after a dart fell out of the board, the rest of the visit is entered
-  by hand. A device that lost its connection gets the darts on reconnecting, unless something
-  was typed meanwhile
+  by hand
+- The entry pings the backend every 5 s to notice a dead connection. On reconnecting, it gets
+  the darts of the outage, unless a dart typed meanwhile is still in a slot. Several visits
+  confirmed during one outage get no camera darts (the quickmatch may skip numbers, because
+  of the computer)
 - Bounce, Robin Hood and unrecognised darts are entered by hand
 - Not planned: automatic confirmation, detecting a throw out of turn
 - Tests and app need no camera. `app.main` must not import `cv2` or anything that does
