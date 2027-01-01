@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   claimQuickmatch,
@@ -122,6 +122,8 @@ function Entry({ match, load }: EntryProps) {
     [matchId],
   )
   const sendDarts = usePendingEntry(send, totalVisits)
+  // Darts typed before a reload are gone here, so the main screen must not show them either.
+  useEffect(() => sendDarts([]), [sendDarts])
 
   const side = match.sides[match.current]
   const remaining = match.remaining[match.current]

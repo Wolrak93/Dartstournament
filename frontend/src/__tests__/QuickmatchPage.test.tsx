@@ -114,6 +114,11 @@ describe('entry', () => {
     expect(screen.getByRole('button', { name: 'Bestätigen' })).toBeDisabled()
   })
 
+  it('clears the darts on the main screen that it has lost itself, e.g. by a reload', async () => {
+    await open()
+    await waitFor(() => expect(sendQuickmatchDarts).toHaveBeenCalledExactlyOnceWith('qm', 2, []))
+  })
+
   it('shows Single-Out, legs and sets', async () => {
     await open(
       makeLive({ single_out: true, legs_to_win: 2, sets_to_win: 2, legs: [1, 0], sets: [0, 1] }),

@@ -300,6 +300,14 @@ class TestPendingDarts:
         assert code(lars.show(T20)) == (409, "stale_visit")
         assert main.control() == ("Lars", [])
 
+    def test_do_not_come_back_after_a_correction(self, main, lars):
+        lars.claim()
+        lars.show(T20)
+        main.publish(total_visits=1)
+        assert main.control() == ("Lars", [])
+        main.publish(total_visits=0)
+        assert main.news() == []
+
     def test_end_with_the_control(self, main, lars, mike):
         lars.claim()
         lars.show(T20)
@@ -352,7 +360,7 @@ class TestActions:
         lars.claim()
         answer = lars.start_act()
         action = main.next_action()
-        assert code(answer.result(5)) == (504, "no_answer")
+        assert code(answer.result(5)) == (503, "no_answer")
         main.answer(action["id"])  # too late, but harmless
         assert lars.sees() is not None
 
@@ -361,8 +369,8 @@ class TestActions:
         answer = lars.start_act()
         main.next_action()
         main.close()
-        assert code(answer.result(2)) == (504, "no_answer")
-        assert code(lars.act()) == (504, "no_answer")  # perhaps only a reload
+        assert code(answer.result(2)) == (503, "no_answer")
+        assert code(lars.act()) == (503, "no_answer")  # perhaps only a reload
 
     @pytest.mark.parametrize(
         "change",

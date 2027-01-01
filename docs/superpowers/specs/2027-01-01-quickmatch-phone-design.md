@@ -63,7 +63,7 @@ it, darts not confirmed yet, connection of the main screen.
 
 - Every action names the match and its number of visits. If they are outdated, it is refused,
   so a repeated request never counts twice.
-- The newest main screen counts. If it is gone for 3 s, `is_open` becomes false; a reload or
+- The newest main screen counts. If it is gone for 5 s, `is_open` becomes false; a reload or
   the versus screen is shorter than that.
 - A new match ends the control, except for a rematch (`rematch_of`).
 - After a restart of the backend, the entry is back on the main screen.

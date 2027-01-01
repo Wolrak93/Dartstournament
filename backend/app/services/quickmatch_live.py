@@ -24,7 +24,8 @@ from app.schemas.referee import PendingDart
 
 ANSWER_TIMEOUT_S = 3.0
 # A reload or the change to the versus screen interrupts the connection for a moment.
-HOST_GRACE_S = 3.0
+# After a lost connection, the main screen tries again in 3 s.
+HOST_GRACE_S = 5.0
 
 
 def _outdated() -> AppError:
@@ -40,7 +41,8 @@ def _not_open() -> AppError:
 
 
 def _no_answer() -> AppError:
-    return AppError(504, "Der Hauptbildschirm antwortet nicht.", "no_answer")
+    # Not 504: the Cloudflare tunnel would replace the answer with a page of its own
+    return AppError(503, "Der Hauptbildschirm antwortet nicht.", "no_answer")
 
 
 class Host:
@@ -81,8 +83,8 @@ class QuickmatchLive:
                 self._closing = loop.call_later(HOST_GRACE_S, self._close)
 
     def publish(self, host: Host, state: QuickmatchState) -> None:
-        is_new_host = host is not self._host
-        if is_new_host:
+        is_control_due = host is not self._host
+        if is_control_due:
             if self._host is not None:
                 if host.is_replaced:
                     return
@@ -99,8 +101,10 @@ class QuickmatchLive:
         if before is None or before.match not in (state.match, state.rematch_of):
             self._set_controller(None)
         elif (before.match, before.total_visits) != (state.match, state.total_visits):
+            # Otherwise the main screen would show them again after a correction.
+            is_control_due = is_control_due or bool(self._darts)
             self._darts = []
-        if is_new_host:
+        if is_control_due:
             self._send_control()
         self._notify_phones()
 
