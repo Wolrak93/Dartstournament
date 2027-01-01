@@ -17,9 +17,10 @@ import DartPad, { type PendingScore } from '../referee/DartPad'
 import { RefereeFooter, RefereeLoading } from '../referee/RefereeParts'
 import { usePendingEntry } from '../referee/usePendingEntry'
 import { useRefereeAction } from '../referee/useRefereeAction'
-import { currentName, legsText, winnerText } from './texts'
+import { currentName, legsParts, legsText, winnerText } from './texts'
 import { useLiveQuickmatch } from './useLiveQuickmatch'
 import '../referee/RefereePage.css'
+import './QuickmatchPage.css'
 
 const NO_DARTS: PendingScore = { total: 0, count: 0 }
 
@@ -71,31 +72,33 @@ function Elsewhere({ match, onChanged }: { match: LiveQuickmatch; onChanged: () 
 
 /** Score of both sides, above the entry and while the computer throws. */
 function Scores({ match, pending }: { match: LiveQuickmatch; pending: PendingScore }) {
-  const legs = legsText(match)
-  return (
-    <>
-      <div className="referee-scores" role="group" aria-label="Spielstand">
-        {([0, 1] as const).map((index) => {
-          const isActive = index === match.current
-          const remaining = match.remaining[index]
-          return (
-            <div
-              key={index}
-              className={`referee-score${isActive ? ' referee-score--active' : ''}`}
-            >
-              <span className="referee-score-name">{match.sides[index].name}</span>
-              <span className="referee-score-points">
-                <span>{remaining}</span>
-                {isActive && pending.count > 0 && (
-                  <small>{`(${remaining - pending.total})`}</small>
-                )}
-              </span>
-            </div>
-          )
-        })}
+  const legs = legsParts(match)
+  const renderSide = (index: 0 | 1) => {
+    const isActive = index === match.current
+    const remaining = match.remaining[index]
+    return (
+      <div className={`referee-score${isActive ? ' referee-score--active' : ''}`}>
+        <span className="referee-score-name">{match.sides[index].name}</span>
+        <span className="referee-score-points">
+          <span>{remaining}</span>
+          {isActive && pending.count > 0 && <small>{`(${remaining - pending.total})`}</small>}
+        </span>
       </div>
-      {legs !== null && <p className="referee-throw">{legs}</p>}
-    </>
+    )
+  }
+  return (
+    <div className="referee-scores" role="group" aria-label="Spielstand">
+      {renderSide(0)}
+      {/* In between, as a line of its own would push the last buttons off a small phone */}
+      {legs.length > 0 && (
+        <div className="quickmatch-legs">
+          {legs.map((text) => (
+            <span key={text}>{text}</span>
+          ))}
+        </div>
+      )}
+      {renderSide(1)}
+    </div>
   )
 }
 

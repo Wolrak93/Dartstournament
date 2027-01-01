@@ -119,7 +119,8 @@ describe('entry', () => {
       makeLive({ single_out: true, legs_to_win: 2, sets_to_win: 2, legs: [1, 0], sets: [0, 1] }),
     )
     expect(screen.getByText(/Lars wirft/).parentElement).toHaveTextContent('· Single-Out')
-    expect(screen.getByText('Sätze 0 : 1 · Legs 1 : 0')).toBeInTheDocument()
+    expect(screen.getByText('Sätze 0 : 1')).toBeInTheDocument()
+    expect(screen.getByText('Legs 1 : 0')).toBeInTheDocument()
   })
 
   it('corrects the last visit', async () => {

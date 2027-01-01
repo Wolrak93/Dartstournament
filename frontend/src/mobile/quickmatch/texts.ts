@@ -1,13 +1,13 @@
 import type { LiveQuickmatch } from '../../api/types'
 
-/** "Sätze 0 : 1 · Legs 2 : 0", or null if the match is a single leg. */
-export function legsText(match: LiveQuickmatch): string | null {
-  const parts = [
-    match.sets_to_win > 1 && `Sätze ${match.sets.join(' : ')}`,
-    match.legs_to_win > 1 && `Legs ${match.legs.join(' : ')}`,
-  ].filter(Boolean)
-  return parts.length > 0 ? parts.join(' · ') : null
-}
+/** ["Sätze 0 : 1", "Legs 2 : 0"], empty if the match is a single leg. */
+export const legsParts = (match: LiveQuickmatch): string[] => [
+  ...(match.sets_to_win > 1 ? [`Sätze ${match.sets.join(' : ')}`] : []),
+  ...(match.legs_to_win > 1 ? [`Legs ${match.legs.join(' : ')}`] : []),
+]
+
+export const legsText = (match: LiveQuickmatch): string | null =>
+  legsParts(match).join(' · ') || null
 
 export const currentName = (match: LiveQuickmatch): string => match.sides[match.current].name
 

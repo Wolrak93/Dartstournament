@@ -109,13 +109,27 @@ export function useQuickmatchHost(
       }
     }
 
-    connect()
-    return () => {
+    const disconnect = () => {
       window.clearTimeout(reconnectTimer)
       socketRef.current = null
       const last = current
       current = null
       last?.close()
+    }
+
+    // For "back", the browser can keep a page that was left, together with its connection:
+    // the phones would go on with a main screen that nobody sees.
+    const onPageShow = ({ persisted }: PageTransitionEvent) => {
+      if (persisted) connect()
+    }
+
+    connect()
+    window.addEventListener('pagehide', disconnect)
+    window.addEventListener('pageshow', onPageShow)
+    return () => {
+      window.removeEventListener('pagehide', disconnect)
+      window.removeEventListener('pageshow', onPageShow)
+      disconnect()
     }
   }, [])
 

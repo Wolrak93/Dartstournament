@@ -694,6 +694,22 @@ describe('with a phone', () => {
     expect(screen.getByText(PHONE)).toBeInTheDocument()
   })
 
+  it('disconnects when the page is left, as the browser may keep it', async () => {
+    await open()
+    const left = hostSocket()
+    const close = vi.spyOn(left, 'close')
+    fireEvent(window, new Event('pagehide'))
+    expect(close).toHaveBeenCalledTimes(1)
+    act(() => left.onclose?.())
+    await wait(10_000)
+    expect(hostSocket()).toBe(left)
+
+    fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true })) // back again
+    expect(hostSocket()).not.toBe(left)
+    acceptHost('Mike')
+    expect(screen.getByText(PHONE)).toBeInTheDocument()
+  })
+
   it('keeps its own buttons', async () => {
     await open({}, ['T20 0 0'], 'Mike')
     await click(UNDO)
