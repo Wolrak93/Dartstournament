@@ -18,6 +18,8 @@ import type {
   RumbleVisitResult,
   SpecialEventItem,
 } from '../api/types'
+import CameraFieldSelector from '../camera/CameraFieldSelector'
+import { useCameraEntry } from '../camera/useCameraEntry'
 import DartFieldSelector from '../components/DartFieldSelector'
 import RefereeBar from '../components/RefereeBar'
 import RumbleOverlay from '../components/RumbleOverlay'
@@ -225,6 +227,12 @@ export default function RumbleScreen() {
     handleEvent(event).catch(() => undefined)
   })
 
+  const camera = useCameraEntry(
+    state?.status === 'in_progress' && state.referee_id === null
+      ? { game: `rumble:${state.rumble_id}`, leg: 1, visit: state.total_visits }
+      : null,
+  )
+
   // ---- actions ----
 
   async function run(action: () => Promise<void>, fallback: string) {
@@ -313,6 +321,20 @@ export default function RumbleScreen() {
       </button>
     )
 
+  const renderEntry = (player: RumblePlayer) => {
+    const props = {
+      onConfirm: (darts: (DartField | null)[]) =>
+        void handleConfirm(state, player.player_id, darts),
+      onDartsChange: (total: number, count: number) => setOwnDarts({ total, count }),
+      disabled: busy || !popupsDone,
+    }
+    return camera.isOn ? (
+      <CameraFieldSelector key={state.total_visits} camera={camera} {...props} />
+    ) : (
+      <DartFieldSelector key={state.total_visits} clearOnConfirm={false} {...props} />
+    )
+  }
+
   return (
     <div className="score-screen rumble-screen">
       <div className="rumble-main">
@@ -387,13 +409,7 @@ export default function RumbleScreen() {
       )}
       {isRunning && !hasReferee && current != null && (
         <>
-          <DartFieldSelector
-            key={state.total_visits}
-            clearOnConfirm={false}
-            onConfirm={(darts) => void handleConfirm(state, current.player_id, darts)}
-            onDartsChange={(total, count) => setOwnDarts({ total, count })}
-            disabled={busy || !popupsDone}
-          />
+          {renderEntry(current)}
           <div className="score-undo-bar">{undoButton('score-undo-btn')}</div>
         </>
       )}

@@ -37,3 +37,58 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+
+/* ----- Main screen ----- */
+
+.dart-selector--camera .camera-status {
+  flex-shrink: 0;
+  min-height: 2.2rem;
+  padding: 0.2rem 0.75rem;
+  font-size: 1rem;
+}
+
+.dart-selector--camera .camera-status button {
+  padding: 0.3rem 0.9rem;
+  border: 1px solid #2a2a4a;
+  border-radius: 6px;
+  background: #1a1a2e;
+  color: #9ca3af;
+  font-size: 0.8rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.dart-selector--camera .camera-status--board_unknown button {
+  padding: 0.5rem 1.5rem;
+  border-color: #fbbf24;
+  background: #3a2f0b;
+  color: #fde68a;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.dart-slot--unsure,
+.dart-slot--active.dart-slot--unsure {
+  background: #3a2f0b;
+  border-color: #fbbf24;
+}
+
+.dart-slot--unsure .dart-slot-value,
+.dart-slot--active.dart-slot--unsure .dart-slot-value {
+  color: #fde68a;
+}
+
+/* Wide enough for "Bestätigen (1 unsicher)", so that the slots do not move */
+.dart-selector--camera .dart-slots-actions {
+  width: 13rem;
+}
+
+.dart-selector--camera .dart-btn--unsure {
+  padding: 0.4rem 0.5rem;
+  font-size: 1rem;
+}
+
+.dart-selector--camera .unsure-picker {
+  flex-shrink: 0;
+  padding: 0.5rem 0.75rem 0.1rem;
+}

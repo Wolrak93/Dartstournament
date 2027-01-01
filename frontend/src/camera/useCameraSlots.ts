@@ -13,7 +13,7 @@ const SLOTS = 3
  */
 export function useCameraSlots(
   camera: CameraEntry | undefined,
-  onDartsChange: (darts: DartField[]) => void,
+  onDartsChange: (darts: DartField[], total: number) => void,
 ) {
   const isOn = camera?.isOn ?? false
   const [stored, setStored] = useState(NO_SLOTS)
@@ -26,14 +26,22 @@ export function useCameraSlots(
   const unsure = unsureCount(entry)
 
   const darts = slots.map(({ field }) => field)
+  const total = darts.reduce((sum, { value }) => sum + value, 0)
   const labels = darts.map(({ label }) => label).join(' ')
   const reported = useRef('')
-  const reportDarts = useEffectEvent(() => onDartsChange(darts))
+  const reportDarts = useEffectEvent(() => onDartsChange(darts, total))
   useEffect(() => {
     if (labels === reported.current) return
     reported.current = labels
     reportDarts()
   }, [labels])
+  // A component that is mounted again reports again, e.g. in StrictMode
+  useEffect(
+    () => () => {
+      reported.current = ''
+    },
+    [],
+  )
 
   return {
     slots,
@@ -42,7 +50,7 @@ export function useCameraSlots(
     /** The selected dart, if it is unsure */
     unsureSlot: slots.find((slot, index) => index === active && slot.isUnsure) ?? null,
     darts,
-    total: darts.reduce((sum, { value }) => sum + value, 0),
+    total,
     isFull: active >= SLOTS,
     /** Text of the button that confirms a visit with unsure darts, otherwise null */
     confirmText: unsure > 0 ? `Bestätigen (${unsure} unsicher)` : null,
