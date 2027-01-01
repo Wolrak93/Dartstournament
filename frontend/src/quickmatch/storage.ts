@@ -1,4 +1,4 @@
-import { replay, type Quickmatch } from './engine'
+import { randomId, replay, type Quickmatch } from './engine'
 
 const STORAGE_KEY = 'quickmatch'
 
@@ -13,6 +13,11 @@ export function loadMatch(): Quickmatch | null {
     const match = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Quickmatch
     if (match.settings.sides.length !== 2) return null
     replay(match) // throws if something is missing
+    if (match.id === undefined) {
+      // Stored by an older version
+      match.id = randomId()
+      saveMatch(match)
+    }
     return match
   } catch {
     return null

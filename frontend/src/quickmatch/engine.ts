@@ -28,6 +28,7 @@ export interface ThrownDart {
 }
 
 export interface Quickmatch {
+  id: string // tells the cameras one match from another
   settings: QuickmatchSettings
   firstSide: SideIndex
   visits: ThrownDart[][]
@@ -58,18 +59,28 @@ function otherSide(side: SideIndex): SideIndex {
   return side === 0 ? 1 : 0
 }
 
+/** Not with crypto.randomUUID, which only exists with HTTPS or on localhost. */
+export function randomId(): string {
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
+}
+
 export function createMatch(
   settings: QuickmatchSettings,
   random: () => number = Math.random,
 ): Quickmatch {
   const drawn = random() < 0.5 ? 0 : 1
   const firstSide = settings.firstThrow === 'random' ? drawn : settings.firstThrow
-  return { settings, firstSide, visits: [] }
+  return { id: randomId(), settings, firstSide, visits: [] }
 }
 
 /** The same match again; the other side has the first throw. */
 export function rematch(match: Quickmatch): Quickmatch {
-  return { settings: match.settings, firstSide: otherSide(match.firstSide), visits: [] }
+  return {
+    id: randomId(),
+    settings: match.settings,
+    firstSide: otherSide(match.firstSide),
+    visits: [],
+  }
 }
 
 function scoreVisit(darts: ThrownDart[], remaining: number, singleOut: boolean) {

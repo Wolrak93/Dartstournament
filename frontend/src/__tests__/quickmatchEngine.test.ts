@@ -141,7 +141,15 @@ describe('start', () => {
 
   it('lets the other side start the rematch', () => {
     expect(rematch(makeQuickmatch({}, FIRST_WINS))).toEqual({
-      settings: makeSettings(), firstSide: 1, visits: [],
+      id: expect.any(String), settings: makeSettings(), firstSide: 1, visits: [],
     })
+  })
+
+  it('gives every match an id of its own, also a rematch', () => {
+    const match = createMatch(makeSettings())
+    const ids = [match, createMatch(makeSettings()), rematch(match)].map(({ id }) => id)
+    ids.forEach((id) => expect(id).toMatch(/^\w+$/))
+    expect(new Set(ids).size).toBe(3)
+    expect(addVisit(match, visit(MISS)).id).toBe(match.id)
   })
 })
