@@ -51,6 +51,7 @@ class Hardware:
         self.infos += [DeviceInfo(i, f"USB {i}", BOARD) for i in (1, 2, 3)]
         self.views = {1: 0, 2: 1, 3: 2}  # which camera Windows shows at an index
         self.lost, self.blocked = set(), set()
+        self.search_fails = False
         self.open, self.opened = [], []
         self.next_round()
 
@@ -65,6 +66,8 @@ class Hardware:
         return self.frames[self.views[index]]
 
     def list_devices(self):
+        if self.search_fails:
+            raise RuntimeError("DirectShow failed")
         return list(self.infos)
 
     def open_device(self, info):
@@ -661,6 +664,33 @@ def test_blocked_camera_is_reported_once_and_tried_again(plain):
     assert len(plain.hardware.open) == 3
 
 
+NO_SEARCH = "Die Kameras lassen sich nicht suchen."
+
+
+def test_failed_search_is_reported_once_and_tried_again(plain):
+    plain.hardware.search_fails = True
+    start_plain(plain)
+    for _ in range(2):
+        plain.now += 5
+        plain.run(1)
+    assert plain.states == ["starting", "no_picture"]
+    assert plain.errors == [NO_SEARCH]
+    plain.hardware.search_fails = False
+    third = plain.hardware.infos.pop()
+    plain.now += 5
+    plain.run(1)
+    assert plain.errors[1:] == ["Nur 2 von 3 Kameras gefunden."]
+    plain.hardware.search_fails = True
+    plain.now += 5
+    plain.run(1)
+    plain.hardware.search_fails = False
+    plain.hardware.infos.append(third)
+    plain.now += 5
+    plain.run(1)
+    assert plain.errors[2:] == [NO_SEARCH, None]
+    assert len(plain.hardware.open) == 3
+
+
 def test_camera_without_a_first_picture(plain):
     plain.hardware.lost = {3}
     start_plain(plain, 3)
@@ -695,6 +725,19 @@ def test_choose_works_without_the_blocked_camera(plain):
     assert len(plain.messages("error")) == 1
 
 
+@pytest.mark.parametrize("mode", ["choose", "align"])
+def test_failed_search_in_the_setup(plain, mode):
+    plain.hardware.search_fails = True
+    plain.command(mode, indexes=[1, 2, 3])
+    plain.run(2)
+    assert plain.sent == [{"type": "error", "text": NO_SEARCH}]
+    plain.hardware.search_fails = False
+    plain.command(mode, indexes=[1, 2, 3])
+    plain.run(1)
+    assert plain.errors == [NO_SEARCH]
+    assert plain.messages("pictures")
+
+
 def test_align_uses_the_order_of_the_indexes(plain):
     plain.command("choose")
     plain.command("align", indexes=[3, 1, 2])
@@ -720,14 +763,16 @@ def test_the_answer_to_snapshot_is_marked(plain):
     assert marks == [False, True, False]
 
 
-def test_pictures_tell_to_which_step_they_belong(plain):
-    plain.command("choose")
+def test_pictures_tell_to_which_command_they_belong(plain):
+    plain.command("choose", run=4)
     plain.run(1)
-    plain.command("align", indexes=[1, 2, 3])
+    plain.command("choose", run=5)
+    plain.run(1)
+    plain.command("align", run=6, indexes=[1, 2, 3])
     plain.command("snapshot")
     plain.run(1)
-    modes = [m["mode"] for m in plain.messages("pictures")]
-    assert modes == ["choose", "align", "align"]
+    runs = [m["run"] for m in plain.messages("pictures")]
+    assert runs == [4, 5, 6, 6]
 
 
 def test_at_most_three_pictures_per_second(plain):

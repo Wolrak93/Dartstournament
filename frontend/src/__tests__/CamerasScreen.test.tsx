@@ -333,6 +333,24 @@ describe('CamerasScreen', () => {
       expect(alerts()).toEqual([error])
     })
 
+    it('shows why the cameras cannot be searched, until the next search', async () => {
+      const error = 'Die Kameras lassen sich nicht suchen.'
+      vi.mocked(getCameraPictures).mockResolvedValue([])
+      await openChoose()
+      vi.mocked(getCameraStatus).mockResolvedValue({ ...off, error })
+      await wait(1000)
+      expect(alerts()).toEqual([error])
+      await wait(10_000)
+      // The status is still the old one before the answer to the new search.
+      let answer = (_status: CameraStatus) => {}
+      vi.mocked(setCameraMode).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      await press('Kameras neu suchen')
+      expect(alerts()).toEqual([])
+      answer(off)
+      await wait()
+      expect(alerts()).toEqual([])
+    })
+
     it('searches the cameras again and forgets the selection', async () => {
       vi.mocked(getCameraPictures).mockResolvedValue(pictures([0, 1, 2]))
       await openChoose()

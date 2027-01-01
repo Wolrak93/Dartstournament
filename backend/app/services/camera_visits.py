@@ -67,9 +67,10 @@ class CameraVisits:
             if old[2] not in self._assigned:
                 self._confirm(old[2])
         elif visit < old[2]:
-            # A missing number was recorded before the backend was started: the
+            # Missing numbers were recorded before the backend was started: the
             # waiting darts belong to a later visit
-            self._assigned.setdefault(visit, None)
+            for number in range(visit, old[2]):
+                self._assigned.setdefault(number, None)
 
     def _confirm(self, visit: int) -> None:
         confirmed = self._waiting.pop(0) if self._waiting else None
@@ -115,5 +116,10 @@ class CameraVisits:
         self._drop_visits_without_darts()
 
     def _drop_visits_without_darts(self) -> None:
-        """They were only false alarms. Waiting, they would delay all later visits."""
+        """Waiting, they would delay all later visits.
+
+        Mostly they were only false alarms. But if all darts of a real visit were
+        deleted after the next player had thrown, the darts of that player appear one
+        visit early, and those that land after the confirmation are ignored.
+        """
         self._waiting = [v for v in self._waiting if v or v is self._open]

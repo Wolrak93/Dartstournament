@@ -72,6 +72,7 @@ class CameraService:
         # Setup
         self._draft = _Draft()
         self._setup_end: asyncio.TimerHandle | None = None
+        self._runs = 0  # number of the last "choose" or "align"
         # The request that waits for a message with these values
         self._asking = asyncio.Lock()
         self._expected: dict = {}
@@ -151,8 +152,9 @@ class CameraService:
 
     def _launch(self) -> None:
         self._restart = None
-        if self._wanted != _OFF:
-            self.error = None
+        if self._wanted == _OFF:
+            return  # switched off since the crash; _switch() starts it when needed
+        self.error = None
         process = CameraProcess(self._on_message, self._on_exit, self._command)
         try:
             process.start()
@@ -194,8 +196,8 @@ class CameraService:
                     self.error = None
                 self._tell_clients()
             case "pictures":
-                # Otherwise it is a late picture of an earlier step
-                if message["mode"] == self._wanted["cmd"]:
+                # Otherwise it is a late picture of an earlier step or search
+                if message["run"] == self._wanted.get("run"):
                     self.pictures = message["pictures"]
             case "dart":
                 # In these states, it is a late message of the last detection
@@ -258,7 +260,8 @@ class CameraService:
         self._set_up({"cmd": "align", "indexes": indexes})
 
     def _set_up(self, command: dict) -> None:
-        self._switch(command)
+        self._runs += 1
+        self._switch({**command, "run": self._runs})
         if self._setup_end is None:
             loop = asyncio.get_running_loop()
             self._setup_end = loop.call_later(SETUP_TIME, self.end_setup)

@@ -10,6 +10,7 @@ from itertools import count
 import pytest
 from anyio import WouldBlock, fail_after
 from anyio.from_thread import start_blocking_portal
+from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
 
 import app.routers.ws as ws_router
@@ -102,7 +103,12 @@ def dart(field: str, sure: bool = True) -> dict:
 
 
 class Device:
-    """A connection to /ws/camera. The client stays the same after a reconnect."""
+    """A connection to /ws/camera. The client stays the same after a reconnect.
+
+    Uses private parts of Starlette's test client: its public receive() blocks until
+    there is a message, so a test could neither read all news that are there nor find
+    out that there are none.
+    """
 
     def __init__(self, ws, client: str) -> None:
         self._ws = ws
@@ -485,6 +491,8 @@ def test_closed_connections_are_forgotten(cameras, connect):
 class SlowSocket:
     """A client that does not read, until it is told to."""
 
+    closed_with: int | None = None
+
     def __init__(self) -> None:
         self.reads = asyncio.Event()
         self.incoming: asyncio.Queue[dict] = asyncio.Queue()
@@ -499,6 +507,10 @@ class SlowSocket:
     async def send_json(self, message: dict) -> None:
         await self.reads.wait()
         self.sent.append(message["data"])
+
+    async def close(self, code: int) -> None:
+        self.closed_with = code
+        self.incoming.put_nowait({"type": "websocket.disconnect", "code": code})
 
 
 async def test_slow_client_delays_nobody_and_gets_the_newest_state(service):
@@ -524,3 +536,24 @@ async def test_slow_client_delays_nobody_and_gets_the_newest_state(service):
         socket.incoming.put_nowait({"type": "websocket.disconnect", "code": 1006})
     async with asyncio.timeout(5):
         await asyncio.gather(*handlers)
+
+
+async def test_an_error_in_the_news_ends_the_connection(service, monkeypatch, caplog):
+    """Otherwise the device would wait for darts for ever. Now it connects again."""
+    monkeypatch.setattr(service, "entry_view", lambda client: {}["state"])
+    socket = SlowSocket()
+    async with asyncio.timeout(5):
+        await ws_router.ws_camera(socket)
+    assert socket.closed_with == 1011
+    assert "KeyError: 'state'" in caplog.text
+
+
+@pytest.mark.parametrize("error", [WebSocketDisconnect(1006), RuntimeError("closed")])
+async def test_a_lost_connection_is_no_error(service, caplog, error):
+    class LostSocket(SlowSocket):
+        async def send_json(self, message: dict) -> None:
+            raise error
+
+    async with asyncio.timeout(5):
+        await ws_router.ws_camera(LostSocket())
+    assert caplog.text == ""

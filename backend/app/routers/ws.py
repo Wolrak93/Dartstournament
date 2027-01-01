@@ -290,12 +290,20 @@ async def ws_camera(websocket: WebSocket) -> None:
 
     async def send_news() -> None:
         # In a task of its own: a slow client misses messages and delays nobody
-        with suppress(WebSocketDisconnect, RuntimeError):  # already closed
+        try:
             while True:
                 await news.wait()
                 news.clear()
                 data = camera.entry_view(client)
-                await websocket.send_json({"type": "camera", "data": data})
+                try:
+                    await websocket.send_json({"type": "camera", "data": data})
+                except (WebSocketDisconnect, RuntimeError):
+                    break  # already closed
+        except Exception:
+            logger.exception("Unexpected error in the news of ws_camera")
+        # Without news, the device would wait for darts for ever: let it connect again
+        with suppress(WebSocketDisconnect, RuntimeError):
+            await websocket.close(code=1011)
 
     with camera.connect() as news:
         sender = asyncio.create_task(send_news())

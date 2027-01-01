@@ -216,6 +216,16 @@ def test_correction_of_a_visit_from_before_the_restart_of_the_backend(v):
     assert fields(v) == ["T20"]
 
 
+def test_every_visit_from_before_the_restart_has_no_camera_darts(v):
+    enter(v, 5)
+    throw(v, "1")
+    shown = []
+    for visit in (3, 4, 5):
+        enter(v, visit)
+        shown.append(fields(v))
+    assert shown == [[], [], ["1"]]
+
+
 # ---- another game or leg, warm-up ----
 
 
@@ -338,6 +348,24 @@ def test_false_alarm_before_the_throw_does_not_hide_the_darts(v, removed_first):
     else:
         v.emptied()
         v.remove(false_alarm)
+    throw(v, "T20")
+    assert fields(v) == ["T20"]
+
+
+def test_all_darts_of_a_visit_deleted_after_the_next_player_has_thrown(v):
+    """The known cost: the darts of the next player come early, the rest is missing."""
+    enter(v, 0)
+    throw(v, "1")
+    v.emptied()
+    throw(v, "5")
+    v.remove(v.shown[0].id)
+    assert fields(v) == ["5"]
+    throw(v, "20")
+    assert fields(v) == ["5", "20"]
+    enter(v, 1)
+    throw(v, "19")
+    assert fields(v) == []
+    v.emptied()
     throw(v, "T20")
     assert fields(v) == ["T20"]
 

@@ -170,8 +170,11 @@ export default function CameraSetup({ status, onStatus, onBack, onSaved }: Camer
     )
   }
 
+  // Without any camera, there is no other place that could tell why.
+  const searchError = isModeAnswered && status?.cameras.length === 0 ? status.error : null
   const errors = new Set([
     currentError(status),
+    searchError,
     error,
     loadError && `Die Bilder konnten nicht geladen werden: ${loadError}`,
   ])
