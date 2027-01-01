@@ -2,13 +2,67 @@ import { useState } from 'react'
 import { DOUBLE_ROW, SINGLE_ROW, TRIPLE_ROW, type DartField } from '../utils/dartFields'
 import './DartFieldSelector.css'
 
-interface DartFieldSelectorProps {
+export interface DartFieldSelectorProps {
   /** Always three entries; null for a dart that was not entered. */
   onConfirm: (darts: (DartField | null)[]) => void
   onDartsChange: (total: number, count: number) => void
   disabled: boolean
   /** false: the parent resets the component with a new key, e.g. after saving. */
   clearOnConfirm?: boolean
+}
+
+interface DartGridProps {
+  onSelect: (field: DartField) => void
+  disabled: boolean
+}
+
+/** One button per field */
+export function DartGrid({ onSelect, disabled }: DartGridProps) {
+  return (
+    <div className="dart-field-grid">
+      <div className="dart-field-row dart-field-row--singles">
+        {SINGLE_ROW.map((f) => (
+          <button
+            key={f.label}
+            type="button"
+            className="dart-field-btn"
+            onClick={() => onSelect(f)}
+            disabled={disabled}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <div className="dart-field-row dart-field-row--doubles">
+        {DOUBLE_ROW.map((f) => (
+          <button
+            key={f.label}
+            type="button"
+            className="dart-field-btn dart-field-btn--double"
+            onClick={() => onSelect(f)}
+            disabled={disabled}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+      <div className="dart-field-row dart-field-row--triples">
+        {TRIPLE_ROW.map((f) => (
+          <button
+            key={f.label}
+            type="button"
+            className="dart-field-btn dart-field-btn--triple"
+            onClick={() => onSelect(f)}
+            disabled={disabled}
+          >
+            {f.label}
+          </button>
+        ))}
+        {/* Spacer: no triple bull exists — keeps columns aligned with single/double rows */}
+        <div className="dart-field-btn dart-field-btn--spacer" aria-hidden="true" />
+      </div>
+    </div>
+  )
 }
 
 /** Entry of a visit on the main screen: three slots and one button per field. */
@@ -99,50 +153,7 @@ export default function DartFieldSelector({
         </div>
       </div>
 
-      {/* Field grid */}
-      <div className="dart-field-grid">
-        <div className="dart-field-row dart-field-row--singles">
-          {SINGLE_ROW.map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              className="dart-field-btn"
-              onClick={() => selectField(f)}
-              disabled={disabled}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <div className="dart-field-row dart-field-row--doubles">
-          {DOUBLE_ROW.map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              className="dart-field-btn dart-field-btn--double"
-              onClick={() => selectField(f)}
-              disabled={disabled}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <div className="dart-field-row dart-field-row--triples">
-          {TRIPLE_ROW.map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              className="dart-field-btn dart-field-btn--triple"
-              onClick={() => selectField(f)}
-              disabled={disabled}
-            >
-              {f.label}
-            </button>
-          ))}
-          {/* Spacer: no triple bull exists — keeps columns aligned with single/double rows */}
-          <div className="dart-field-btn dart-field-btn--spacer" aria-hidden="true" />
-        </div>
-      </div>
+      <DartGrid onSelect={selectField} disabled={disabled} />
     </div>
   )
 }

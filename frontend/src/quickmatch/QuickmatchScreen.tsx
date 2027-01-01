@@ -1,10 +1,13 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
+import CameraFieldSelector from '../camera/CameraFieldSelector'
+import ElsewhereBar from '../camera/ElsewhereBar'
+import { useCameraEntry } from '../camera/useCameraEntry'
 import DartFieldSelector from '../components/DartFieldSelector'
 import { SingleOutPopup } from '../components/SingleOutPopup'
 import { useAudio } from '../hooks/useAudio'
 import { currentCheckoutText, currentFinishText } from '../utils/checkout'
-import { dartLabel } from '../utils/dartFields'
+import { dartLabel, type DartField } from '../utils/dartFields'
 import {
   addVisit,
   canUndo,
@@ -70,6 +73,11 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
   )
 
   const isComputer = side.kind === 'computer'
+  const camera = useCameraEntry(
+    isPlaying && !isComputer
+      ? { game: `quickmatch:${match.id}`, leg: state.legNumber, visit: visitCount }
+      : null,
+  )
   const pending = isComputer
     ? {
         total: computer.darts.reduce((sum, dart) => sum + dart.value, 0),
@@ -140,6 +148,15 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
     )
   }
 
+  const entryProps = {
+    onConfirm: (darts: (DartField | null)[]) =>
+      handleVisit(
+        darts.map((dart) => ({ value: dart?.value ?? 0, band: dart?.band ?? 'miss' })),
+      ),
+    onDartsChange: (total: number, count: number) => setEntered({ total, count }),
+    disabled: isComputer || hasPopup,
+  }
+
   const undoButton = (className: string) =>
     canUndo(match) && (
       <button type="button" className={className} aria-label="Letzten Wurf korrigieren" onClick={handleUndo}>
@@ -187,17 +204,14 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
         <div className="qm-entry">
           {/* Keeps its place while the computer throws, so that nothing moves. */}
           <div style={{ visibility: isComputer ? 'hidden' : 'visible' }}>
-            <DartFieldSelector
-              key={visitCount}
-              clearOnConfirm={false}
-              onConfirm={(darts) =>
-                handleVisit(
-                  darts.map((dart) => ({ value: dart?.value ?? 0, band: dart?.band ?? 'miss' })),
-                )
-              }
-              onDartsChange={(total, count) => setEntered({ total, count })}
-              disabled={isComputer || hasPopup}
-            />
+            {camera.isOn ? (
+              <CameraFieldSelector key={visitCount} camera={camera} {...entryProps} />
+            ) : (
+              <>
+                <ElsewhereBar camera={camera} />
+                <DartFieldSelector key={visitCount} clearOnConfirm={false} {...entryProps} />
+              </>
+            )}
           </div>
           {isComputer && (
             <div className="phone-entry qm-computer">

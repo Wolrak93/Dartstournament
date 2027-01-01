@@ -1,13 +1,15 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { QuickmatchAdvice } from '../api/types'
 import QuickmatchScreen from '../quickmatch/QuickmatchScreen'
 import type { QuickmatchSettings } from '../quickmatch/engine'
 import { loadMatch, saveMatch } from '../quickmatch/storage'
+import { acceptAgain, dart, passLock, report, sentEntries, switchOn, withoutCameraLine } from './fakeCamera'
 import { COMPUTER, GUEST, LARS, makeQuickmatch, visit } from './quickmatchFixtures'
 
 vi.mock('../api/client', () => ({
+  WS_BASE: 'ws://test',
   getQuickmatchAdvice: vi.fn(),
   throwComputerVisit: vi.fn(),
 }))
@@ -288,6 +290,144 @@ describe('computer', () => {
     view.unmount()
     await wait(10000)
     expect(visits()).toBe(1)
+  })
+})
+
+describe('with cameras', () => {
+  const slots = () =>
+    screen.getAllByRole('button', { name: /^Dart/ }).map((slot) => slot.getAttribute('aria-label'))
+  const EMPTY = ['Dart 1: leer', 'Dart 2: leer', 'Dart 3: leer']
+  const id = () => loadMatch()!.id
+  const entries = () => sentEntries().map((entry) => entry.replace(`quickmatch:${id()} `, ''))
+
+  it.each(['off', 'elsewhere'] as const)('looks as before in the state "%s"', async (state) => {
+    const { container } = await open()
+    const before = container.innerHTML
+    switchOn([], state)
+    report([dart(1, 'T20')], state)
+    expect(state === 'off' ? container.innerHTML : withoutCameraLine(container)).toBe(before)
+  })
+
+  it('takes the cameras over from another window', async () => {
+    await open()
+    switchOn([], 'elsewhere')
+    expect(screen.getByText('Kamera wird an einem anderen Gerät benutzt')).toBeInTheDocument()
+    await click('Hier benutzen')
+    expect(entries()).toEqual(['1 0 opened', '1 0 opened'])
+    report([dart(1, 'T20')])
+    expect(screen.queryByText('Kamera wird an einem anderen Gerät benutzt')).toBeNull()
+    expect(slots()[0]).toBe('Dart 1: T20')
+  })
+
+  it('plays a leg', async () => {
+    await open({ legsToWin: 2 })
+    switchOn([dart(1, 'T20')])
+    expect(sentEntries()).toEqual([`quickmatch:${id()} 1 0 opened`])
+    expect(screen.getByText('Kamera bereit')).toBeInTheDocument()
+    expect(panel('Lars')).toHaveTextContent('(41)')
+    passLock()
+    await click('✓')
+    expect(panel('Lars')).toHaveTextContent('41')
+    expect(panel('Gast')).not.toHaveTextContent('(')
+    expect(slots()).toEqual(EMPTY)
+    await click('0')
+    passLock()
+    await click('✓')
+    report([dart(2, '1'), dart(3, '5', 'D20')])
+    expect(panel('Lars')).toHaveTextContent('(35)')
+    fireEvent.click(button('Dart 2: 5, unsicher'))
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Welches Feld?' })).getByText('D20'),
+    )
+    passLock()
+    await click('✓')
+    expect(screen.getByText('Leg gewonnen: Lars')).toBeInTheDocument()
+    expect(entries()).toEqual(['1 0 opened', '1 1', '1 2'])
+    await click('Leg starten')
+    expect(entries().slice(3)).toEqual(['2 3 opened'])
+    expect(slots()).toEqual(EMPTY)
+  })
+
+  it('jumps over the visits of the computer, and a correction goes back', async () => {
+    await open(AGAINST_COMPUTER)
+    const first = [dart(1, '20')]
+    switchOn(first)
+    passLock()
+    await click('✓')
+    report([dart(2, '1')]) // somebody throws while it is the turn of the computer
+    await wait(4000)
+    expect(visits()).toBe(2)
+    expect(entries()).toEqual(['1 0 opened', '1 2 opened'])
+    expect(slots()).toEqual(EMPTY)
+    report([dart(3, '19')])
+    expect(slots()[0]).toBe('Dart 1: 19')
+    await click(UNDO)
+    expect(visits()).toBe(0)
+    expect(entries().slice(2)).toEqual(['1 0'])
+    expect(slots()).toEqual(EMPTY)
+    report(first)
+    expect(slots()[0]).toBe('Dart 1: 20')
+    expect(panel('Lars')).toHaveTextContent('(81)')
+  })
+
+  it('ignores a double tap while darts of the next player wait', async () => {
+    await open()
+    switchOn([dart(1, 'T20')])
+    passLock()
+    await click('✓')
+    report([dart(2, '19')])
+    await click('✓')
+    passLock(699)
+    await click('✓')
+    expect(visits()).toBe(1)
+    expect(slots()[0]).toBe('Dart 1: 19')
+    passLock(1)
+    await click('✓')
+    expect(visits()).toBe(2)
+    expect(panel('Gast')).toHaveTextContent('82')
+  })
+
+  it('shows a dart once that was typed before the connection proved dead', async () => {
+    await open()
+    switchOn()
+    await wait(1000)
+    await click('T20')
+    await wait(6999)
+    expect(screen.getByText('Kamera bereit')).toBeInTheDocument()
+    await wait(1)
+    expect(
+      screen.getByText('Keine Verbindung zur Kamera – bitte von Hand eingeben'),
+    ).toBeInTheDocument()
+    acceptAgain([dart(1, 'T20')])
+    expect(screen.getByText('Kamera bereit')).toBeInTheDocument()
+    expect(slots()).toEqual(['Dart 1: T20', 'Dart 2: leer', 'Dart 3: leer'])
+    report([dart(1, 'T20'), dart(2, '5')])
+    expect(slots()[1]).toBe('Dart 2: 5')
+  })
+
+  it('goes back to the last visit of a finished match', async () => {
+    await open({}, ['T20', '0'])
+    switchOn([dart(1, '1'), dart(2, 'D20')])
+    passLock()
+    await click('✓')
+    expect(screen.getByText('Sieger: Lars')).toBeInTheDocument()
+    await click(UNDO)
+    expect(entries()).toEqual(['1 2 opened', '1 2 opened'])
+  })
+
+  it('takes camera darts during the popup', async () => {
+    await open({ finish: 'single' })
+    expect(screen.getByText(POPUP)).toBeInTheDocument()
+    switchOn([dart(1, 'T20')])
+    expect(slots()[0]).toBe('Dart 1: T20')
+    expect(button('✓')).toBeDisabled()
+  })
+
+  it('has another id after a rematch', async () => {
+    await open({}, ['T20', '0', '1 D20'])
+    const before = id()
+    await click('Revanche')
+    expect(id()).not.toBe(before)
   })
 })
 

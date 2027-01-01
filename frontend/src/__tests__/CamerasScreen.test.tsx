@@ -132,7 +132,6 @@ describe('CamerasScreen', () => {
 
   describe('overview', () => {
     it.each<[CameraState, string]>([
-      ['off', 'Kameras ausgeschaltet'],
       ['starting', 'Kameras starten ...'],
       ['board_unknown', 'Board leeren, dann „Board ist leer“ tippen'],
       ['ready', 'Kameras bereit'],
@@ -143,6 +142,20 @@ describe('CamerasScreen', () => {
     ])('describes the state %s', async (state, text) => {
       await open(makeStatus({ state }))
       expect(screen.getByRole('status')).toHaveTextContent(text)
+    })
+
+    it('says that the cameras are switched off', async () => {
+      await open(off)
+      expect(screen.getByRole('status')).toHaveTextContent('Kameras ausgeschaltet')
+      expect(button('Kameras einrichten')).toHaveClass('admin-btn--quiet')
+    })
+
+    it('leads to a new setup if the detection cannot start', async () => {
+      const error = 'Die gespeicherte Einmessung ist unbrauchbar. Bitte neu einrichten.'
+      await open(makeStatus({ state: 'off', cameras: [], error }))
+      expect(alerts()).toEqual([error])
+      expect(screen.queryByText('Kameras ausgeschaltet')).not.toBeInTheDocument()
+      expect(button('Kameras einrichten')).not.toHaveClass('admin-btn--quiet')
     })
 
     it('shows for each camera whether it has a picture, and why not', async () => {
@@ -292,6 +305,54 @@ describe('CamerasScreen', () => {
     })
   })
 
+  describe('a setup that the backend has ended', () => {
+    const ended = new ApiError('Bitte zuerst die Kameras ausrichten.', 'no_setup')
+
+    it.each([
+      ['step 1', openChoose],
+      ['step 2', openAlign],
+    ])('is reported in %s and can begin again', async (_, openStep) => {
+      await openStep()
+      vi.mocked(getCameraPictures).mockRejectedValue(ended)
+      await wait(400)
+      expect(alerts()).toEqual(['Die Einrichtung wurde unterbrochen. Bitte beginne neu.'])
+      await wait(400)
+      vi.mocked(getCameraPictures).mockResolvedValue(pictures([0, 1, 2, 3]))
+      await press('Neu beginnen')
+      await wait(400)
+      expect(alerts()).toEqual([])
+      expect(setCameraMode).toHaveBeenLastCalledWith('choose', undefined)
+      expect(button(/USB 1/)).toBeInTheDocument()
+    })
+
+    it('is not reported while the calibration is being saved, which ends it, too', async () => {
+      await openCalibration()
+      vi.mocked(getCameraPictures).mockRejectedValue(ended)
+      await wait(3000)
+      expect(alerts()).toEqual([])
+      expect(snapshot()).toBeInTheDocument()
+    })
+
+    it('is not reported before the setup has begun', async () => {
+      let answer = (_status: CameraStatus) => {}
+      vi.mocked(setCameraMode).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      vi.mocked(getCameraPictures).mockRejectedValue(ended)
+      await openChoose()
+      await wait(400)
+      // This request is still on its way when the setup begins.
+      let fail = (_error: Error) => {}
+      vi.mocked(getCameraPictures).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+      await wait(400)
+      vi.mocked(getCameraPictures).mockResolvedValue(pictures([0, 1, 2, 3]))
+      answer(off)
+      await wait()
+      fail(ended)
+      await wait(400)
+      expect(alerts()).toEqual([])
+      expect(button(/USB 1/)).toBeInTheDocument()
+    })
+  })
+
   describe('step 1', () => {
     it('sends the three chosen cameras; a fourth one cannot be chosen', async () => {
       await openChoose()
@@ -331,6 +392,24 @@ describe('CamerasScreen', () => {
       vi.mocked(getCameraStatus).mockResolvedValue({ ...off, cameras, error })
       await wait(1000)
       expect(alerts()).toEqual([error])
+    })
+
+    it('shows why the cameras cannot be searched, until the next search', async () => {
+      const error = 'Die Kameras lassen sich nicht suchen.'
+      vi.mocked(getCameraPictures).mockResolvedValue([])
+      await openChoose()
+      vi.mocked(getCameraStatus).mockResolvedValue({ ...off, error })
+      await wait(1000)
+      expect(alerts()).toEqual([error])
+      await wait(10_000)
+      // The status is still the old one before the answer to the new search.
+      let answer = (_status: CameraStatus) => {}
+      vi.mocked(setCameraMode).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      await press('Kameras neu suchen')
+      expect(alerts()).toEqual([])
+      answer(off)
+      await wait()
+      expect(alerts()).toEqual([])
     })
 
     it('searches the cameras again and forgets the selection', async () => {

@@ -18,6 +18,9 @@ import type {
   RumbleVisitResult,
   SpecialEventItem,
 } from '../api/types'
+import CameraFieldSelector from '../camera/CameraFieldSelector'
+import ElsewhereBar from '../camera/ElsewhereBar'
+import { useCameraEntry } from '../camera/useCameraEntry'
 import DartFieldSelector from '../components/DartFieldSelector'
 import RefereeBar from '../components/RefereeBar'
 import RumbleOverlay from '../components/RumbleOverlay'
@@ -204,7 +207,6 @@ export default function RumbleScreen() {
           released_by: 'phone' | 'laptop' | null
         }
         setPhoneDarts([])
-        setOwnDarts(NO_DARTS)
         if (state?.status === 'finished' && refereeId === null && releasedBy === 'phone') {
           leave()
         } else {
@@ -224,6 +226,21 @@ export default function RumbleScreen() {
   useWebSocket('rumble', id, (event) => {
     handleEvent(event).catch(() => undefined)
   })
+
+  // Reset the own darts when the entry moves to the phone or back. Not with the event: it
+  // can arrive after the camera darts of the new entry.
+  const refereeId = state?.referee_id
+  const [resetFor, setResetFor] = useState(refereeId)
+  if (resetFor !== refereeId) {
+    setResetFor(refereeId)
+    setOwnDarts(NO_DARTS)
+  }
+
+  const camera = useCameraEntry(
+    state?.status === 'in_progress' && state.referee_id === null
+      ? { game: `rumble:${state.rumble_id}`, leg: 1, visit: state.total_visits }
+      : null,
+  )
 
   // ---- actions ----
 
@@ -313,6 +330,23 @@ export default function RumbleScreen() {
       </button>
     )
 
+  const renderEntry = (player: RumblePlayer) => {
+    const props = {
+      onConfirm: (darts: (DartField | null)[]) =>
+        void handleConfirm(state, player.player_id, darts),
+      onDartsChange: (total: number, count: number) => setOwnDarts({ total, count }),
+      disabled: busy || !popupsDone,
+    }
+    return camera.isOn ? (
+      <CameraFieldSelector key={state.total_visits} camera={camera} {...props} />
+    ) : (
+      <>
+        <ElsewhereBar camera={camera} />
+        <DartFieldSelector key={state.total_visits} clearOnConfirm={false} {...props} />
+      </>
+    )
+  }
+
   return (
     <div className="score-screen rumble-screen">
       <div className="rumble-main">
@@ -387,13 +421,7 @@ export default function RumbleScreen() {
       )}
       {isRunning && !hasReferee && current != null && (
         <>
-          <DartFieldSelector
-            key={state.total_visits}
-            clearOnConfirm={false}
-            onConfirm={(darts) => void handleConfirm(state, current.player_id, darts)}
-            onDartsChange={(total, count) => setOwnDarts({ total, count })}
-            disabled={busy || !popupsDone}
-          />
+          {renderEntry(current)}
           <div className="score-undo-bar">{undoButton('score-undo-btn')}</div>
         </>
       )}

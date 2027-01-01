@@ -1,11 +1,12 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import ScoreEntryScreen from '../screens/ScoreEntryScreen'
 import { TournamentProvider } from '../contexts/TournamentContext'
 import type { MatchRead, MatchStateResponse, Player, VisitResponse } from '../api/types'
 import { splitTotal } from '../utils/dartUtils'
+import { dart, passLock, report, sentEntries, switchOn, withoutCameraLine } from './fakeCamera'
 
 // ---------------------------------------------------------------------------
 // Module mocks
@@ -892,6 +893,284 @@ describe('ScoreEntryScreen', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Verbindungsfehler')
+    })
+  })
+
+  // ---- cameras --------------------------------------------------------------------
+
+  describe('with cameras', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['performance'] })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    const open = async (...cameras: Parameters<typeof switchOn>) => {
+      const view = renderScoreEntry()
+      await waitForLoaded()
+      switchOn(...cameras)
+      return view
+    }
+    const click = (name: string) => userEvent.click(screen.getByRole('button', { name }))
+    const serve = (state: Partial<MatchStateResponse>) =>
+      vi.mocked(getMatchState).mockResolvedValue(makeMatchState(state))
+    const slots = () =>
+      screen.getAllByRole('button', { name: /^Dart/ }).map((s) => s.getAttribute('aria-label'))
+
+    it.each(['off', 'elsewhere'] as const)('looks as before in the state "%s"', async (state) => {
+      const { container } = renderScoreEntry()
+      await waitForLoaded()
+      const before = container.innerHTML
+      switchOn([], state)
+      report([dart(1, 'T20')], state)
+      expect(state === 'off' ? container.innerHTML : withoutCameraLine(container)).toBe(before)
+      await click('T19')
+      report([dart(1, 'T20')], state)
+      expect(slots()).toEqual(['Dart 1: T19', 'Dart 2: leer', 'Dart 3: leer'])
+    })
+
+    it('takes the cameras over from another device', async () => {
+      renderScoreEntry()
+      await waitForLoaded()
+      switchOn([], 'elsewhere')
+      expect(screen.getByText('Kamera wird an einem anderen Gerät benutzt')).toBeInTheDocument()
+      await click('Hier benutzen')
+      expect(sentEntries()).toEqual(['match:1 1 0 opened', 'match:1 1 0 opened'])
+      report([dart(1, 'T20')])
+      expect(screen.queryByText('Kamera wird an einem anderen Gerät benutzt')).toBeNull()
+      expect(screen.getByRole('button', { name: 'Dart 1: T20' })).toBeInTheDocument()
+    })
+
+    it('fills in the darts, and score and checkout follow', async () => {
+      serve({ remaining_p1: 100, total_visits: 4 })
+      await open()
+      expect(sentEntries()).toEqual(['match:1 1 4 opened'])
+      expect(screen.getByText('Kamera bereit')).toBeInTheDocument()
+      report([dart(1, 'T20')])
+      expect(screen.getByText('(40)')).toBeInTheDocument()
+      expect(screen.getByText('D20', { selector: '.score-checkout' })).toBeInTheDocument()
+      report([dart(1, 'T20'), dart(2, '5', '20')])
+      expect(screen.getByText('(35)')).toBeInTheDocument()
+      passLock()
+      await click('Bestätigen (1 unsicher)')
+      // With the number of visits: the darts stay after an error, and the visit could
+      // have been saved nevertheless.
+      expect(recordVisit).toHaveBeenCalledExactlyOnceWith(1, {
+        player_id: 10,
+        dart1: 60,
+        dart2: 5,
+        dart3: 0,
+        bounce_flags: [false, false, false],
+        robin_hood_flags: [false, false, false],
+        dart_bands: ['triple', 'single', 'miss'],
+        known_visits: 4,
+      })
+    })
+
+    it('starts the next visit empty, also for the same player', async () => {
+      const old = [dart(1, 'T20')]
+      await open(old)
+      serve({ remaining_p1: 241, total_visits: 1 })
+      passLock()
+      await click('✓')
+      expect(await screen.findByText('241')).toBeInTheDocument()
+      report(old, 'ready', { game: 'match:1', leg: 1, visit: 0 }) // on its way before
+      expect(slots()).toEqual(['Dart 1: leer', 'Dart 2: leer', 'Dart 3: leer'])
+      expect(screen.queryByText('(181)')).not.toBeInTheDocument()
+      report([dart(2, '1')])
+      expect(screen.getByText('(240)')).toBeInTheDocument()
+      expect(sentEntries()).toEqual(['match:1 1 0 opened', 'match:1 1 1'])
+    })
+
+    it('keeps the darts and the score if saving fails', async () => {
+      vi.mocked(recordVisit).mockRejectedValueOnce(new Error('Verbindungsfehler'))
+      await open([dart(1, 'T20')])
+      passLock()
+      await click('✓')
+      expect(await screen.findByRole('alert')).toHaveTextContent('Verbindungsfehler')
+      expect(slots()[0]).toBe('Dart 1: T20')
+      expect(screen.getByText('(241)')).toBeInTheDocument()
+      serve({ remaining_p1: 241, total_visits: 1, current_player_id: 20 })
+      passLock()
+      await click('✓')
+      await screen.findByText('241')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(slots()[0]).toBe('Dart 1: leer')
+    })
+
+    it('goes on with the next visit if only the answer to saving was lost', async () => {
+      vi.mocked(recordVisit).mockRejectedValueOnce(new Error('Verbindungsfehler'))
+      await open([dart(1, 'T20')])
+      serve({ remaining_p1: 241, total_visits: 1, current_player_id: 20 })
+      passLock()
+      await click('✓')
+      expect(await screen.findByText('241')).toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent('Verbindungsfehler')
+      expect(slots()).toEqual(['Dart 1: leer', 'Dart 2: leer', 'Dart 3: leer'])
+      expect(sentEntries()).toEqual(['match:1 1 0 opened', 'match:1 1 1'])
+    })
+
+    it('does not load again after an error with the cameras off', async () => {
+      vi.mocked(recordVisit).mockRejectedValueOnce(new Error('Verbindungsfehler'))
+      await open([], 'off')
+      vi.mocked(getMatchState).mockClear()
+      await click('T20')
+      await click('✓')
+      expect(await screen.findByRole('alert')).toHaveTextContent('Verbindungsfehler')
+      expect(getMatchState).not.toHaveBeenCalled()
+    })
+
+    it('saves once, without the darts that land meanwhile', async () => {
+      vi.mocked(recordVisit).mockReturnValue(new Promise(() => undefined))
+      await open([dart(1, 'T20')])
+      passLock()
+      await userEvent.dblClick(screen.getByRole('button', { name: '✓' }))
+      report([dart(1, 'T20'), dart(2, '5')])
+      expect(slots()[1]).toBe('Dart 2: 5')
+      expect(recordVisit).toHaveBeenCalledExactlyOnceWith(1, expect.objectContaining({ dart2: 0 }))
+    })
+
+    it('takes the darts of the next visit during a popup', async () => {
+      vi.mocked(recordVisit).mockResolvedValue(
+        makeVisitResponse({
+          special_events: [
+            { event_type: 'tripel', bonus_value: 3, count: 1, tournament_count: 1 },
+          ],
+        }),
+      )
+      await open([dart(1, 'T20')])
+      // The popup appears before the new score.
+      let loaded: () => void = () => undefined
+      const next = { remaining_p1: 241, total_visits: 1, current_player_id: 20 }
+      vi.mocked(getMatchState).mockReturnValueOnce(
+        new Promise((resolve) => { loaded = () => resolve(makeMatchState(next)) }),
+      )
+      passLock()
+      await click('✓')
+      await screen.findByText('Tripel')
+      expect(slots()).toEqual(['Dart 1: T20', 'Dart 2: leer', 'Dart 3: leer'])
+      await act(async () => loaded())
+      await screen.findByText('241')
+      expect(slots()).toEqual(['Dart 1: leer', 'Dart 2: leer', 'Dart 3: leer'])
+      report([dart(2, '19')])
+      expect(slots()[0]).toBe('Dart 1: 19')
+      expect(screen.getByRole('button', { name: 'Dart 1: 19' })).toBeDisabled()
+      expect(screen.getByText('(282)')).toBeInTheDocument()
+    })
+
+    it('brings the darts back for a correction', async () => {
+      serve({ total_visits: 1, current_player_id: 20 })
+      vi.mocked(getMatchVisits).mockResolvedValue([
+        {
+          visit_id: 1, player_id: 10, visit_number: 1,
+          dart1: 60, dart2: 0, dart3: 0, total: 60, is_bust: false,
+        },
+      ])
+      await open([dart(2, '19')])
+      vi.mocked(undoLastVisit).mockResolvedValue({ undone_visit_id: 1, match_id: 1 })
+      serve({})
+      await click('Letzten Wurf rückgängig')
+      await waitFor(() => expect(sentEntries()).toEqual(['match:1 1 1 opened', 'match:1 1 0']))
+      expect(slots()[0]).toBe('Dart 1: leer')
+      report([dart(1, 'T20')])
+      expect(screen.getByText('(241)')).toBeInTheDocument()
+    })
+
+    it('forgets typed darts and their score when the cameras are switched on', async () => {
+      renderScoreEntry()
+      await waitForLoaded()
+      await click('T20')
+      switchOn()
+      expect(slots()[0]).toBe('Dart 1: leer')
+      expect(screen.queryByText('(241)')).not.toBeInTheDocument()
+      report([dart(1, '1')])
+      expect(slots()[0]).toBe('Dart 1: 1')
+      expect(screen.getByText('(300)')).toBeInTheDocument()
+      report([dart(1, '1')], 'off')
+      expect(slots()[0]).toBe('Dart 1: leer')
+      expect(screen.queryByText('(300)')).not.toBeInTheDocument()
+    })
+
+    it('leaves the cameras to the phone and gets the darts after taking over', async () => {
+      const referee = { referee_id: 7, referee_name: 'Lena' }
+      serve(referee)
+      renderScoreEntry()
+      await screen.findByText('Schiedsrichter: Lena')
+      switchOn([], 'elsewhere')
+      expect(sentEntries()).toEqual([])
+      expect(screen.queryByText('Kamera bereit')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Hier benutzen' })).toBeNull()
+
+      const takeOver = async () => {
+        vi.mocked(endRefereeRole).mockResolvedValue()
+        serve({})
+        await click('Eingabe übernehmen')
+        await waitForLoaded()
+        report([dart(1, 'T20')])
+        expect(slots()[0]).toBe('Dart 1: T20')
+        expect(screen.getByText('(241)')).toBeInTheDocument()
+      }
+      await takeOver()
+      serve(referee)
+      await emit('referee_update', { ...referee, released_by: null })
+      await screen.findByText('Schiedsrichter: Lena')
+      expect(screen.queryByText('(241)')).not.toBeInTheDocument()
+      await takeOver()
+      expect(sentEntries()).toEqual(['match:1 1 0 opened', 'match:1 1 0 opened'])
+    })
+
+    it('sends no entry for a finished match', async () => {
+      vi.mocked(getMatch).mockResolvedValue(makeMatch({ status: 'finished', winner_id: 10 }))
+      serve({ status: 'finished' })
+      renderScoreEntry()
+      await screen.findByText('Sieger: Lars')
+      switchOn()
+      expect(sentEntries()).toEqual([])
+    })
+
+    it('opens the next leg only when it is started', async () => {
+      const first = { round_type: 'ko', legs_to_win: 2 } as const
+      const second = { ...first, current_leg: 2, legs_p1: 1, total_visits: 1 }
+      const result = makeVisitResponse({ remaining_after: 0, leg_finished: true, legs_p1: 1 })
+      let saved: () => void = () => undefined
+      vi.mocked(recordVisit).mockReturnValueOnce(
+        new Promise((resolve) => { saved = () => resolve(result) }),
+      )
+      vi.mocked(getMatch).mockResolvedValue(makeMatch(first))
+      serve(first)
+      await open([dart(1, 'D20')])
+      passLock()
+      await click('✓')
+      // The event of the own visit is faster than the answer to the request.
+      serve(second)
+      await emit('score_update', { source: 'laptop', ...result })
+      await screen.findByText('Finale — Leg 2')
+      await act(async () => saved())
+      await screen.findByText('Leg 1 gewonnen: Lars')
+      expect(sentEntries()).toEqual(['match:1 1 0 opened'])
+
+      // A correction goes back to the same visit: the backend still has its darts.
+      vi.mocked(undoLastVisit).mockResolvedValue({ undone_visit_id: 1, match_id: 1 })
+      let loaded: () => void = () => undefined
+      vi.mocked(getMatchState).mockReturnValueOnce(
+        new Promise((resolve) => { loaded = () => resolve(makeMatchState(first)) }),
+      )
+      await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: /korrigieren/ }),
+      )
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      await act(async () => loaded())
+      await screen.findByText('Finale — Leg 1')
+      expect(sentEntries()).toEqual(['match:1 1 0 opened', 'match:1 1 0 opened'])
+      report([dart(1, 'D20')])
+      vi.mocked(recordVisit).mockResolvedValue(result)
+      serve(second)
+      passLock()
+      await click('✓')
+      await screen.findByRole('dialog')
+      await click('Leg 2 starten')
+      expect(sentEntries().slice(2)).toEqual(['match:1 2 1 opened'])
     })
   })
 

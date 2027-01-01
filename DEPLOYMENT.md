@@ -172,8 +172,30 @@ detection then goes on by itself. Otherwise, or if a camera was moved, repeat th
 If the setup page is closed or the laptop sleeps for more than 15 seconds, an unfinished
 setup is dropped.
 
+During a game, a line at the entry shows the state of the cameras:
+
+- "Board ist leer" helps if the detection got stuck. Tap it only when no dart is in the
+  board: darts in it would not be recognised. If the board is already known to be empty, or
+  the visit has darts of the cameras, the app asks again.
+- Only one device gets the darts. If the device that should get them shows "Kamera wird an
+  einem anderen Gerät benutzt", tap "Hier benutzen" there.
+- "Keine Verbindung zur Kamera" means that this device has lost the connection to the
+  laptop. Enter the darts by hand; the app connects again by itself.
+
 The backend runs the cameras in a program of its own and stores pictures of the empty
 board in `backend/camera_data/`.
+
+To examine detection errors, set `DARTS_CAMERA_PICTURES` before starting the backend
+(off by default), e.g. in the Command Prompt:
+
+```bat
+set DARTS_CAMERA_PICTURES=C:\darts-pictures
+```
+
+For every recognised dart, each camera then stores a picture before and after it: six
+pictures of about 130 KB, so about 0.8 MB per dart. An evening with 3000 darts needs about
+2.4 GB. Use an absolute path outside of the repository. The pictures can show people, so
+delete them after the check.
 
 ## Phone Access (Same Network)
 

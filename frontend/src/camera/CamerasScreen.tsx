@@ -4,7 +4,7 @@ import { getCameraStatus, reportBoardEmpty, setCameraEnabled } from '../api/clie
 import type { CameraState, CameraStatus } from '../api/types'
 import { errorText } from '../mobile/errorText'
 import CameraSetup from './CameraSetup'
-import { detectionError, STATE_TEXTS } from './cameraStatus'
+import { detectionError, STATE_TEXTS } from './statusTexts'
 import { usePolling } from './usePolling'
 import './cameras.css'
 
@@ -66,7 +66,10 @@ export default function CamerasScreen() {
   }
 
   const cameraError = status && detectionError(status)
-  const needsSetup = status !== null && (!status.calibrated || status.state === 'recalibrate')
+  // Switched on, but the detection cannot start; the error tells why.
+  const isUnusable = status !== null && status.enabled && status.state === 'off'
+  const needsSetup =
+    status !== null && (!status.calibrated || status.state === 'recalibrate' || isUnusable)
   const hasUnsureDart = status?.darts.some(({ sure }) => !sure)
 
   return (
@@ -89,9 +92,11 @@ export default function CamerasScreen() {
 
       {status !== null && (
         <>
-          <p className={`cameras-state cameras-state--${status.state}`} role="status">
-            {STATE_TEXTS[status.state]}
-          </p>
+          {!isUnusable && (
+            <p className={`cameras-state cameras-state--${status.state}`} role="status">
+              {STATE_TEXTS[status.state]}
+            </p>
+          )}
           {status.state === 'recalibrate' && (
             <p>Ist der Lichtring an und die Sicht frei? Sonst bitte die Kameras neu einrichten.</p>
           )}

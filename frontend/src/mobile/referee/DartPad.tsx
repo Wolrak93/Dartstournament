@@ -1,4 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import CameraStatus from '../../camera/CameraStatus'
+import UnsurePicker from '../../camera/UnsurePicker'
+import type { CameraEntry } from '../../camera/useCameraEntry'
+import { DOUBLE_TAP_MS, slotLabel, slotText, useCameraSlots } from '../../camera/useCameraSlots'
 import { DOUBLE_ROW, SINGLE_ROW, TRIPLE_ROW, type DartField } from '../../utils/dartFields'
 
 type Band = 'Single' | 'Double' | 'Triple'
@@ -26,8 +30,10 @@ interface DartPadProps {
   /** Display above the fields, given the score of the darts entered so far. */
   children: (pending: PendingScore) => ReactNode
   busy: boolean
+  camera?: CameraEntry
   /** False while it is nobody's turn. */
   canConfirm: boolean
+  /** Also called when the cameras fill in darts. */
   onDartsChange: (darts: DartField[]) => void
   onConfirm: (darts: DartField[]) => void
 }
@@ -36,43 +42,65 @@ interface DartPadProps {
 export default function DartPad({
   children,
   busy,
+  camera,
   canConfirm,
   onDartsChange,
   onConfirm,
 }: DartPadProps) {
-  const [darts, setDarts] = useState<DartField[]>([])
+  const entry = useCameraSlots(camera, onDartsChange)
+  const { slots, darts, isFull } = entry
   const [band, setBand] = useState<Band>('Single')
 
-  const change = (next: DartField[]) => {
-    setDarts(next)
-    onDartsChange(next)
-  }
-
-  const add = (field: DartField) => {
-    change([...darts, field])
+  const enter = (field: DartField) => {
+    entry.chooseField(field)
     setBand('Single')
   }
 
-  const isFull = darts.length === 3
+  // The neighbours disappear after the choice, and the bands move under the finger
+  const pickedAt = useRef(-Infinity)
+  const pick = (field: DartField) => {
+    pickedAt.current = performance.now()
+    enter(field)
+  }
 
   return (
     <section className="referee-entry" aria-label="Eingabe">
-      {children({
-        total: darts.reduce((sum, dart) => sum + dart.value, 0),
-        count: darts.length,
-      })}
+      {/* Above the score: a tap on a slot must not hit its button */}
+      {camera && <CameraStatus camera={camera} hasCameraDarts={entry.hasCameraDarts} />}
+      {children({ total: entry.total, count: darts.length })}
       <ol className="referee-slots" aria-label="Darts">
-        {[0, 1, 2].map((index) => (
-          <li key={index}>{darts[index]?.label ?? '–'}</li>
-        ))}
+        {[0, 1, 2].map((index) => {
+          const slot = slots.at(index)
+          const text = slot ? slotText(slot) : '–'
+          if (!camera?.isOn) return <li key={index}>{text}</li>
+          return (
+            <li key={index}>
+              <button
+                type="button"
+                className={slot?.isUnsure ? 'referee-unsure' : undefined}
+                aria-label={slotLabel(index, slot)}
+                aria-pressed={slot !== undefined && index === entry.active}
+                onClick={() => entry.selectSlot(index)}
+                disabled={busy}
+              >
+                {text}
+              </button>
+            </li>
+          )
+        })}
       </ol>
+      {entry.unsureSlot !== null && !busy && (
+        <UnsurePicker slot={entry.unsureSlot} onChoose={pick} />
+      )}
       <div className="referee-bands" role="group" aria-label="Feldart">
         {(Object.keys(NUMBERS) as Band[]).map((name) => (
           <button
             key={name}
             type="button"
             aria-pressed={band === name}
-            onClick={() => setBand(name)}
+            onClick={() => {
+              if (performance.now() - pickedAt.current >= DOUBLE_TAP_MS) setBand(name)
+            }}
           >
             {name}
           </button>
@@ -83,7 +111,7 @@ export default function DartPad({
           <button
             key={field.label}
             type="button"
-            onClick={() => add(field)}
+            onClick={() => enter(field)}
             disabled={busy || isFull}
           >
             {field.label}
@@ -94,7 +122,7 @@ export default function DartPad({
             key={name}
             type="button"
             className="referee-special"
-            onClick={() => add(field)}
+            onClick={() => enter(field)}
             disabled={busy || isFull}
           >
             {name}
@@ -102,20 +130,16 @@ export default function DartPad({
         ))}
       </div>
       <div className="referee-actions">
-        <button
-          type="button"
-          onClick={() => change(darts.slice(0, -1))}
-          disabled={busy || darts.length === 0}
-        >
+        <button type="button" onClick={entry.deleteDart} disabled={busy || darts.length === 0}>
           Löschen
         </button>
         <button
           type="button"
-          className="referee-primary"
-          onClick={() => onConfirm(darts)}
+          className={`referee-primary${entry.confirmText ? ' referee-primary--unsure' : ''}`}
+          onClick={() => entry.confirm(() => onConfirm(darts))}
           disabled={busy || darts.length === 0 || !canConfirm}
         >
-          Bestätigen
+          {entry.confirmText ?? 'Bestätigen'}
         </button>
       </div>
     </section>

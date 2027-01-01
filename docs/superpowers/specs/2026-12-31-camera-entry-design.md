@@ -124,10 +124,18 @@ A small line at the entry, only if the cameras are switched on:
 | the picture never gets quiet | "Kamera sieht zu viel Bewegung – bitte von Hand eingeben" |
 | no assignment fits | "Kamera neu kalibrieren – bitte von Hand eingeben" |
 | program stopped | "Kamera ausgefallen – bitte von Hand eingeben" |
+| this device has no connection to the backend | "Keine Verbindung zur Kamera – bitte von Hand eingeben" |
+| another device gets the darts | "Kamera wird an einem anderen Gerät benutzt" with the button "Hier benutzen" |
+
+In the state "ready", and if camera darts are in the slots, "Board ist leer" first asks
+"Board wirklich leer?" with the buttons "Ja" and "Nein".
 
 In every state, the entry by hand works as before. After every fault, also after too much
 movement, no further darts of the running visit are filled in; otherwise a dart that was typed
 in the meantime would appear twice. The detection goes on by itself with the next empty board.
+After a lost connection, the darts that landed meanwhile are filled in unless a dart typed
+meanwhile is still in a slot, and if several visits were confirmed meanwhile, they count as
+"no camera darts" and the running visit is entered by hand.
 
 ## Non-Goals
 
@@ -219,7 +227,7 @@ no special treatment. The number can jump by two in a quickmatch against the com
 
 A message says whether the entry was opened or only reconnected. Opening makes the device the
 owner of the camera; a reconnected device that is not the owner only gets the answer that the camera
-is in use elsewhere, and shows no state line. The entry of the main screen counts as opened when it appears,
+is in use elsewhere. The entry of the main screen counts as opened when it appears,
 also after taking over from the phone.
 
 Further messages of the entry: a camera dart was deleted, and "Board ist leer".

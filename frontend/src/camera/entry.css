@@ -1,0 +1,161 @@
+/* Camera darts at the entry, on the phone and on the main screen */
+
+.camera-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  color: #fbbf24;
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+
+.camera-status--ready,
+.camera-status--starting {
+  color: #9ca3af;
+}
+
+.camera-status-buttons {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.camera-status button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.camera-status-buttons button {
+  min-width: 4rem;
+}
+
+.unsure-picker {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+/* Yellow is only for darts that are not sure */
+.unsure-picker button,
+.referee-page .unsure-picker button {
+  min-height: 52px;
+  background: #3a2f0b;
+  border: 2px solid #fbbf24;
+  border-radius: 8px;
+  color: #fde68a;
+  font: inherit;
+  font-size: 1.3rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* ----- Main screen ----- */
+
+/* State, neighbours and button in one line of a fixed height: if an unsure dart is
+   selected, nothing moves, and the screen still fits into a low window. The neighbours
+   stay in the middle, whatever is beside them. */
+.camera-bar {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: 1fr minmax(0, 32rem) 1fr;
+  align-items: center;
+  gap: 1rem;
+  height: 3.25rem;
+  padding: 0 0.75rem;
+}
+
+.camera-bar .camera-status {
+  display: contents;
+  font-size: 1rem;
+}
+
+.camera-bar .camera-status > * {
+  grid-row: 1;
+}
+
+.camera-bar .camera-status > span {
+  grid-column: 1;
+}
+
+.camera-bar:not(:has(.unsure-picker)) .camera-status > span {
+  grid-column: 1 / 3;
+}
+
+.camera-bar .unsure-picker {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.camera-bar .unsure-picker button {
+  min-height: 2.75rem;
+}
+
+.camera-bar .camera-status > button,
+.camera-bar .camera-status-buttons {
+  grid-column: 3;
+  justify-self: end;
+}
+
+/* The question is beside its buttons, not at the other end of the screen */
+.camera-bar .camera-status--asking {
+  display: flex;
+  grid-row: 1;
+  grid-column: 3;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  white-space: nowrap;
+}
+
+.camera-bar .camera-status button {
+  padding: 0.3rem 0.9rem;
+  border: 1px solid #2a2a4a;
+  border-radius: 6px;
+  background: #1a1a2e;
+  color: #9ca3af;
+  font-size: 0.8rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.camera-bar .camera-status--board_unknown button {
+  padding: 0.5rem 1.5rem;
+  border-color: #fbbf24;
+  background: #3a2f0b;
+  color: #fde68a;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.camera-bar .camera-status .camera-status-buttons button {
+  padding-right: 0.5rem;
+  padding-left: 0.5rem;
+}
+
+.dart-slot--unsure {
+  background: #3a2f0b;
+  border-color: #fbbf24;
+}
+
+.dart-slot--active.dart-slot--unsure {
+  background: #3a2f0b;
+  border-color: #4fc3f7;
+}
+
+.dart-slot--unsure .dart-slot-value,
+.dart-slot--active.dart-slot--unsure .dart-slot-value {
+  color: #fde68a;
+}
+
+/* Wide enough for "Bestätigen (1 unsicher)", so that the slots do not move */
+.dart-selector--camera .dart-slots-actions {
+  width: 13rem;
+}
+
+.dart-selector--camera .dart-btn--unsure {
+  padding: 0.4rem 0.5rem;
+  font-size: 1rem;
+}

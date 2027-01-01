@@ -18,8 +18,8 @@ DATABASE:          SQLite (via SQLAlchemy)
 Family darts tournament app ("Backsberger Open") for 9–13 players.
 Main screen runs in a browser on a Windows PC (a touchscreen is optional).
 Players/guests access a mobile web interface on their phones.
-The start page, "Neues Turnier", "Spieler verwalten" and the setup of a quickmatch need the
-admin PIN; the screens of a running tournament or quickmatch do not. All player data is edited by hand in "Spieler verwalten";
+The start page, "Neues Turnier", "Spieler verwalten", "Kameras" and the setup of a quickmatch
+need the admin PIN; the screens of a running tournament or quickmatch do not. All player data is edited by hand in "Spieler verwalten";
 titles are never counted automatically.
 
 ## WORKING RULES
@@ -88,7 +88,8 @@ titles are never counted automatically.
   match and before a rematch
 - No walk-on, winner song, special events, bets or phones
 - Runs in the browser (localStorage); the backend only calculates checkout suggestions and
-  the throws of the computer. Nothing is saved in the database
+  the throws of the computer, and passes on the darts of the cameras. Nothing is saved in the
+  database
 
 ## MATCH MECHANICS
 
@@ -109,6 +110,39 @@ titles are never counted automatically.
     possible and the route differs. It is the only one in the last visit of the Rumble
 - Scores announced via audio (MP3 files in user_input/sound/)
 - Walk-on music + player photo only in KO/Lightning rounds
+
+## CAMERA
+
+- Three USB cameras on the light ring fill in the darts of matches, Rumble and quickmatch
+  (not the bull throw). Switched off (default), the entry works by hand only
+- Setup and switch: page "Kameras" (`/cameras`)
+- The backend starts a separate program (`app/camera/worker.py`) that reads the cameras
+- Every visit is confirmed by hand. An unsure dart is yellow with "?": a tap on it offers the
+  detected field and up to three neighbours; the button says "Bestätigen (n unsicher)". With a
+  phone referee, the main screen does not mark it
+- A slot changed by hand is never overwritten, a deleted camera dart stays deleted, and a
+  further dart waits for a free slot
+- Visits: the darts between two empty boards belong to one visit. Darts of the next player wait
+  until the current visit is confirmed; "Letzten Wurf korrigieren" brings them back (same
+  leg). A new game or leg starts empty. The backend keeps the visits in memory only
+- One board: the entry opened last gets the darts. Another device with an open entry shows
+  "Kamera wird an einem anderen Gerät benutzt" and takes them over with "Hier benutzen"
+- The entry shows the camera state, with "Board ist leer" if the board is not known to be empty
+  or the detection got stuck. In the state "ready", or with camera darts in the slots, the
+  button asks "Board wirklich leer?" first
+- After a camera fault, or after a dart fell out of the board, the rest of the visit is entered
+  by hand
+- The entry pings the backend every 5 s to notice a dead connection. On reconnecting, it gets
+  the darts of the outage, unless a dart typed meanwhile is still in a slot. Several visits
+  confirmed during one outage get no camera darts (the quickmatch may skip numbers, because
+  of the computer)
+- Bounce, Robin Hood and unrecognised darts are entered by hand
+- Not planned: automatic confirmation, detecting a throw out of turn
+- Tests and app need no camera. `app.main` must not import `cv2` or anything that does
+  (`app/camera/`)
+- Check after changes of the detection: `uv run python scripts/replay_camera.py <folder>` in
+  `backend/`. The recorded darts are in `prototypes/camera_live_test/data` in the worktree of
+  `feature/camera-live-test`; they are not in git, never delete them
 
 ## HANDICAP SYSTEM
 
@@ -183,8 +217,3 @@ Bonus points only apply in Vorrunde.
 - music/           — Walk-on music per player
 - GUI/             — Reference mockups (design may deviate)
 - besonderes.txt   — Original special events list
-
-## OPTIONAL / FUTURE
-
-- Automatic dart detection via camera (Cycle 2 or later)
-- Webcam-based recognition with manual override by referee

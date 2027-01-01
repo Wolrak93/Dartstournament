@@ -34,5 +34,5 @@ export function makeQuickmatch(
   settings: Partial<QuickmatchSettings> = {},
   visits: string[] = [],
 ): Quickmatch {
-  return { settings: makeSettings(settings), firstSide: 0, visits: visits.map(visit) }
+  return { id: 'test', settings: makeSettings(settings), firstSide: 0, visits: visits.map(visit) }
 }

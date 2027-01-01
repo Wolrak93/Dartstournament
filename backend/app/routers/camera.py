@@ -40,7 +40,7 @@ async def get_status():
 
 @router.get("/pictures", response_model=CameraPictures)
 async def get_pictures():
-    return {"pictures": camera.pictures}
+    return {"pictures": camera.setup_pictures()}
 
 
 @router.post("/mode", response_model=CameraStatus)

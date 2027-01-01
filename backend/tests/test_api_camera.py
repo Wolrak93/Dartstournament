@@ -40,6 +40,7 @@ import json, os, sys, time
 from pathlib import Path
 
 folder = Path(sys.argv[1])
+run = None  # as the real program, it tells to which command the pictures belong
 
 def log(entry):
     with open(folder / "log", "a") as file:
@@ -51,12 +52,15 @@ def answer(cmd):
             os._exit(1)
         if message == "sleep":
             time.sleep(60)
+        elif message["type"] == "pictures":
+            message["run"] = run
         print(json.dumps(message), flush=True)
 
 log({"cmd": "start", "pid": os.getpid()})
 answer("start")
 for line in sys.stdin:
     command = json.loads(line)
+    run = command.get("run", run)
     log(command)
     answer(command["cmd"])
 log({"cmd": "end"})
@@ -71,7 +75,7 @@ def state(name: str, cameras: int = 3) -> dict:
     return {"type": "state", "state": name, "cameras": infos}
 
 
-def pictures(snapshot: bool, jpeg: str = "live", mode: str = "align") -> dict:
+def pictures(snapshot: bool, jpeg: str = "live") -> dict:
     shown = [
         {
             "index": i,
@@ -82,7 +86,7 @@ def pictures(snapshot: bool, jpeg: str = "live", mode: str = "align") -> dict:
         }
         for i in range(3)
     ]
-    return {"type": "pictures", "mode": mode, "snapshot": snapshot, "pictures": shown}
+    return {"type": "pictures", "snapshot": snapshot, "pictures": shown}
 
 
 def params(camera: int) -> list[float]:
@@ -108,7 +112,7 @@ def dart(field: str) -> dict:
 EXPOSURES = {"type": "exposures", "exposures": [-5.0, -6.0, -7.0]}
 NORMAL = {
     "detect": [state("starting", 0), state("ready")],
-    "choose": [state("off"), pictures(False, mode="choose")],
+    "choose": [state("off"), pictures(False)],
     "align": [state("off"), pictures(False)],
     "off": [state("off", 0)],
     "lock_exposure": [EXPOSURES],
@@ -318,7 +322,6 @@ async def test_status_without_settings(api, service, program):
         "error": None,
         "darts": [],
     }
-    assert (await api.get("/camera/pictures")).json() == {"pictures": []}
     assert (await api.post("/camera/board-empty")).status_code == 200
     assert program.received == []
 
@@ -434,8 +437,8 @@ async def test_setup_answers(api, service, program):
         "jpeg": None,
     }
     assert program.log[1:] == [
-        {"cmd": "choose"},
-        {"cmd": "align", "indexes": [1, 2, 3]},
+        {"cmd": "choose", "run": 1},
+        {"cmd": "align", "indexes": [1, 2, 3], "run": 2},
         {"cmd": "lock_exposure"},
         {"cmd": "snapshot"},
         {"cmd": "calibrate", "camera": 1, "clicks": CLICKS},
@@ -544,25 +547,25 @@ async def test_saving_stores_what_the_user_has_accepted(
     assert await stored(sessions) == {"enabled": False, **STORED}
 
 
-async def test_late_pictures_of_an_earlier_step_are_ignored(
+async def test_late_pictures_of_an_earlier_command_are_ignored(
     api, service, program, sessions
 ):
     program.answer(choose=[], align=[], detect=[], off=[])
-    live = {mode: pictures(False, mode=mode) for mode in ("choose", "align")}
     await store(sessions, enabled=False)
     await service.start()
-    await set_mode(api, "choose")
-    service._on_message(live["choose"])
-    assert service.pictures
-    await align(api)
-    assert service.pictures == []
-    service._on_message(live["choose"])
-    assert service.pictures == []
-    service._on_message(live["align"])
-    assert service.pictures
+    late = []
+    # The second "choose" is the button "Kameras neu suchen"
+    for mode in ("choose", "choose", "align", "align"):
+        await set_mode(api, mode, indexes=[1, 2, 3])
+        for message in late:
+            service._on_message(message)
+            assert service.pictures == []
+        late.append({**pictures(False), "run": service._wanted["run"]})
+        service._on_message(late[-1])
+        assert service.pictures
     for enabled in (True, False):
         await api.put("/camera/enabled", json={"enabled": enabled})
-        for message in (*live.values(), pictures(True)):
+        for message in late:
             service._on_message(message)
             assert service.pictures == []
 
@@ -576,6 +579,15 @@ async def test_off_without_a_setup_does_not_disturb(api, service, program, sessi
     await set_mode(api, "off")
     await settle()
     assert program.received == ["start", "detect"]
+
+
+async def test_pictures_tell_that_no_setup_is_running(api):
+    """Otherwise the page would wait for them for ever, e.g. after a sleep."""
+    for mode, expected in (("off", 409), ("choose", 200), ("off", 409)):
+        await set_mode(api, mode)
+        response = await api.get("/camera/pictures")
+        assert response.status_code == expected
+    assert response.json()["code"] == "no_setup"
 
 
 async def test_forgotten_setup_ends_by_itself(api, service, program, monkeypatch):
@@ -597,9 +609,11 @@ async def test_forgotten_setup_ends_after_a_crash(api, service, program, monkeyp
     monkeypatch.setattr(camera_service, "RESTART_DELAY", 1.0)
     program.answer(choose=["exit"])
     await set_mode(api, "choose")
-    await until(lambda: program.received.count("start") == 2)
-    await until(lambda: program.received[-1:] == ["off"])
-    assert program.received == ["start", "choose", "start", "off"]
+    await until(lambda: service._restart)
+    await until(lambda: service._setup_end is None)
+    await until(lambda: service._restart is None)
+    await settle()
+    assert program.received == ["start", "choose"]
 
 
 async def test_setup_goes_on_after_a_crash(api, service, program):
@@ -709,6 +723,25 @@ async def test_a_program_that_ends_while_switched_off_stays_off(
     await settle()
     assert (service.state, program.received.count("start")) == ("off", 1)
     # It is only started when it is needed again
+    await api.put("/camera/enabled", json={"enabled": True})
+    await until(lambda: service.state == "ready")
+    assert program.received.count("start") == 2
+
+
+async def test_switched_off_while_a_restart_waits(
+    api, service, program, sessions, monkeypatch
+):
+    monkeypatch.setattr(camera_service, "RESTART_DELAY", 0.5)
+    program.answer(detect=["exit"])
+    await store(sessions)
+    await service.start()
+    await until(lambda: service._restart)
+    await api.put("/camera/enabled", json={"enabled": False})
+    await until(lambda: service._restart is None)
+    await settle()
+    assert (service.state, program.received) == ("off", ["start", "detect"])
+    # It is only started when it is needed again
+    program.answer(**NORMAL)
     await api.put("/camera/enabled", json={"enabled": True})
     await until(lambda: service.state == "ready")
     assert program.received.count("start") == 2

@@ -19,6 +19,10 @@ import type {
   VisitHistoryItem,
   VisitResponse,
 } from '../api/types'
+import CameraFieldSelector from '../camera/CameraFieldSelector'
+import ElsewhereBar from '../camera/ElsewhereBar'
+import { useCameraEntry } from '../camera/useCameraEntry'
+import { useOpenLeg } from '../camera/useOpenLeg'
 import DartFieldSelector from '../components/DartFieldSelector'
 import RefereeBar from '../components/RefereeBar'
 import { SingleOutPopup } from '../components/SingleOutPopup'
@@ -273,15 +277,35 @@ export default function ScoreEntryScreen() {
     handleEvent(event).catch(() => undefined)
   })
 
-  // Reset pending darts when the active player changes or the entry moves to the phone
-  useEffect(() => {
-    Promise.resolve()
-      .then(() => {
-        setPendingDartTotal(0)
-        setPendingDartCount(0)
-      })
-      .catch(() => undefined)
-  }, [matchState?.current_player_id, matchState?.referee_id])
+  // Reset pending darts when the active player changes or the entry moves to the phone.
+  // Not in an effect: it would run after the one that reports the camera darts.
+  const pendingOwner = `${matchState?.current_player_id} ${matchState?.referee_id}`
+  const [resetFor, setResetFor] = useState(pendingOwner)
+  if (resetFor !== pendingOwner) {
+    setResetFor(pendingOwner)
+    setPendingDartTotal(0)
+    setPendingDartCount(0)
+  }
+
+  const isEntering =
+    match !== null &&
+    matchState !== null &&
+    matchState.referee_id === null &&
+    matchState.status === 'in_progress' &&
+    !matchFinished &&
+    legWinnerId === null
+  const camera = useCameraEntry(
+    useOpenLeg(
+      isEntering
+        ? {
+            game: `match:${match.id}`,
+            leg: matchState.current_leg,
+            visit: matchState.total_visits,
+          }
+        : null,
+      submitting || undoing,
+    ),
+  )
 
   // ---------------------------------------------------------------------------
   // Derived values
@@ -389,11 +413,15 @@ export default function ScoreEntryScreen() {
     if (!matchId || !activePlayerId) return
 
     setSubmitting(true)
+    // With the cameras, the darts stay after an error and can be sent again. The number of
+    // visits prevents a second visit if only the answer was lost.
+    if (camera.isOn) setError(null)
+    const knownVisits = camera.isOn ? matchState?.total_visits : undefined
 
     try {
       const res: VisitResponse = await recordVisit(
         parseInt(matchId, 10),
-        toVisitRequest(darts, activePlayerId),
+        toVisitRequest(darts, activePlayerId, knownVisits),
       )
 
       // Populated directly from the REST response, not from the WebSocket event:
@@ -405,6 +433,8 @@ export default function ScoreEntryScreen() {
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Fehler beim Speichern')
+      // The answer may have been lost although the visit was saved.
+      if (camera.isOn) reload().catch(() => undefined)
     } finally {
       setSubmitting(false)
     }
@@ -478,6 +508,15 @@ export default function ScoreEntryScreen() {
       }}
     />
   )
+
+  const entryProps = {
+    onConfirm: (darts: (DartField | null)[]) => void handleConfirm(darts),
+    onDartsChange: (total: number, count: number) => {
+      setPendingDartTotal(total)
+      setPendingDartCount(count)
+    },
+    disabled: submitting || undoing || activePlayerId == null || popupQueue.length > 0,
+  }
 
   const isTeam1Active =
     activePlayerId != null && team1Ids.includes(activePlayerId)
@@ -597,16 +636,21 @@ export default function ScoreEntryScreen() {
           {refereeBar}
         </div>
       )}
-      {!matchFinished && !hasReferee && (
-        <DartFieldSelector
-          onConfirm={(darts) => void handleConfirm(darts)}
-          onDartsChange={(total, count) => {
-            setPendingDartTotal(total)
-            setPendingDartCount(count)
-          }}
-          disabled={submitting || undoing || activePlayerId == null || popupQueue.length > 0}
-        />
-      )}
+      {!matchFinished &&
+        !hasReferee &&
+        (camera.isOn ? (
+          <CameraFieldSelector
+            // Not the number alone: the popups beside it have numbers as keys, too
+            key={`visit-${matchState.total_visits}`}
+            camera={camera}
+            {...entryProps}
+          />
+        ) : (
+          <>
+            <ElsewhereBar camera={camera} />
+            <DartFieldSelector {...entryProps} />
+          </>
+        ))}
 
       {/* ---- undo button ---- */}
       {visitHistory.length > 0 && !matchFinished && !hasReferee && (

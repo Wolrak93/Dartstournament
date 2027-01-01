@@ -10,6 +10,14 @@ it('returns the saved match', () => {
   expect(loadMatch()).toEqual(match)
 })
 
+it('adds an id to a match stored by an older version', () => {
+  const old = { ...makeQuickmatch({}, ['T20 0 0']), id: undefined }
+  localStorage.setItem('quickmatch', JSON.stringify(old))
+  const match = loadMatch()
+  expect(match).toEqual({ ...old, id: expect.stringMatching(/^\w+$/) })
+  expect(loadMatch()).toEqual(match)
+})
+
 it('has no match at first', () => {
   expect(loadMatch()).toBeNull()
 })

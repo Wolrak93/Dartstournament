@@ -2,6 +2,7 @@
  * Rules of the quickmatch. A match is only its settings and the visits; everything else
  * is calculated from them, so a correction just removes visits.
  */
+import { randomId } from '../utils/randomId'
 
 export type SideIndex = 0 | 1
 
@@ -28,6 +29,7 @@ export interface ThrownDart {
 }
 
 export interface Quickmatch {
+  id: string // tells the cameras one match from another
   settings: QuickmatchSettings
   firstSide: SideIndex
   visits: ThrownDart[][]
@@ -64,12 +66,17 @@ export function createMatch(
 ): Quickmatch {
   const drawn = random() < 0.5 ? 0 : 1
   const firstSide = settings.firstThrow === 'random' ? drawn : settings.firstThrow
-  return { settings, firstSide, visits: [] }
+  return { id: randomId(), settings, firstSide, visits: [] }
 }
 
 /** The same match again; the other side has the first throw. */
 export function rematch(match: Quickmatch): Quickmatch {
-  return { settings: match.settings, firstSide: otherSide(match.firstSide), visits: [] }
+  return {
+    id: randomId(),
+    settings: match.settings,
+    firstSide: otherSide(match.firstSide),
+    visits: [],
+  }
 }
 
 function scoreVisit(darts: ThrownDart[], remaining: number, singleOut: boolean) {

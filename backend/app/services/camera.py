@@ -1,4 +1,4 @@
-"""The cameras at the dartboard: state, settings and setup.
+"""The cameras at the dartboard: state, settings, setup and darts for the entry.
 
 The pictures are processed by a separate program, see app/camera/worker.py for its
 commands and messages.
@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass, field
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -16,6 +19,7 @@ from app.database import AsyncSessionLocal
 from app.exceptions import AppError, conflict
 from app.models.camera_settings import CameraSettings
 from app.services.camera_process import CameraProcess
+from app.services.camera_visits import CameraVisits
 
 RESTART_DELAY = 2.0  # seconds, like all times here
 MAX_RESTARTS = 3  # in a row
@@ -32,6 +36,10 @@ logger = logging.getLogger(__name__)
 
 def _no_answer() -> AppError:
     return AppError(504, "Das Kamera-Programm antwortet nicht.", "camera_no_answer")
+
+
+def _no_setup() -> AppError:
+    return conflict("Bitte zuerst die Kameras ausrichten.", "no_setup")
 
 
 @dataclass
@@ -68,10 +76,16 @@ class CameraService:
         # Setup
         self._draft = _Draft()
         self._setup_end: asyncio.TimerHandle | None = None
+        self._runs = 0  # number of the last "choose" or "align"
         # The request that waits for a message with these values
         self._asking = asyncio.Lock()
         self._expected: dict = {}
         self._answer: asyncio.Future[dict] | None = None
+        # Entry of the visits. The entry remembers the ids of the darts, so they must
+        # differ from those before a restart of the backend.
+        self._visits = CameraVisits(first_id=time.time_ns() // 1_000_000)
+        self._owner: str | None = None  # the client that gets the darts
+        self.clients: set[asyncio.Event] = set()
         # As reported by the program
         self.error: str | None = None
         self._forget_reports()
@@ -82,6 +96,8 @@ class CameraService:
         self.cameras: list[dict] = []
         self.darts: list[dict] = []  # since the last empty board
         self.pictures: list[dict] = []
+        self._visits.interrupted()
+        self._tell_clients()
 
     @property
     def enabled(self) -> bool:
@@ -140,8 +156,9 @@ class CameraService:
 
     def _launch(self) -> None:
         self._restart = None
-        if self._wanted != _OFF:
-            self.error = None
+        if self._wanted == _OFF:
+            return  # switched off since the crash; _switch() starts it when needed
+        self.error = None
         process = CameraProcess(self._on_message, self._on_exit, self._command)
         try:
             process.start()
@@ -181,17 +198,22 @@ class CameraService:
                 self.cameras = message["cameras"]
                 if self.state == "ready":
                     self.error = None
+                self._tell_clients()
             case "pictures":
-                # Otherwise it is a late picture of an earlier step
-                if message["mode"] == self._wanted["cmd"]:
+                # Otherwise it is a late picture of an earlier step or search
+                if message["run"] == self._wanted.get("run"):
                     self.pictures = message["pictures"]
             case "dart":
                 # In these states, it is a late message of the last detection
                 if self.state not in ("starting", "off"):
                     keys = ("field", "sure", "neighbours")
-                    self.darts.append({key: message[key] for key in keys})
+                    dart = {key: message[key] for key in keys}
+                    self.darts.append(dart)
+                    self._visits.dart(**dart)
+                    self._tell_clients()
             case "empty":
                 self.darts = []
+                self._visits.emptied()
             case "error":
                 self.error = message["text"]  # None: solved
                 if self.error is not None:
@@ -209,7 +231,7 @@ class CameraService:
             # One at a time, so that nobody gets the answer or error of another one
             async with asyncio.timeout(ANSWER_TIME), self._asking:
                 if self._wanted["cmd"] != "align":
-                    raise conflict("Bitte zuerst die Kameras ausrichten.", "no_setup")
+                    raise _no_setup()
                 if self._process is None:
                     raise _no_answer()
                 self._expected = expected
@@ -235,6 +257,12 @@ class CameraService:
             loop = asyncio.get_running_loop()
             self._setup_end = loop.call_later(SETUP_TIME, self.end_setup)
 
+    def setup_pictures(self) -> list[dict]:
+        """An error if no setup is running, so that the page learns of its end."""
+        if self._setup_end is None:
+            raise _no_setup()
+        return self.pictures
+
     def choose(self) -> None:
         self._set_up({"cmd": "choose"})
 
@@ -242,7 +270,8 @@ class CameraService:
         self._set_up({"cmd": "align", "indexes": indexes})
 
     def _set_up(self, command: dict) -> None:
-        self._switch(command)
+        self._runs += 1
+        self._switch({**command, "run": self._runs})
         if self._setup_end is None:
             loop = asyncio.get_running_loop()
             self._setup_end = loop.call_later(SETUP_TIME, self.end_setup)
@@ -342,6 +371,64 @@ class CameraService:
     def report_empty_board(self) -> None:
         if self._process is not None:
             self._process.send({"cmd": "board_empty"})
+
+    # ---- entry of the visits ----
+
+    @contextmanager
+    def connect(self) -> Iterator[asyncio.Event]:
+        """For a client: the event is set if there is something new in entry_view()."""
+        news = asyncio.Event()
+        news.set()
+        self.clients.add(news)
+        try:
+            yield news
+        finally:
+            self.clients.discard(news)
+
+    def _tell_clients(self) -> None:
+        """They are served later, with the state of that moment."""
+        for news in self.clients:
+            news.set()
+
+    def enter(self, client: str, opened: bool, game: str, leg: int, visit: int) -> None:
+        """The client enters this visit. The entry that was opened last gets the darts.
+
+        opened: False if the client only reconnected or goes on with the next visit.
+        """
+        if opened or self._owner is None:
+            self._owner = client
+        if self.is_owner(client):
+            # Only there, the number also counts the visits of the computer
+            may_skip = game.startswith("quickmatch:")
+            self._visits.enter(game, leg, visit, may_skip=may_skip)
+        self._tell_clients()
+
+    def is_owner(self, client: str | None) -> bool:
+        return client is not None and client == self._owner
+
+    def remove_dart(self, dart_id: int) -> None:
+        self._visits.remove(dart_id)
+        self._tell_clients()
+
+    def entry_view(self, client: str | None) -> dict:
+        """What the client sees. None: it does not enter a visit."""
+        if self.is_owner(client):
+            game, leg, visit = self._visits.entry
+            darts = [asdict(dart) for dart in self._visits.shown]
+        else:
+            game = leg = visit = None
+            darts = []
+        # Without the cameras, no device is told of another one
+        elsewhere = (
+            client is not None and not self.is_owner(client) and self.state != "off"
+        )
+        return {
+            "state": "elsewhere" if elsewhere else self.state,
+            "game": game,
+            "leg": leg,
+            "visit": visit,
+            "darts": darts,
+        }
 
 
 camera = CameraService()

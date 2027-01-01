@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    TypeAdapter,
+    model_validator,
+)
 
 
 class CameraInfo(BaseModel):
@@ -71,3 +78,38 @@ class CalibrateResponse(BaseModel):
 
 class CameraEnabledRequest(BaseModel):
     enabled: bool
+
+
+# ---- messages of the clients of /ws/camera ----
+
+_Name = Annotated[str, Field(min_length=1, max_length=100)]
+_Number = Annotated[int, Field(ge=0, le=10_000)]
+
+
+class EntryMessage(BaseModel):
+    type: Literal["entry"]
+    client: _Name
+    opened: bool
+    game: _Name  # match:12, rumble:3, quickmatch:<id>
+    leg: _Number
+    visit: _Number  # number of visits of the leg that were already recorded
+
+
+class RemoveMessage(BaseModel):
+    type: Literal["remove"]
+    dart: int
+
+
+class BoardEmptyMessage(BaseModel):
+    type: Literal["board_empty"]
+
+
+class PingMessage(BaseModel):
+    type: Literal["ping"]
+
+
+CameraMessage = Annotated[
+    EntryMessage | RemoveMessage | BoardEmptyMessage | PingMessage,
+    Field(discriminator="type"),
+]
+camera_message = TypeAdapter(CameraMessage)

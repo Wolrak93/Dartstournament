@@ -15,9 +15,11 @@ import type { Player, SpecialEventItem } from '../api/types'
 import { useAudio } from '../hooks/useAudio'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import RumbleScreen from '../screens/RumbleScreen'
+import { dart, passLock, report, sentEntries, switchOn } from './fakeCamera'
 import { makeFinishedRumble, makeFinishRumble, makeRumble, makeRumbleVisit } from './rumbleFixtures'
 
 vi.mock('../api/client', () => ({
+  WS_BASE: 'ws://test',
   playerPhotoUrl: (path: string) => `/static/${path}`,
   endRumbleRefereeRole: vi.fn(),
   getPlayers: vi.fn(),
@@ -413,5 +415,99 @@ describe('RumbleScreen', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByRole('alert')).toHaveTextContent('Rumble 1 not found')
+  })
+
+  // ---- cameras ----
+
+  describe('with cameras', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['performance'] })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('enters a visit', async () => {
+      vi.mocked(getRumbleState).mockResolvedValue(makeFinishRumble())
+      await renderScreen()
+      switchOn([dart(1, '20', '5')])
+      expect(sentEntries()).toEqual(['rumble:1 1 4 opened'])
+      expect(screen.getByText('Kamera bereit')).toBeInTheDocument()
+      expect(screen.getByLabelText('Rest von 40 20')).toBeInTheDocument()
+      vi.mocked(getRumbleState).mockResolvedValue(
+        makeFinishRumble({ total_visits: 5, current_player_id: 3 }),
+      )
+      passLock()
+      await click('Bestätigen (1 unsicher)')
+      expect(recordRumbleVisit).toHaveBeenCalledExactlyOnceWith(
+        1,
+        expect.objectContaining({ player_id: 1, known_visits: 4, dart1: 20 }),
+      )
+      expect(await screen.findByLabelText('Finish 60')).toBeInTheDocument()
+      expect(button('Dart 1: leer')).toBeInTheDocument()
+      report([dart(2, '19')])
+      expect(screen.getByLabelText('Rest von 60 41')).toBeInTheDocument()
+      expect(sentEntries()).toEqual(['rumble:1 1 4 opened', 'rumble:1 1 5'])
+    })
+
+    it('keeps the darts and the score if saving fails', async () => {
+      vi.mocked(recordRumbleVisit).mockRejectedValue(new Error('Keine Verbindung'))
+      await renderScreen()
+      switchOn([dart(1, '20')])
+      passLock()
+      await click('✓')
+      expect(await screen.findByRole('alert')).toHaveTextContent('Keine Verbindung')
+      expect(button('Dart 1: 20')).toBeInTheDocument()
+      expect(screen.getByText('20 geworfen')).toBeInTheDocument()
+    })
+
+    it('enters nothing before the start', async () => {
+      vi.mocked(getRumbleState).mockResolvedValue(makeRumble({ status: 'pending' }))
+      await renderScreen()
+      switchOn()
+      expect(sentEntries()).toEqual([])
+    })
+
+    it('leaves the cameras to the phone and gets the darts after taking over', async () => {
+      vi.mocked(getRumbleState).mockResolvedValue(makeRumble(withReferee))
+      await renderScreen()
+      switchOn([], 'elsewhere')
+      expect(sentEntries()).toEqual([])
+      vi.mocked(getRumbleState).mockResolvedValue(makeRumble())
+      await click('Eingabe übernehmen')
+      await screen.findByRole('button', { name: 'DEL' })
+      expect(sentEntries()).toEqual(['rumble:1 1 0 opened'])
+      report([dart(1, 'T20')])
+      expect(screen.getByText('60 geworfen')).toBeInTheDocument()
+      // The event can be slower than the answer to the takeover.
+      await emit('referee_update', { referee_id: null, referee_name: null, released_by: 'laptop' })
+      expect(button('Dart 1: T20')).toBeInTheDocument()
+      expect(screen.getByText('60 geworfen')).toBeInTheDocument()
+
+      vi.mocked(getRumbleState).mockResolvedValue(makeRumble(withReferee))
+      await emit('referee_update', { ...withReferee, released_by: null })
+      vi.mocked(getRumbleState).mockResolvedValue(makeRumble())
+      await click('Eingabe übernehmen')
+      await screen.findByRole('button', { name: 'DEL' })
+      expect(screen.queryByText('60 geworfen')).not.toBeInTheDocument()
+    })
+
+    it('takes the cameras over from another device', async () => {
+      await renderScreen()
+      switchOn([], 'elsewhere')
+      expect(screen.getByText('Kamera wird an einem anderen Gerät benutzt')).toBeInTheDocument()
+      await click('Hier benutzen')
+      expect(sentEntries()).toEqual(['rumble:1 1 0 opened', 'rumble:1 1 0 opened'])
+      report([dart(1, 'T20')])
+      expect(screen.queryByText('Kamera wird an einem anderen Gerät benutzt')).toBeNull()
+      expect(button('Dart 1: T20')).toBeInTheDocument()
+    })
+
+    it('looks as before with the cameras off', async () => {
+      await renderScreen()
+      const before = document.body.innerHTML
+      switchOn([], 'off')
+      expect(document.body.innerHTML).toBe(before)
+    })
   })
 })
