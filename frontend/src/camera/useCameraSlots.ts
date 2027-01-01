@@ -64,6 +64,7 @@ export function useCameraSlots(
     active,
     /** The selected dart, if it is unsure */
     unsureSlot: slots.find((slot, index) => index === active && slot.isUnsure) ?? null,
+    hasCameraDarts: slots.some(({ cameraId }) => cameraId !== null),
     darts,
     total,
     isFull: active >= SLOTS,

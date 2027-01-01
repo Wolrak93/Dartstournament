@@ -44,7 +44,7 @@ export default function CameraFieldSelector({
   return (
     <div className="dart-selector dart-selector--camera" aria-label="Dart-Feld-Auswahl">
       <div className="camera-bar">
-        <CameraStatus camera={camera} />
+        <CameraStatus camera={camera} hasCameraDarts={entry.hasCameraDarts} />
         {entry.unsureSlot !== null && !disabled && (
           <UnsurePicker slot={entry.unsureSlot} onChoose={entry.chooseField} />
         )}

@@ -915,6 +915,39 @@ describe('RefereePage', () => {
       await tap('Board ist leer')
       expect(sent('board_empty')).toHaveLength(1)
     })
+
+    it('asks before darts in the board are taken as empty', async () => {
+      const { rerender } = await open()
+      await tap('Board ist leer')
+      expect(screen.getByText('Board wirklich leer?')).toBeInTheDocument()
+      await tap('Nein')
+      expect(screen.queryByText('Board wirklich leer?')).toBeNull()
+      expect(sent('board_empty')).toHaveLength(0)
+      await tap('Board ist leer')
+      passLock()
+      await tap('Ja')
+      expect(sent('board_empty')).toHaveLength(1)
+
+      report([dart(1, 'T20')], 'board_unknown')
+      await tap('Board ist leer')
+      expect(screen.getByText('Board wirklich leer?')).toBeInTheDocument()
+      expect(sent('board_empty')).toHaveLength(1)
+      serve({ total_visits: 5 })
+      lastEvent = { type: 'visit_recorded', data: {} }
+      rerender(page())
+      await screen.findByRole('button', { name: 'Dart 1: leer' })
+      expect(screen.queryByText('Board wirklich leer?')).toBeNull()
+    })
+
+    it('keeps the button of the cameras away from the slots', async () => {
+      await open()
+      const button = screen.getByRole('button', { name: 'Board ist leer' })
+      const score = screen.getByRole('group', { name: 'Spielstand' })
+      const isBefore = (a: Node, b: Node) =>
+        Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(isBefore(button, score)).toBe(true)
+      expect(isBefore(score, screen.getByRole('list', { name: 'Darts' }))).toBe(true)
+    })
   })
 
   describe('end of leg and match', () => {

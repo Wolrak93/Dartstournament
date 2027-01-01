@@ -65,8 +65,9 @@ export default function DartPad({
 
   return (
     <section className="referee-entry" aria-label="Eingabe">
+      {/* Above the score: a tap on a slot must not hit its button */}
+      {camera && <CameraStatus camera={camera} hasCameraDarts={entry.hasCameraDarts} />}
       {children({ total: entry.total, count: darts.length })}
-      {camera && <CameraStatus camera={camera} />}
       <ol className="referee-slots" aria-label="Darts">
         {[0, 1, 2].map((index) => {
           const slot = slots.at(index)

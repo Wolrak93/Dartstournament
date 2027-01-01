@@ -16,6 +16,21 @@
   color: #9ca3af;
 }
 
+.camera-status-buttons {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+
+.camera-status button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.camera-status-buttons button {
+  min-width: 4rem;
+}
+
 .unsure-picker {
   display: grid;
   grid-auto-columns: 1fr;
@@ -41,12 +56,13 @@
 /* ----- Main screen ----- */
 
 /* State, neighbours and button in one line of a fixed height: if an unsure dart is
-   selected, nothing moves, and the screen still fits into a low window */
+   selected, nothing moves, and the screen still fits into a low window. The neighbours
+   stay in the middle, whatever is beside them. */
 .camera-bar {
-  display: flex;
+  display: grid;
   flex-shrink: 0;
+  grid-template-columns: 1fr minmax(0, 32rem) 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 1rem;
   height: 3.25rem;
   padding: 0 0.75rem;
@@ -57,16 +73,44 @@
   font-size: 1rem;
 }
 
+.camera-bar .camera-status > * {
+  grid-row: 1;
+}
+
+.camera-bar .camera-status > span {
+  grid-column: 1;
+}
+
+.camera-bar:not(:has(.unsure-picker)) .camera-status > span {
+  grid-column: 1 / 3;
+}
+
 .camera-bar .unsure-picker {
-  flex: 0 1 36rem;
+  grid-row: 1;
+  grid-column: 2;
 }
 
 .camera-bar .unsure-picker button {
   min-height: 2.75rem;
 }
 
+.camera-bar .camera-status > button,
+.camera-bar .camera-status-buttons {
+  grid-column: 3;
+  justify-self: end;
+}
+
+/* The question is beside its buttons, not at the other end of the screen */
+.camera-bar .camera-status--asking {
+  display: flex;
+  grid-row: 1;
+  grid-column: 3;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  white-space: nowrap;
+}
+
 .camera-bar .camera-status button {
-  order: 1;
   padding: 0.3rem 0.9rem;
   border: 1px solid #2a2a4a;
   border-radius: 6px;
@@ -84,6 +128,11 @@
   color: #fde68a;
   font-size: 1.1rem;
   font-weight: 700;
+}
+
+.camera-bar .camera-status .camera-status-buttons button {
+  padding-right: 0.5rem;
+  padding-left: 0.5rem;
 }
 
 .dart-slot--unsure {

@@ -162,4 +162,62 @@ describe('CameraFieldSelector', () => {
     expect(screen.getByText('Kamera ausgefallen – bitte von Hand eingeben')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Board ist leer' })).toBeNull()
   })
+
+  describe('button "Board ist leer"', () => {
+    const QUESTION = 'Board wirklich leer?'
+
+    it('asks first if the board is known to be empty', async () => {
+      render(<Entry darts={[]} />)
+      await click('Board ist leer')
+      expect(screen.getByText(QUESTION)).toBeInTheDocument()
+      expect(screen.queryByText('Kamera bereit')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Board ist leer' })).toBeNull()
+      await click('Nein')
+      expect(screen.queryByText(QUESTION)).toBeNull()
+      expect(reportEmpty).not.toHaveBeenCalled()
+      await click('Board ist leer')
+      passLock()
+      await click('Ja')
+      expect(reportEmpty).toHaveBeenCalledTimes(1)
+      expect(screen.queryByText(QUESTION)).toBeNull()
+      expect(screen.getByText('Kamera bereit')).toBeInTheDocument()
+    })
+
+    it('does not take the second tap of a double tap as the answer', async () => {
+      render(<Entry darts={[]} />)
+      await click('Board ist leer')
+      passLock(699)
+      await click('Ja')
+      expect(reportEmpty).not.toHaveBeenCalled()
+      passLock(1)
+      await click('Ja')
+      expect(reportEmpty).toHaveBeenCalledTimes(1)
+    })
+
+    it('needs one tap if the board is unknown, except with camera darts in the slots', async () => {
+      const { rerender } = render(<Entry darts={[]} state="board_unknown" />)
+      await click('5')
+      await click('Board ist leer')
+      expect(reportEmpty).toHaveBeenCalledTimes(1)
+      rerender(<Entry darts={[dart(1, 'T20')]} state="board_unknown" />)
+      await click('Board ist leer')
+      expect(screen.getByText(QUESTION)).toBeInTheDocument()
+      expect(reportEmpty).toHaveBeenCalledTimes(1)
+    })
+
+    it.each<[string, Props]>([
+      ['another state', { darts: [], state: 'board_unknown' }],
+      ['the next visit', { darts: [], visit: 1 }],
+      ['a lost connection', { darts: [], isConnected: false }],
+    ])('forgets the question with %s', async (_, props) => {
+      const { rerender } = render(<Entry darts={[]} />)
+      await click('Board ist leer')
+      expect(screen.getByText(QUESTION)).toBeInTheDocument()
+      rerender(<Entry {...props} />)
+      expect(screen.queryByText(QUESTION)).toBeNull()
+      rerender(<Entry darts={[]} />)
+      expect(screen.queryByText(QUESTION)).toBeNull()
+      expect(screen.getByRole('button', { name: 'Board ist leer' })).toBeInTheDocument()
+    })
+  })
 })

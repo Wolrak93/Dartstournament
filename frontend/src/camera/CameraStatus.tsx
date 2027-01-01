@@ -1,4 +1,6 @@
+import { useRef, useState } from 'react'
 import type { CameraEntry, CameraState } from './useCameraEntry'
+import { DOUBLE_TAP_MS } from './useCameraSlots'
 import './entry.css'
 
 const TEXTS: Record<Exclude<CameraState, 'off' | 'elsewhere'>, string> = {
@@ -11,9 +13,36 @@ const TEXTS: Record<Exclude<CameraState, 'off' | 'elsewhere'>, string> = {
   stopped: 'Kamera ausgefallen – bitte von Hand eingeben',
 }
 
+interface CameraStatusProps {
+  camera: CameraEntry
+  /** Whether darts of the cameras are in the slots of this visit */
+  hasCameraDarts: boolean
+}
+
 /** Line at the entry; nothing while the cameras are off or used by another device. */
-export default function CameraStatus({ camera }: { camera: CameraEntry }) {
+export default function CameraStatus({ camera, hasCameraDarts }: CameraStatusProps) {
   const { state, isConnected, reportEmpty } = camera
+  // The state in which "Board ist leer" was tapped and has to be confirmed
+  const [askedIn, setAskedIn] = useState<CameraState | null>(null)
+  if (askedIn !== null && (askedIn !== state || !isConnected)) setAskedIn(null)
+  const askedAt = useRef(0)
+
+  // Darts in the board would become part of the empty one and never be recognised
+  const tapEmpty = () => {
+    if (state === 'board_unknown' && !hasCameraDarts) {
+      reportEmpty()
+      return
+    }
+    askedAt.current = performance.now()
+    setAskedIn(state)
+  }
+  const confirmEmpty = () => {
+    // The second tap of a double tap is no answer
+    if (performance.now() - askedAt.current < DOUBLE_TAP_MS) return
+    setAskedIn(null)
+    reportEmpty()
+  }
+
   if (state === 'off' || state === 'elsewhere') return null
   if (!isConnected) {
     return (
@@ -22,11 +51,24 @@ export default function CameraStatus({ camera }: { camera: CameraEntry }) {
       </div>
     )
   }
+  const isAsking = askedIn !== null
   return (
-    <div className={`camera-status camera-status--${state}`}>
-      <span role="status">{TEXTS[state]}</span>
-      {(state === 'board_unknown' || state === 'ready') && (
-        <button type="button" onClick={reportEmpty}>
+    <div
+      className={`camera-status camera-status--${state}${isAsking ? ' camera-status--asking' : ''}`}
+    >
+      <span role="status">{isAsking ? 'Board wirklich leer?' : TEXTS[state]}</span>
+      {isAsking && (
+        <div className="camera-status-buttons">
+          <button type="button" onClick={confirmEmpty}>
+            Ja
+          </button>
+          <button type="button" onClick={() => setAskedIn(null)}>
+            Nein
+          </button>
+        </div>
+      )}
+      {!isAsking && (state === 'board_unknown' || state === 'ready') && (
+        <button type="button" onClick={tapEmpty}>
           Board ist leer
         </button>
       )}
