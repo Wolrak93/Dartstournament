@@ -64,11 +64,14 @@ log({"cmd": "end"})
 
 
 def state(name: str, cameras: int = 3) -> dict:
-    infos = [{"index": i, "name": f"USB {i}", "ok": True} for i in range(cameras)]
+    infos = [
+        {"index": i, "name": f"USB {i}", "number": i + 1, "ok": True}
+        for i in range(cameras)
+    ]
     return {"type": "state", "state": name, "cameras": infos}
 
 
-def pictures(snapshot: bool, jpeg: str = "live") -> dict:
+def pictures(snapshot: bool, jpeg: str = "live", mode: str = "align") -> dict:
     shown = [
         {
             "index": i,
@@ -79,7 +82,7 @@ def pictures(snapshot: bool, jpeg: str = "live") -> dict:
         }
         for i in range(3)
     ]
-    return {"type": "pictures", "snapshot": snapshot, "pictures": shown}
+    return {"type": "pictures", "mode": mode, "snapshot": snapshot, "pictures": shown}
 
 
 def params(camera: int) -> list[float]:
@@ -105,7 +108,7 @@ def dart(field: str) -> dict:
 EXPOSURES = {"type": "exposures", "exposures": [-5.0, -6.0, -7.0]}
 NORMAL = {
     "detect": [state("starting", 0), state("ready")],
-    "choose": [state("off"), pictures(False)],
+    "choose": [state("off"), pictures(False, mode="choose")],
     "align": [state("off"), pictures(False)],
     "off": [state("off", 0)],
     "lock_exposure": [EXPOSURES],
@@ -389,6 +392,23 @@ async def test_a_new_detection_begins_without_darts(api, service, program, sessi
     assert service.darts == []
 
 
+async def test_unusable_calibrations_are_reported(api, service, program, sessions):
+    error = "Die gespeicherte Einmessung ist unbrauchbar. Bitte neu einrichten."
+    program.answer(detect=[{"type": "error", "text": error}, state("off", 0)])
+    await store(sessions)
+    await service.start()
+    await until(lambda: service.state == "off")
+    status = await get_status(api)
+    assert (status["enabled"], status["error"]) == (True, error)
+
+
+async def test_a_solved_error_disappears(service):
+    service._on_message({"type": "error", "text": "Nur 2 von 3 Kameras gefunden."})
+    assert service.error == "Nur 2 von 3 Kameras gefunden."
+    service._on_message({"type": "error", "text": None})
+    assert service.error is None
+
+
 # ---- setup ----
 
 
@@ -502,6 +522,49 @@ async def test_setup_changes_nothing_until_it_is_saved(api, service, program, se
     assert program.log[-1] == {**DETECT, "exposures": [-1.0] * 3}
     assert await stored(sessions) == before
     assert (await api.put("/camera/calibration")).status_code == 409
+
+
+async def test_saving_stores_what_the_user_has_accepted(
+    api, service, program, sessions
+):
+    """Also if somebody begins to calibrate a camera again while it is stored."""
+    await set_up(api, program)
+    original = service._store
+
+    async def store_slowly(**values):
+        program.answer(calibrate=[])
+        body = {"camera": 0, "clicks": CLICKS}
+        again = asyncio.create_task(api.post("/camera/calibrate", json=body))
+        await until(lambda: program.received.count("calibrate") == 4)
+        await original(**values)
+        again.cancel()
+
+    service._store = store_slowly
+    assert (await api.put("/camera/calibration")).status_code == 200
+    assert await stored(sessions) == {"enabled": False, **STORED}
+
+
+async def test_late_pictures_of_an_earlier_step_are_ignored(
+    api, service, program, sessions
+):
+    program.answer(choose=[], align=[], detect=[], off=[])
+    live = {mode: pictures(False, mode=mode) for mode in ("choose", "align")}
+    await store(sessions, enabled=False)
+    await service.start()
+    await set_mode(api, "choose")
+    service._on_message(live["choose"])
+    assert service.pictures
+    await align(api)
+    assert service.pictures == []
+    service._on_message(live["choose"])
+    assert service.pictures == []
+    service._on_message(live["align"])
+    assert service.pictures
+    for enabled in (True, False):
+        await api.put("/camera/enabled", json={"enabled": enabled})
+        for message in (*live.values(), pictures(True)):
+            service._on_message(message)
+            assert service.pictures == []
 
 
 async def test_off_without_a_setup_does_not_disturb(api, service, program, sessions):
@@ -634,6 +697,23 @@ async def test_a_crash_long_ago_does_not_count(service, program, sessions, monke
     await until(lambda: program.received.count("start") == 6)
 
 
+async def test_a_program_that_ends_while_switched_off_stays_off(
+    api, service, program, sessions
+):
+    await store(sessions)
+    await service.start()
+    await until(lambda: service.state == "ready")
+    program.answer(off=["exit"])
+    await api.put("/camera/enabled", json={"enabled": False})
+    await until(lambda: service._process is None)
+    await settle()
+    assert (service.state, program.received.count("start")) == ("off", 1)
+    # It is only started when it is needed again
+    await api.put("/camera/enabled", json={"enabled": True})
+    await until(lambda: service.state == "ready")
+    assert program.received.count("start") == 2
+
+
 async def test_leaving_the_setup_does_not_start_a_stopped_program(
     api, service, program, sessions
 ):
@@ -683,6 +763,23 @@ async def test_stop_ends_the_process(service, program, sessions):
     await service.stop()
     assert program.received[-1] == "end"  # by itself, so the cameras are closed
     assert not is_running(program.pids[0])
+    assert service.state == "off"
+
+
+async def test_a_failed_stop_does_not_stop_the_shutdown(
+    service, program, sessions, monkeypatch
+):
+    await store(sessions)
+    await service.start()
+    await until(lambda: service.state == "ready")
+    original = CameraProcess.stop
+
+    def stop(process):
+        original(process)
+        raise OSError("access denied")
+
+    monkeypatch.setattr(CameraProcess, "stop", stop)
+    await service.stop()
     assert service.state == "off"
 
 

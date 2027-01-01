@@ -114,7 +114,10 @@ class CameraService:
         process, self._process = self._process, None
         self._end_request()
         if process is not None:
-            await asyncio.to_thread(process.stop)
+            try:
+                await asyncio.to_thread(process.stop)
+            except Exception:
+                logger.exception("cannot stop the camera program")
         self._forget_reports()
 
     # ---- program ----
@@ -157,6 +160,8 @@ class CameraService:
         self._process = None
         self._end_request()
         self._forget_reports()
+        if self._wanted == _OFF:
+            return  # _switch() starts it again when it is needed
         loop = asyncio.get_running_loop()
         if loop.time() - self._last_crash >= CRASH_MEMORY:
             self._crashes = 0
@@ -177,7 +182,9 @@ class CameraService:
                 if self.state == "ready":
                     self.error = None
             case "pictures":
-                self.pictures = message["pictures"]
+                # Otherwise it is a late picture of an earlier step
+                if message["mode"] == self._wanted["cmd"]:
+                    self.pictures = message["pictures"]
             case "dart":
                 # In these states, it is a late message of the last detection
                 if self.state not in ("starting", "off"):
@@ -186,8 +193,9 @@ class CameraService:
             case "empty":
                 self.darts = []
             case "error":
-                self.error = message["text"]
-                self._end_request(conflict(self.error, "camera_error"))
+                self.error = message["text"]  # None: solved
+                if self.error is not None:
+                    self._end_request(conflict(self.error, "camera_error"))
         if self._is_waiting() and all(
             message.get(key) == value for key, value in self._expected.items()
         ):
@@ -308,7 +316,8 @@ class CameraService:
             await self._store(
                 kinds=draft.kinds,
                 exposures=draft.exposures,
-                calibrations=draft.calibrations,
+                # A copy, because new clicks change the list of the draft
+                calibrations=list(draft.calibrations),
             )
             self._resume()
 
