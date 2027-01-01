@@ -1,6 +1,11 @@
 import type {
   AdminStatus,
   AdminToken,
+  CameraCalibration,
+  CameraMode,
+  CameraPicture,
+  CameraPoint,
+  CameraStatus,
   Player,
   PlayerInput,
   Tournament,
@@ -35,6 +40,7 @@ import type {
 } from './types'
 
 import { getAdminToken, lockAdmin } from '../admin/adminAuth'
+import { ApiError } from './ApiError'
 import { expireLogin, getToken } from '../mobile/mobileAuth'
 import type { ThrownDart } from '../quickmatch/engine'
 
@@ -150,7 +156,7 @@ async function apiAdmin<T>(
       code?: string
     }
     if (err.code === 'admin_required') lockAdmin()
-    throw new Error(err.detail ?? response.statusText)
+    throw new ApiError(err.detail ?? response.statusText, err.code)
   }
   return (response.status === 204 ? undefined : await response.json()) as T
 }
@@ -323,6 +329,44 @@ export const throwComputerVisit = async (
 
 export const deleteTournament = (tournamentId: number): Promise<void> =>
   apiAdmin<void>('DELETE', `/tournaments/${tournamentId}`)
+
+// ---------------------------------------------------------------------------
+// Cameras
+// ---------------------------------------------------------------------------
+
+export const getCameraStatus = (): Promise<CameraStatus> =>
+  apiAdmin<CameraStatus>('GET', '/camera/status')
+
+// Live pictures of the setup. Without this request for 15 s, the backend ends the setup.
+export const getCameraPictures = async (): Promise<CameraPicture[]> =>
+  (await apiAdmin<{ pictures: CameraPicture[] }>('GET', '/camera/pictures')).pictures
+
+/** indexes: the three chosen cameras, only for "align". */
+export const setCameraMode = (mode: CameraMode, indexes?: number[]): Promise<CameraStatus> =>
+  apiAdmin<CameraStatus>('POST', '/camera/mode', { mode, indexes })
+
+export const lockCameraExposure = (): Promise<unknown> =>
+  apiAdmin<unknown>('POST', '/camera/exposure')
+
+/** Pictures for the clicks, in the order of the chosen cameras. */
+export const takeCameraSnapshot = async (): Promise<CameraPicture[]> =>
+  (await apiAdmin<{ pictures: CameraPicture[] }>('POST', '/camera/snapshot')).pictures
+
+/** camera: position among the chosen cameras. clicks: pixels of the 1280x720 picture. */
+export const calibrateCamera = (
+  camera: number,
+  clicks: CameraPoint[],
+): Promise<CameraCalibration> =>
+  apiAdmin<CameraCalibration>('POST', '/camera/calibrate', { camera, clicks })
+
+export const saveCameraCalibration = (): Promise<CameraStatus> =>
+  apiAdmin<CameraStatus>('PUT', '/camera/calibration')
+
+export const setCameraEnabled = (enabled: boolean): Promise<CameraStatus> =>
+  apiAdmin<CameraStatus>('PUT', '/camera/enabled', { enabled })
+
+export const reportBoardEmpty = (): Promise<CameraStatus> =>
+  apiAdmin<CameraStatus>('POST', '/camera/board-empty')
 
 // ---------------------------------------------------------------------------
 // Mobile endpoints

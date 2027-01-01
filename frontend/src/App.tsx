@@ -10,6 +10,7 @@ import QuickmatchSetupScreen from './quickmatch/QuickmatchSetupScreen'
 import QuickmatchScreen from './quickmatch/QuickmatchScreen'
 import VersusScreen from './quickmatch/VersusScreen'
 import PlayersScreen from './screens/PlayersScreen'
+import CamerasScreen from './camera/CamerasScreen'
 import StandingsScreen from './screens/StandingsScreen'
 import BracketScreen from './screens/BracketScreen'
 import LightningScreen from './screens/LightningScreen'
@@ -37,6 +38,7 @@ const router = createBrowserRouter([
       { path: '/', element: <HomeScreen /> },
       { path: '/setup', element: <SetupScreen /> },
       { path: '/players', element: <PlayersScreen /> },
+      { path: '/cameras', element: <CamerasScreen /> },
       { path: '/quickmatch', element: <QuickmatchSetupScreen /> },
     ],
   },
