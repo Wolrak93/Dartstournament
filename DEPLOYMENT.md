@@ -53,6 +53,9 @@ For development, also install the test tools and the linter (pytest, ruff):
 uv sync --extra dev
 ```
 
+After an update, run `uv sync` again (`uv run` also does it by itself). The first start
+after the update with the cameras needs internet once, because OpenCV is downloaded.
+
 ## Frontend Setup
 
 ```bash
@@ -132,7 +135,8 @@ Main screen: `http://localhost:5173`
 
 ### Admin PIN
 
-The start page, "Neues Turnier" and the player management are protected by an admin PIN.
+The start page, "Neues Turnier", the player management, the setup of a quickmatch and the
+camera page are protected by an admin PIN.
 The first visitor sets it, so open the start page right after the installation. The
 browser then stays unlocked for 24 hours; "Sperren" ends that at once.
 
@@ -162,9 +166,11 @@ works as before.
 4. The cameras are now switched on. Empty the board and tap "Board ist leer" if the page
    asks for it. Then throw some darts and compare the fields on the page with the board.
 
-The setup survives a restart of the app. Repeat it if a camera was moved or the page says
-"Bitte neu kalibrieren". If the setup page is closed or the laptop sleeps for more than 15
-seconds, an unfinished setup is dropped.
+The setup survives a restart of the app. If the page says "Bitte neu kalibrieren", first
+check that the light ring is on and that nothing blocks the view of the cameras; the
+detection then goes on by itself. Otherwise, or if a camera was moved, repeat the setup.
+If the setup page is closed or the laptop sleeps for more than 15 seconds, an unfinished
+setup is dropped.
 
 The backend runs the cameras in a program of its own and stores pictures of the empty
 board in `backend/camera_data/`.
