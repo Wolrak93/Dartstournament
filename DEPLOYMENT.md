@@ -175,6 +175,17 @@ setup is dropped.
 The backend runs the cameras in a program of its own and stores pictures of the empty
 board in `backend/camera_data/`.
 
+To examine detection errors, set `DARTS_CAMERA_PICTURES` before starting the backend
+(off by default), e.g. in the Command Prompt:
+
+```bat
+set DARTS_CAMERA_PICTURES=C:\darts-pictures
+```
+
+For every recognised dart, each camera then stores a picture before and after it. Use an
+absolute path outside of the repository. The pictures can show people, so delete them
+after the check.
+
 ## Phone Access (Same Network)
 
 1. Start the frontend so that it accepts connections from the network:
