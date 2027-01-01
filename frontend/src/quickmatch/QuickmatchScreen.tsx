@@ -1,9 +1,11 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
+import type { LiveQuickmatchState, QuickmatchAction } from '../api/types'
 import CameraFieldSelector from '../camera/CameraFieldSelector'
 import ElsewhereBar from '../camera/ElsewhereBar'
 import { useCameraEntry } from '../camera/useCameraEntry'
 import DartFieldSelector from '../components/DartFieldSelector'
+import RefereeBar from '../components/RefereeBar'
 import { SingleOutPopup } from '../components/SingleOutPopup'
 import { useAudio } from '../hooks/useAudio'
 import { currentCheckoutText, currentFinishText } from '../utils/checkout'
@@ -18,11 +20,13 @@ import {
   type SideIndex,
   type ThrownDart,
 } from './engine'
+import { liveState, playStatus } from './live'
 import { LegOverlay, MatchOverlay } from './ResultOverlays'
 import ScorePanel from './ScorePanel'
 import { loadMatch, saveMatch } from './storage'
 import { useAdvice } from './useAdvice'
 import { useComputerTurn } from './useComputerTurn'
+import { useQuickmatchHost } from './useQuickmatchHost'
 import '../screens/ScoreEntryScreen.css'
 import './match.css'
 
@@ -53,9 +57,8 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
   const { current, remaining, singleOut, winner } = state
   const side = sides[current]
 
-  const isBetweenLegs =
-    winner === null && state.last?.legWon === true && startedAt !== visitCount
-  const isPlaying = winner === null && !isBetweenLegs
+  const status = playStatus(state, visitCount, startedAt)
+  const isPlaying = status === 'playing'
   // A match that is Single-Out from the start is announced only once.
   const announcement = settings.finish === 'single' ? 0 : state.legNumber
   const hasPopup = isPlaying && singleOut && announced !== announcement
@@ -73,17 +76,23 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
   )
 
   const isComputer = side.kind === 'computer'
+  const phone = useQuickmatchHost(liveState(match, status, computer.darts), handleAction)
+  const isOnPhone = phone.controller !== null
   const camera = useCameraEntry(
-    isPlaying && !isComputer
+    isPlaying && !isComputer && phone.isReady && !isOnPhone
       ? { game: `quickmatch:${match.id}`, leg: state.legNumber, visit: visitCount }
       : null,
   )
-  const pending = isComputer
-    ? {
-        total: computer.darts.reduce((sum, dart) => sum + dart.value, 0),
-        count: computer.darts.length,
-      }
-    : entered
+  // The darts of the main screen are gone when a phone takes over.
+  if (isOnPhone && entered !== NO_DARTS) setEntered(NO_DARTS)
+  const shownDarts = isComputer ? computer.darts : phone.darts
+  const pending =
+    isComputer || isOnPhone
+      ? {
+          total: shownDarts.reduce((sum, dart) => sum + dart.value, 0),
+          count: shownDarts.length,
+        }
+      : entered
 
   const onOpened = useEffectEvent(() => {
     if (isPlaying) playGameOn()
@@ -96,22 +105,23 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
     setEntered(NO_DARTS)
   }
 
-  function handleVisit(darts: ThrownDart[]) {
+  function handleVisit(darts: ThrownDart[]): Quickmatch {
     const next = addVisit(match, darts)
     const { last } = replay(next)
     update(next)
-    if (last === null) return
-    if (last.legWon) playWin()
-    else if (last.isBust) playBust()
-    else playScore(last.total)
+    if (last?.legWon) playWin()
+    else if (last?.isBust) playBust()
+    else if (last) playScore(last.total)
+    return next
   }
 
-  function handleUndo() {
+  function handleUndo(): Quickmatch {
     const next = undo(match)
     stopAudio()
     update(next)
     // The leg that was won before is played again.
     if (startedAt !== null && next.visits.length < startedAt) setStartedAt(null)
+    return next
   }
 
   function handleNextLeg() {
@@ -119,9 +129,35 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
     playGameOn()
   }
 
-  function handleRematch() {
-    saveMatch(rematch(match))
+  function handleRematch(): Quickmatch {
+    const next = rematch(match)
+    saveMatch(next)
     navigate('/quickmatch/versus', { replace: true })
+    return next
+  }
+
+  /** Carries out what the phone asks for, unless it has shown an older state. */
+  function handleAction({
+    match: id,
+    total_visits: totalVisits,
+    action,
+    darts,
+  }: QuickmatchAction): LiveQuickmatchState | null {
+    if (id !== match.id || totalVisits !== visitCount) return null
+    // A leg that was won has to be started first, also after a correction.
+    const stateAfter = (next: Quickmatch) =>
+      liveState(next, playStatus(replay(next), next.visits.length, startedAt))
+
+    if (action === 'visit' && isPlaying && !isComputer) return stateAfter(handleVisit(darts))
+    if (action === 'undo' && canUndo(match)) return stateAfter(handleUndo())
+    if (action === 'next_leg' && status === 'leg_done') {
+      handleNextLeg()
+      return liveState(match, 'playing')
+    }
+    if (action === 'rematch' && status === 'finished') {
+      return liveState(handleRematch(), 'versus')
+    }
+    return null
   }
 
   function renderPanel(index: SideIndex) {
@@ -154,8 +190,14 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
         darts.map((dart) => ({ value: dart?.value ?? 0, band: dart?.band ?? 'miss' })),
       ),
     onDartsChange: (total: number, count: number) => setEntered({ total, count }),
-    disabled: isComputer || hasPopup,
+    disabled: isComputer || isOnPhone || hasPopup,
   }
+
+  // Cleared for every visit and when the entry changes hands
+  const entryKey = `${String(visitCount)}${isOnPhone ? ' phone' : ''}`
+  const labels = isComputer
+    ? computer.darts.map(({ value, band }) => dartLabel(value, band))
+    : phone.darts.map(({ label }) => label)
 
   const undoButton = (className: string) =>
     canUndo(match) && (
@@ -202,25 +244,27 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
 
       {isPlaying && (
         <div className="qm-entry">
-          {/* Keeps its place while the computer throws, so that nothing moves. */}
-          <div style={{ visibility: isComputer ? 'hidden' : 'visible' }}>
+          {/* Keeps its place during the entry of others, so that nothing moves. */}
+          <div style={{ visibility: isComputer || isOnPhone ? 'hidden' : 'visible' }}>
             {camera.isOn ? (
-              <CameraFieldSelector key={visitCount} camera={camera} {...entryProps} />
+              <CameraFieldSelector key={entryKey} camera={camera} {...entryProps} />
             ) : (
               <>
                 <ElsewhereBar camera={camera} />
-                <DartFieldSelector key={visitCount} clearOnConfirm={false} {...entryProps} />
+                <DartFieldSelector key={entryKey} clearOnConfirm={false} {...entryProps} />
               </>
             )}
           </div>
-          {isComputer && (
-            <div className="phone-entry qm-computer">
-              {computer.error === null ? (
-                <ol className="phone-darts" aria-label="Darts des Computers">
-                  {[0, 1, 2].map((index) => {
-                    const dart = computer.darts.at(index)
-                    return <li key={index}>{dart ? dartLabel(dart.value, dart.band) : '—'}</li>
-                  })}
+          {(isComputer || isOnPhone) && (
+            <div className="phone-entry qm-other">
+              {!isComputer || computer.error === null ? (
+                <ol
+                  className="phone-darts"
+                  aria-label={isComputer ? 'Darts des Computers' : 'Darts vom Handy'}
+                >
+                  {[0, 1, 2].map((index) => (
+                    <li key={index}>{labels.at(index) ?? '—'}</li>
+                  ))}
                 </ol>
               ) : (
                 <>
@@ -236,6 +280,13 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
                   </button>
                 </>
               )}
+              {phone.controller !== null && (
+                <RefereeBar
+                  label="Eingabe am Handy"
+                  refereeName={phone.controller}
+                  onTakeOver={async () => phone.takeOver()}
+                />
+              )}
             </div>
           )}
         </div>
@@ -250,7 +301,7 @@ function RunningQuickmatch({ stored }: { stored: Quickmatch }) {
         </div>
       )}
 
-      {isBetweenLegs && (
+      {status === 'leg_done' && (
         <LegOverlay settings={settings} state={state}>
           <button type="button" className="score-btn score-btn--primary" onClick={handleNextLeg}>
             Leg starten

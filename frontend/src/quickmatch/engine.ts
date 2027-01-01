@@ -29,7 +29,8 @@ export interface ThrownDart {
 }
 
 export interface Quickmatch {
-  id: string // tells the cameras one match from another
+  id: string // tells the cameras and phones one match from another
+  rematchOf?: string // id of the match before, whose phone keeps the entry
   settings: QuickmatchSettings
   firstSide: SideIndex
   visits: ThrownDart[][]
@@ -73,6 +74,7 @@ export function createMatch(
 export function rematch(match: Quickmatch): Quickmatch {
   return {
     id: randomId(),
+    rematchOf: match.id,
     settings: match.settings,
     firstSide: otherSide(match.firstSide),
     visits: [],

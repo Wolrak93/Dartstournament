@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState, type MouseEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { getPlayers, playerPhotoUrl } from '../api/client'
 import type { Player } from '../api/types'
-import type { Side } from './engine'
+import type { Quickmatch, Side } from './engine'
+import { liveState } from './live'
 import { loadMatch } from './storage'
+import { useQuickmatchHost } from './useQuickmatchHost'
 import './versus.css'
 
 const DURATION_MS = 4000
@@ -12,7 +14,7 @@ const DURATION_MS = 4000
 export default function VersusScreen() {
   const [match] = useState(loadMatch)
   if (match === null) return <Navigate to="/quickmatch" replace />
-  return <Versus sides={match.settings.sides} />
+  return <Versus match={match} />
 }
 
 function Silhouette() {
@@ -41,8 +43,13 @@ function Robot() {
   )
 }
 
-function Versus({ sides }: { sides: [Side, Side] }) {
+const refuse = () => null
+
+function Versus({ match }: { match: Quickmatch }) {
+  const { sides } = match.settings
   const navigate = useNavigate()
+  // After "Revanche", the phone keeps the entry
+  useQuickmatchHost(liveState(match, 'versus'), refuse)
   // null while loading, so that no silhouette flashes up before the photo
   const [players, setPlayers] = useState<Player[] | null>(null)
 

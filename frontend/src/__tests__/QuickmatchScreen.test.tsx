@@ -6,6 +6,15 @@ import QuickmatchScreen from '../quickmatch/QuickmatchScreen'
 import type { QuickmatchSettings } from '../quickmatch/engine'
 import { loadMatch, saveMatch } from '../quickmatch/storage'
 import { acceptAgain, dart, passLock, report, sentEntries, switchOn, withoutCameraLine } from './fakeCamera'
+import {
+  acceptHost,
+  giveControl,
+  hostSocket,
+  lastState,
+  phoneDoes,
+  published,
+  publishedStates,
+} from './fakeMainScreen'
 import { COMPUTER, GUEST, LARS, makeQuickmatch, visit } from './quickmatchFixtures'
 
 vi.mock('../api/client', () => ({
@@ -28,7 +37,11 @@ const NO_ADVICE: QuickmatchAdvice = {
 /** Lets time pass and handles all answers that are due. */
 const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms))
 
-async function open(settings: Partial<QuickmatchSettings> = {}, visits: string[] = []) {
+async function open(
+  settings: Partial<QuickmatchSettings> = {},
+  visits: string[] = [],
+  controller: string | null = null,
+) {
   saveMatch(makeQuickmatch(settings, visits))
   const view = render(
     <MemoryRouter initialEntries={['/quickmatch/play']}>
@@ -40,6 +53,7 @@ async function open(settings: Partial<QuickmatchSettings> = {}, visits: string[]
       </Routes>
     </MemoryRouter>,
   )
+  acceptHost(controller)
   await wait()
   return view
 }
@@ -525,5 +539,198 @@ describe('leaving', () => {
       </MemoryRouter>,
     )
     expect(screen.getByText('Setup')).toBeInTheDocument()
+  })
+})
+
+describe('with a phone', () => {
+  const PHONE = 'Eingabe am Handy: Mike'
+  const phoneDarts = () =>
+    within(screen.getByRole('list', { name: 'Darts vom Handy' }))
+      .getAllByRole('listitem').map((item) => item.textContent).join(' ')
+
+  it('publishes every change once', async () => {
+    await open()
+    expect(publishedStates()).toEqual([
+      {
+        match: 'test', rematch_of: null, status: 'playing', total_visits: 0, leg: 1,
+        sides: [
+          { kind: 'human', name: 'Lars', player_id: 1 },
+          { kind: 'human', name: 'Gast', player_id: null },
+        ],
+        current: 0, remaining: [101, 101], legs: [0, 0], sets: [0, 0],
+        legs_to_win: 1, sets_to_win: 1, single_out: false, can_undo: false, winner: null,
+        computer_darts: [],
+      },
+    ])
+    await enter('T20')
+    expect(publishedStates()).toHaveLength(2)
+    expect(lastState()).toMatchObject({ total_visits: 1, remaining: [41, 101], can_undo: true })
+  })
+
+  it('follows the phone and makes the announcements', async () => {
+    await open({}, [], 'Mike')
+    expect(screen.getByText(PHONE)).toBeInTheDocument()
+    expect(screen.getByText('T20', { selector: 'button' })).not.toBeVisible()
+    expect(phoneDarts()).toBe('— — —')
+
+    giveControl('Mike', [{ label: 'T20', value: 60 }])
+    expect(phoneDarts()).toBe('T20 — —')
+    expect(panel('Lars')).toHaveTextContent('(41)')
+
+    expect(phoneDoes('visit', visit('T20 0 0'))).toBe(true)
+    expect(audio.playScore).toHaveBeenLastCalledWith(60)
+    expect(panel('Lars')).toHaveTextContent('41')
+    expect(phoneDarts()).toBe('— — —')
+    expect(visits()).toBe(1)
+    // The phone loads the state as soon as it has the answer
+    expect(published().slice(-2).map(({ type }) => type)).toEqual(['state', 'answer'])
+    expect(publishedStates()).toHaveLength(2)
+  })
+
+  it('refuses what does not fit', async () => {
+    await open({}, [], 'Mike')
+    const darts = visit('T20 0 0')
+    expect(phoneDoes('visit', darts, { match: 'other' })).toBe(false)
+    expect(phoneDoes('visit', darts, { total_visits: 1 })).toBe(false)
+    expect(phoneDoes('undo')).toBe(false)
+    expect(phoneDoes('next_leg')).toBe(false)
+    expect(phoneDoes('rematch')).toBe(false)
+    expect(visits()).toBe(0)
+
+    expect(phoneDoes('visit', darts)).toBe(true)
+    expect(phoneDoes('visit', darts, { total_visits: 0 })).toBe(false) // sent twice
+    expect(visits()).toBe(1)
+  })
+
+  it('plays two legs with a correction and a rematch', async () => {
+    await open({ legsToWin: 2 }, ['T20 0 0', '0 0 0'], 'Mike')
+    audio.playGameOn.mockClear()
+    phoneDoes('visit', visit('1 D20 0'))
+    expect(lastState()).toMatchObject({ status: 'leg_done', legs: [1, 0], leg: 2 })
+    expect(screen.getByText('Leg gewonnen: Lars')).toBeInTheDocument()
+    expect(phoneDoes('visit', visit('1 1 1'))).toBe(false)
+
+    expect(phoneDoes('undo')).toBe(true)
+    expect(lastState()).toMatchObject({ status: 'playing', total_visits: 2, leg: 1 })
+    phoneDoes('visit', visit('1 D20 0'))
+    expect(phoneDoes('next_leg')).toBe(true)
+    expect(audio.playGameOn).toHaveBeenCalledTimes(1)
+    expect(phoneDoes('next_leg')).toBe(false)
+    expect(lastState().status).toBe('playing')
+
+    phoneDoes('visit', visit('0 0 0'))
+    phoneDoes('visit', visit('T20 0 0'))
+    phoneDoes('visit', visit('0 0 0'))
+    phoneDoes('visit', visit('1 D20 0'))
+    expect(lastState()).toMatchObject({ status: 'finished', winner: 0 })
+    expect(screen.getByText('Sieger: Lars')).toBeInTheDocument()
+
+    const messages = published()
+    expect(phoneDoes('rematch')).toBe(true)
+    expect(messages.slice(-2)).toMatchObject([
+      { type: 'state', state: { rematch_of: 'test', status: 'versus', total_visits: 0 } },
+      { type: 'answer', done: true },
+    ])
+    expect(screen.getByText('Versus')).toBeInTheDocument()
+    expect(loadMatch()?.rematchOf).toBe('test')
+  })
+
+  it('takes the entry back without waiting for the backend', async () => {
+    await open({}, [], 'Mike')
+    giveControl('Mike', [{ label: 'T20', value: 60 }])
+    await click('Eingabe übernehmen')
+    expect(published().at(-1)).toEqual({ type: 'take_over' })
+    expect(screen.queryByText(PHONE)).toBeNull()
+    expect(panel('Lars')).not.toHaveTextContent('(41)')
+
+    // Sent before the backend knew about it
+    giveControl('Mike')
+    expect(screen.queryByText(PHONE)).toBeNull()
+    expect(phoneDoes('visit', visit('T20 0 0'))).toBe(false)
+    await enter('T20')
+    expect(visits()).toBe(1)
+
+    giveControl(null)
+    giveControl('Mike')
+    expect(screen.getByText(PHONE)).toBeInTheDocument()
+  })
+
+  it('repeats a lost takeover', async () => {
+    await open({}, [], 'Mike')
+    await click('Eingabe übernehmen')
+    act(() => hostSocket().onclose?.())
+    await wait(3000)
+    act(() => hostSocket().onopen?.())
+    expect(published().map(({ type }) => type)).toEqual(['state', 'take_over'])
+  })
+
+  it('drops darts of the main screen when a phone takes over', async () => {
+    await open()
+    fireEvent.click(button('T20'))
+    expect(panel('Lars')).toHaveTextContent('(41)')
+    giveControl('Mike')
+    expect(panel('Lars')).not.toHaveTextContent('(41)')
+    await click('Eingabe übernehmen')
+    giveControl(null)
+    expect(panel('Lars')).not.toHaveTextContent('(41)')
+    await enter('20')
+    expect(panel('Lars')).toHaveTextContent('81')
+  })
+
+  it('ignores darts of another visit', async () => {
+    await open({}, [], 'Mike')
+    giveControl('Mike', [{ label: 'T20', value: 60 }], { total_visits: 3 })
+    expect(phoneDarts()).toBe('— — —')
+  })
+
+  it('can be used while the backend is down, and connects again', async () => {
+    await open({}, [], 'Mike')
+    act(() => hostSocket().onclose?.())
+    expect(screen.queryByText(PHONE)).toBeNull()
+    await enter('T20')
+    await wait(3000)
+    acceptHost('Mike')
+    expect(lastState().total_visits).toBe(1)
+    expect(screen.getByText(PHONE)).toBeInTheDocument()
+  })
+
+  it('keeps its own buttons', async () => {
+    await open({}, ['T20 0 0'], 'Mike')
+    await click(UNDO)
+    expect(lastState().total_visits).toBe(0)
+    expect(screen.getByText(PHONE)).toBeInTheDocument()
+    expect(button('Hauptmenü')).toBeInTheDocument()
+  })
+
+  it('shows the darts of the computer on the phone', async () => {
+    await open(AGAINST_COMPUTER, [], 'Mike')
+    phoneDoes('visit', visit('T20 0 0'))
+    await wait()
+    expect(phoneDoes('visit', visit('T20 0 0'))).toBe(false)
+    await wait(1000)
+    expect(lastState()).toMatchObject({ current: 1, computer_darts: ['20'] })
+    expect(screen.getByText(PHONE)).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Darts des Computers' })).toBeInTheDocument()
+    await wait(3000)
+    expect(lastState()).toMatchObject({ current: 0, total_visits: 2, computer_darts: [] })
+  })
+
+  it('leaves the cameras to the phone', async () => {
+    await open({}, [], 'Mike')
+    act(() => giveControl('Mike'))
+    switchOn()
+    expect(sentEntries()).toEqual([])
+    await click('Eingabe übernehmen')
+    expect(sentEntries()).toEqual(['quickmatch:test 1 0 opened'])
+  })
+
+  it('claims the cameras only when it is known who enters', async () => {
+    saveMatch(makeQuickmatch())
+    render(<MemoryRouter><QuickmatchScreen /></MemoryRouter>)
+    await wait()
+    switchOn()
+    expect(sentEntries()).toEqual([])
+    acceptHost()
+    expect(sentEntries()).toEqual(['quickmatch:test 1 0 opened'])
   })
 })

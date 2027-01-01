@@ -37,7 +37,7 @@ export class FakeWebSocket {
 }
 
 const socket = () => {
-  const last = FakeWebSocket.instances.at(-1)
+  const last = FakeWebSocket.instances.filter(({ url }) => url.endsWith('/ws/camera')).at(-1)
   if (last === undefined) throw new Error('No connection to the cameras')
   return last
 }
