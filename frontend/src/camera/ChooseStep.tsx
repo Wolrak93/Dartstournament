@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { CameraPicture } from '../api/types'
-import type { Camera } from './cameraStatus'
+import type { Camera } from './statusTexts'
 
 const CAMERAS = 3
 

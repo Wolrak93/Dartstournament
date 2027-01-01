@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { lockCameraExposure } from '../api/client'
 import type { CameraPicture } from '../api/types'
-import type { Camera } from './cameraStatus'
+import type { Camera } from './statusTexts'
 
 interface AlignStepProps {
   pictures: CameraPicture[]

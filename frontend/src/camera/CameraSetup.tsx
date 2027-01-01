@@ -5,7 +5,7 @@ import type { CameraMode, CameraPicture, CameraStatus } from '../api/types'
 import { errorText } from '../mobile/errorText'
 import AlignStep from './AlignStep'
 import CalibrationStep from './CalibrationStep'
-import { currentError, STATE_TEXTS, type Camera } from './cameraStatus'
+import { currentError, STATE_TEXTS, type Camera } from './statusTexts'
 import ChooseStep from './ChooseStep'
 import { usePolling } from './usePolling'
 

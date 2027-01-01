@@ -4,7 +4,7 @@ import { getCameraStatus, reportBoardEmpty, setCameraEnabled } from '../api/clie
 import type { CameraState, CameraStatus } from '../api/types'
 import { errorText } from '../mobile/errorText'
 import CameraSetup from './CameraSetup'
-import { detectionError, STATE_TEXTS } from './cameraStatus'
+import { detectionError, STATE_TEXTS } from './statusTexts'
 import { usePolling } from './usePolling'
 import './cameras.css'
 

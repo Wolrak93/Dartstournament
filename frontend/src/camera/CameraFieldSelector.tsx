@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent } from 'react'
 import { DartGrid, type DartFieldSelectorProps } from '../components/DartFieldSelector'
-// With its ending: without it, Windows finds cameraStatus.ts.
-import CameraStatus from './CameraStatus.tsx'
+import CameraStatus from './CameraStatus'
 import UnsurePicker from './UnsurePicker'
 import type { CameraEntry } from './useCameraEntry'
 import { slotLabel, slotText, useCameraSlots } from './useCameraSlots'

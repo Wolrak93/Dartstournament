@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
-// With its ending: without it, Windows finds cameraStatus.ts.
-import CameraStatus from '../../camera/CameraStatus.tsx'
+import CameraStatus from '../../camera/CameraStatus'
 import UnsurePicker from '../../camera/UnsurePicker'
 import type { CameraEntry } from '../../camera/useCameraEntry'
 import { slotLabel, slotText, useCameraSlots } from '../../camera/useCameraSlots'
