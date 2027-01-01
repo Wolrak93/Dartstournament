@@ -38,6 +38,10 @@ def _no_answer() -> AppError:
     return AppError(504, "Das Kamera-Programm antwortet nicht.", "camera_no_answer")
 
 
+def _no_setup() -> AppError:
+    return conflict("Bitte zuerst die Kameras ausrichten.", "no_setup")
+
+
 @dataclass
 class _Draft:
     """Results of the running setup, one entry per camera. Not saved yet."""
@@ -227,7 +231,7 @@ class CameraService:
             # One at a time, so that nobody gets the answer or error of another one
             async with asyncio.timeout(ANSWER_TIME), self._asking:
                 if self._wanted["cmd"] != "align":
-                    raise conflict("Bitte zuerst die Kameras ausrichten.", "no_setup")
+                    raise _no_setup()
                 if self._process is None:
                     raise _no_answer()
                 self._expected = expected
@@ -252,6 +256,12 @@ class CameraService:
             self._setup_end.cancel()
             loop = asyncio.get_running_loop()
             self._setup_end = loop.call_later(SETUP_TIME, self.end_setup)
+
+    def setup_pictures(self) -> list[dict]:
+        """An error if no setup is running, so that the page learns of its end."""
+        if self._setup_end is None:
+            raise _no_setup()
+        return self.pictures
 
     def choose(self) -> None:
         self._set_up({"cmd": "choose"})

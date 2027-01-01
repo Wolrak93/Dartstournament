@@ -22,6 +22,8 @@ const SEARCH_TIME = 10_000
 const INTERRUPTED = 'Die Einrichtung wurde unterbrochen. Bitte beginne neu.'
 /** Answers of the backend if the setup is no longer running. */
 const INTERRUPTED_CODES = ['no_setup', 'calibration_incomplete']
+const isInterruption = (err: unknown) =>
+  err instanceof ApiError && INTERRUPTED_CODES.includes(err.code ?? '')
 
 // One after the other: otherwise "off" could overtake "choose", and the cameras stay on.
 let lastModeRequest: Promise<unknown> = Promise.resolve()
@@ -93,8 +95,22 @@ export default function CameraSetup({ status, onStatus, onBack, onSaved }: Camer
     [],
   )
 
+  const loadPictures = async () => {
+    const answered = modeAnswered.current
+    try {
+      return await getCameraPictures()
+    } catch (err) {
+      if (!isInterruption(err)) throw err
+      // Otherwise the request was sent before this setup began.
+      const wasRunning = answered !== null && answered === modeAnswered.current
+      // The last step tells it itself: saving ends the setup, too.
+      if (wasRunning && step !== 'calibrate') setFailure(INTERRUPTED)
+      return []
+    }
+  }
+
   const loadError = usePolling(
-    getCameraPictures,
+    loadPictures,
     step === 'calibrate' ? KEEP_ALIVE_INTERVAL : LIVE_INTERVAL,
     (next) => {
       const now = Date.now()
@@ -128,7 +144,7 @@ export default function CameraSetup({ status, onStatus, onBack, onSaved }: Camer
 
   /** null removes the last error. */
   const showError = (err: unknown) => {
-    if (err instanceof ApiError && INTERRUPTED_CODES.includes(err.code ?? '')) {
+    if (isInterruption(err)) {
       setFailure(INTERRUPTED)
     } else {
       setError(err === null ? null : errorText(err))

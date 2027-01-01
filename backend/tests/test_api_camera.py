@@ -322,7 +322,6 @@ async def test_status_without_settings(api, service, program):
         "error": None,
         "darts": [],
     }
-    assert (await api.get("/camera/pictures")).json() == {"pictures": []}
     assert (await api.post("/camera/board-empty")).status_code == 200
     assert program.received == []
 
@@ -580,6 +579,15 @@ async def test_off_without_a_setup_does_not_disturb(api, service, program, sessi
     await set_mode(api, "off")
     await settle()
     assert program.received == ["start", "detect"]
+
+
+async def test_pictures_tell_that_no_setup_is_running(api):
+    """Otherwise the page would wait for them for ever, e.g. after a sleep."""
+    for mode, expected in (("off", 409), ("choose", 200), ("off", 409)):
+        await set_mode(api, mode)
+        response = await api.get("/camera/pictures")
+        assert response.status_code == expected
+    assert response.json()["code"] == "no_setup"
 
 
 async def test_forgotten_setup_ends_by_itself(api, service, program, monkeypatch):
