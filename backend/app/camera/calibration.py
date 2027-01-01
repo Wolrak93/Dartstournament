@@ -11,6 +11,11 @@ from app.services.dartboard import RINGS
 
 # The user clicks the outer corners of the double ring between these numbers.
 CLICK_ANGLES = {"20 und 1": 9, "6 und 10": 99, "3 und 19": 189, "11 und 14": 279}
+FIT_POINTS, FIT_ERROR = 150, 1.0  # a right calibration has about 300 points, 0.5 mm
+
+
+class CalibrationError(ValueError):
+    """The calibration failed for a known reason. The text is for the user."""
 
 
 class Camera:
@@ -210,26 +215,33 @@ def calibrate(image: np.ndarray, clicks: ArrayLike) -> tuple[Camera, float, int]
     for step, window in enumerate((9, 7, 5, 4, 4, 4, 4)):
         px, mm, way = _measure(chroma, Camera(size, params), window)
         if len(px) < 60:
-            raise ValueError("Zu wenige Feldgrenzen gefunden - bitte neu klicken.")
+            raise CalibrationError(
+                "Zu wenige Feldgrenzen gefunden - bitte neu klicken."
+            )
         # Tolerant at first: the edges of the board are far off after the clicks
         tolerance = 4 if step < 4 else 1.5
         params, error = _fit(size, params, px, mm, way, step > 0, tolerance)
     good = error < 2.5
     if good.mean() < 0.6:
-        raise ValueError("Das Raster passt nicht zum Board - bitte neu klicken.")
+        raise CalibrationError("Das Raster passt nicht zum Board - bitte neu klicken.")
     return Camera(size, params), float(np.sqrt((error[good] ** 2).mean())), len(px)
 
 
 def fit(image: np.ndarray, cam: Camera) -> tuple[int, float]:
-    """Matching points and their median error in mm; (n, inf) below 30 points.
-
-    Tells whether a stored calibration still belongs to the camera behind a picture.
+    """Number of all measured points, also of those that do not match, and the median
+    error in mm; (n, inf) below 30 points.
     """
     px, mm, way = _measure(_chroma(image), cam, 4)
     if len(px) < 30:
         return len(px), float("inf")
     error = np.abs(((cam.to_board(px) - mm) * way).sum(1))
     return len(px), float(np.median(error))
+
+
+def shows_board(image: np.ndarray, cam: Camera) -> bool:
+    """Whether the whole board is visible at the place where the calibration has it."""
+    points, error = fit(image, cam)
+    return points >= FIT_POINTS and error < FIT_ERROR
 
 
 def draw_grid(image: np.ndarray, cam: Camera) -> np.ndarray:

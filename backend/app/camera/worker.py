@@ -20,7 +20,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from app.camera.calibration import Camera, calibrate, draw_grid
+from app.camera.calibration import (
+    CalibrationError,
+    Camera,
+    calibrate,
+    draw_grid,
+    shows_board,
+)
 from app.camera.detection import Detection, EmptyBoard
 from app.camera.devices import Device, DeviceInfo, list_devices
 
@@ -31,6 +37,13 @@ END_TIME = 3.0  # a camera driver can block; then the program ends without it
 
 NO_PICTURE = "Erst müssen alle drei Kameras ein Bild liefern."
 CANNOT_OPEN = "Kamera {} lässt sich nicht öffnen. Benutzt sie ein anderes Programm?"
+NOT_FOUND = (
+    "Keine Kamera gefunden.",
+    "Nur 1 von 3 Kameras gefunden.",
+    "Nur 2 von 3 Kameras gefunden.",
+)
+BAD_PICTURE = "Das Bild ist zu unscharf oder zu dunkel. Bitte Schärfe und Licht prüfen."
+UNUSABLE = "Die gespeicherte Einmessung ist unbrauchbar. Bitte neu einrichten."
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +82,7 @@ class Worker:
         self._clock = clock
         self._empty_board = EmptyBoard(data_dir, clock)
         self._mode = "off"  # off, choose, align, detect
-        self._reported = {"state": "off", "cameras": []}
+        self._reported: dict | None = {"state": "off", "cameras": []}
         self._infos: list[DeviceInfo] = []
         self._devices: list[Device | None] = []  # None: could not be opened
         self._reset()
@@ -84,6 +97,7 @@ class Worker:
         self._kinds: set[str] = set()
         self._exposures: list[float] = []  # in the order of the calibrations
         self._next_open = -np.inf
+        self._too_few: int | None = None  # reported number of found cameras
         self._forget_pictures()
 
     def _forget_pictures(self) -> None:
@@ -125,7 +139,12 @@ class Worker:
                 self._calibrate(command["camera"], command["clicks"])
             case "detect":
                 self.close()
-                self._start_detection(command)
+                try:
+                    self._start_detection(command)
+                except Exception:
+                    logger.exception("cannot start the detection")
+                    self._send_error(UNUSABLE)
+                    self._reported = None  # send the state "off" in any case
             case "board_empty":
                 self._board_empty()
             case "off":
@@ -155,8 +174,7 @@ class Worker:
                 logger.exception("cannot open %s", info)
                 if info.index not in self._blocked:
                     self._blocked.add(info.index)
-                    text = CANNOT_OPEN.format(info.name)
-                    self._send({"type": "error", "text": text})
+                    self._send_error(CANNOT_OPEN.format(info.name))
             self._devices.append(device)
 
     def _close_devices(self) -> None:
@@ -172,11 +190,21 @@ class Worker:
     def _read(self) -> list[np.ndarray | None]:
         return [d.read() if d is not None else None for d in self._devices]
 
+    def _send_error(self, text: str | None) -> None:
+        """None: the last error is solved."""
+        self._send({"type": "error", "text": text})
+
     def _set_state(self, state: str, working: list[bool]) -> None:
         """working: for each of the current cameras whether it has a picture."""
+        # Number of the calibration, only known after the assignment
         cameras = [
-            {"index": info.index, "name": info.name, "ok": ok}
-            for info, ok in zip(self._infos, working)
+            {
+                "index": info.index,
+                "name": info.name,
+                "number": i if self._assigned else None,
+                "ok": ok,
+            }
+            for i, (info, ok) in enumerate(zip(self._infos, working), 1)
         ]
         new = {"state": state, "cameras": cameras}
         if new != self._reported:
@@ -216,7 +244,7 @@ class Worker:
         pictures = self._read() if self._mode == "align" else []
         if len(pictures) == 3 and all(p is not None for p in pictures):
             return pictures
-        self._send({"type": "error", "text": NO_PICTURE})
+        self._send_error(NO_PICTURE)
         return None
 
     def _send_pictures(
@@ -233,7 +261,14 @@ class Worker:
             for info, picture in zip(self._infos, pictures)
             if picture is not None
         ]
-        self._send({"type": "pictures", "snapshot": snapshot, "pictures": shown})
+        self._send(
+            {
+                "type": "pictures",
+                "mode": self._mode,
+                "snapshot": snapshot,
+                "pictures": shown,
+            }
+        )
 
     def _calibrate(self, camera: int, clicks: list[list[float]]) -> None:
         answer = dict.fromkeys(("error", "params", "size", "deviation", "jpeg"))
@@ -243,16 +278,17 @@ class Worker:
             picture = self._snapshot[camera]
             try:
                 cam, deviation, _ = calibrate(picture, clicks)
+                if not shows_board(picture, cam):
+                    raise CalibrationError(BAD_PICTURE)
                 answer["params"] = cam.p.tolist()
                 answer["size"] = list(cam.size)
                 answer["deviation"] = deviation
                 answer["jpeg"] = _base64(draw_grid(picture.copy(), cam))
-            except Exception as e:
+            except CalibrationError as e:
+                answer["error"] = str(e)
+            except Exception:
                 logger.info("calibration failed", exc_info=True)
-                # Only calibrate() itself raises a plain ValueError with a German text
-                known = type(e) is ValueError and "neu klicken" in str(e)
-                text = str(e) if known else "Einmessen gescheitert - bitte neu klicken."
-                answer["error"] = text
+                answer["error"] = "Einmessen gescheitert - bitte neu klicken."
         self._send({"type": "calibrated", "camera": camera, **answer})
 
     # ---- detection ----
@@ -262,9 +298,11 @@ class Worker:
         exposures = [float(value) for value in command["exposures"]]
         if len(cams) != 3 or len(exposures) != 3:
             raise ValueError("the detection needs three cameras")
+        if any(c.p.shape != (10,) or not np.isfinite(c.p).all() for c in cams):
+            raise ValueError("damaged calibration")
         self._kinds = set(command["kinds"])
         self._exposures = exposures
-        self._detection = Detection(cams, self._empty_board, self._send)
+        self._detection = Detection(cams, self._empty_board, self._send, self._clock)
         self._mode = "detect"
         self._set_state("starting", [])
 
@@ -291,13 +329,20 @@ class Worker:
     def _open_for_detection(self) -> None:
         infos = [info for info in self._list_devices() if info.kind in self._kinds]
         if len(infos) >= 3:
+            if self._too_few is not None:
+                self._too_few = None
+                self._send_error(None)
             self._open(infos, self._exposures)
             if None not in self._devices:
                 return
             working = [device is not None for device in self._devices]
         else:
+            if len(infos) != self._too_few:
+                self._too_few = len(infos)
+                self._send_error(NOT_FOUND[len(infos)])
+                self._blocked.clear()  # replaced by this error, so report it again
             self._infos = infos
-            working = [False] * len(infos)
+            working = [True] * len(infos)
         self._give_up(working, self._clock() + RETRY)
 
     def _give_up(self, working: list[bool], next_open: float) -> None:

@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 from camera_simulation import calibrated
 
-from app.camera import devices
+from app.camera import detection, devices
 from app.camera.devices import DeviceInfo
 from app.camera.tracker import Tracker
 from app.camera.worker import FEEDS_PER_SECOND, Worker
@@ -121,6 +121,10 @@ class Bench:
         return [m["state"] for m in self.messages("state")]
 
     @property
+    def errors(self):
+        return [m["text"] for m in self.messages("error")]
+
+    @property
     def fields(self):
         return [m["field"] for m in self.messages("dart")]
 
@@ -146,6 +150,11 @@ def two_readings(sim):
         return [picture.copy() for picture in known[1]]
 
     return read
+
+
+def cover(picture):
+    """Somebody stands in front of the camera."""
+    return np.full_like(picture, 60)
 
 
 def decode(jpeg):
@@ -211,7 +220,9 @@ def test_detects_a_visit(bench, sim):
     assert bench.fields == ["T20", "19"]
     assert bench.events == ["empty", "dart", "dart", "empty"]
     assert bench.states == ["starting", "ready"]
-    cameras = [{"index": i, "name": f"USB {i}", "ok": True} for i in (1, 2, 3)]
+    cameras = [
+        {"index": i, "name": f"USB {i}", "number": i, "ok": True} for i in (1, 2, 3)
+    ]
     assert bench.messages("state")[-1]["cameras"] == cameras
 
 
@@ -276,6 +287,39 @@ def test_without_a_reference_it_waits_for_the_button(new_bench, sim):
     assert bench.states == ["starting", "ready"]
 
 
+@pytest.mark.parametrize("camera", [0, 1, 2])
+def test_the_button_waits_until_all_cameras_see_the_board(new_bench, sim, camera):
+    bench = new_bench
+    bench.detect()
+
+    def covered():
+        pictures = bench.board()
+        pictures[camera] = cover(pictures[camera])
+        return pictures
+
+    bench.hardware.read = covered
+    bench.command("board_empty")
+    bench.run(3 * CHANGE)
+    assert bench.states == ["starting", "board_unknown"] and bench.events == []
+    assert list(bench.data_dir.iterdir()) == []
+    bench.hardware.read = bench.board
+    bench.run(2 * CHANGE)
+    assert bench.states[-1] == "ready" and bench.events == ["empty"]
+    assert len(list(bench.data_dir.iterdir())) == 3
+    throw(bench, sim, T20)
+    assert bench.fields == ["T20"]
+
+
+def test_the_picture_for_the_button_is_checked_once_a_second(bench, monkeypatch):
+    bench.detect()
+    checks = []
+    monkeypatch.setattr(detection, "shows_board", lambda *_: checks.append(bench.now))
+    bench.command("board_empty")
+    bench.run(5 * FEEDS_PER_SECOND)
+    assert 3 <= len(checks) <= 5
+    assert min(b - a for a, b in zip(checks, checks[1:])) >= 1
+
+
 @pytest.mark.parametrize("damage", ["half", "nothing in it", "other size"])
 def test_unreadable_reference_counts_as_missing(bench, damage):
     path = bench.data_dir / "empty_1.png"
@@ -331,22 +375,29 @@ def test_lost_picture_and_recovery(bench, sim):
     throw(bench, sim, D19)
     bench.hardware.lost = set()
     bench.run(CHANGE)
+    assert bench.states[-2:] == ["no_picture", "board_unknown"]
     pull(bench, sim)
     throw(bench, sim, D14)
-    assert bench.states[-2:] == ["no_picture", "ready"]
+    assert bench.states[-3:] == ["no_picture", "board_unknown", "ready"]
     assert bench.fields == ["T20", "14"]
     assert bench.events == ["empty", "dart", "empty", "dart"]
     assert len(bench.hardware.opened) == 3
 
 
 def test_replugged_cameras_are_opened_and_assigned_again(bench, sim):
+    def numbers():
+        cameras = bench.messages("state")[-1]["cameras"]
+        return {c["index"]: c["number"] for c in cameras}
+
     bench.detect()
     throw(bench, sim, T20)
     bench.hardware.lost = {2}
     unplugged = bench.hardware.infos.pop(2)
     bench.run(1)
+    assert numbers() == {1: 1, 2: 2, 3: 3}
     bench.now += 5
     bench.run(2)
+    assert numbers() == {1: None, 3: None}  # Windows may have numbered them anew
     assert bench.states[-1] == "no_picture" and bench.hardware.open == []
     sim.throw(D19)
     bench.hardware.lost = set()
@@ -354,8 +405,10 @@ def test_replugged_cameras_are_opened_and_assigned_again(bench, sim):
     bench.hardware.views = {1: 1, 2: 2, 3: 0}
     bench.now += 5
     bench.run(START)
-    assert bench.states[-1] == "ready"
+    assert bench.states[-1] == "board_unknown"
+    assert numbers() == {3: 1, 1: 2, 2: 3}
     pull(bench, sim)
+    assert bench.states[-1] == "ready"
     throw(bench, sim, D14)
     assert bench.fields == ["T20", "14"]
     assert bench.events == ["empty", "dart", "empty", "dart"]
@@ -376,11 +429,26 @@ def test_too_much_movement(bench, sim, monkeypatch):
     assert bench.states[-1] == "restless"
     bench.hardware.read = bench.board
     throw(bench, sim, D19)
-    assert bench.states[-1] == "ready"
+    assert bench.states[-2:] == ["restless", "board_unknown"]
     pull(bench, sim)
+    assert bench.states[-1] == "ready"
     throw(bench, sim, D14)
     assert bench.fields == ["T20", "14"]
     assert bench.events == ["empty", "dart", "empty", "dart"]
+
+
+def test_the_button_ends_the_waiting_after_a_fault(bench, sim):
+    bench.detect()
+    bench.hardware.lost = {2}
+    bench.run(1)
+    bench.hardware.lost = set()
+    throw(bench, sim, T20)
+    assert bench.states[-1] == "board_unknown"
+    bench.command("board_empty")
+    pull(bench, sim)
+    assert bench.states[-1] == "ready"
+    throw(bench, sim, D14)
+    assert bench.fields == ["14"]
 
 
 @pytest.mark.parametrize("fault", ["no picture", "movement"])
@@ -478,6 +546,9 @@ def test_missing_camera_is_tried_again(plain):
     start_plain(plain, 5)
     assert plain.states == ["starting", "no_picture"]
     assert plain.hardware.opened == []
+    assert plain.errors == ["Nur 2 von 3 Kameras gefunden."]
+    found = plain.messages("state")[-1]["cameras"]
+    assert [(c["name"], c["ok"]) for c in found] == [("USB 1", True), ("USB 2", True)]
     plain.hardware.infos.append(third)
     plain.now += 4
     plain.run(1)
@@ -485,6 +556,35 @@ def test_missing_camera_is_tried_again(plain):
     plain.now += 1
     plain.run(1)
     assert len(plain.hardware.open) == 3
+    assert plain.errors[1:] == [None]  # solved
+
+
+def test_number_of_found_cameras_is_reported_after_every_change(plain):
+    webcam, *cameras = plain.hardware.infos
+
+    def find(*infos):
+        plain.hardware.infos = [webcam, *infos]
+        plain.now += 5
+        plain.run(1)
+
+    plain.hardware.infos = [webcam]
+    start_plain(plain)
+    find()
+    find(cameras[0])
+    find(cameras[0])
+    find(*cameras[:2])
+    one, two = "Nur 1 von 3 Kameras gefunden.", "Nur 2 von 3 Kameras gefunden."
+    assert plain.errors == ["Keine Kamera gefunden.", one, two]
+
+    # A camera that cannot be opened is another reason, which has to be told again
+    plain.sent.clear()
+    plain.hardware.blocked = {3}
+    blocked = "Kamera USB 3 lässt sich nicht öffnen. Benutzt sie ein anderes Programm?"
+    find(*cameras)
+    find(*cameras)
+    find(*cameras[:2])
+    find(*cameras)
+    assert plain.errors == [None, blocked, two, None, blocked]
 
 
 def test_blocked_camera_is_reported_once_and_tried_again(plain):
@@ -563,6 +663,16 @@ def test_the_answer_to_snapshot_is_marked(plain):
     assert marks == [False, True, False]
 
 
+def test_pictures_tell_to_which_step_they_belong(plain):
+    plain.command("choose")
+    plain.run(1)
+    plain.command("align", indexes=[1, 2, 3])
+    plain.command("snapshot")
+    plain.run(1)
+    modes = [m["mode"] for m in plain.messages("pictures")]
+    assert modes == ["choose", "align", "align"]
+
+
 def test_at_most_three_pictures_per_second(plain):
     plain.command("align", indexes=[1, 2, 3])
     for _ in range(100):
@@ -586,6 +696,26 @@ def test_calibrates_from_four_clicks(new_bench, sim):
     assert decode(found["jpeg"]).shape == (720, 1280, 3)
 
 
+def test_blurred_picture_is_not_accepted(new_bench, sim):
+    """The detection would not find the board in it at the next start."""
+    bench = new_bench
+    bench.hardware.read = lambda: [
+        cv2.GaussianBlur(p, (0, 0), 8) for p in bench.board()
+    ]
+    bench.hardware.next_round()
+    bench.command("align", indexes=[1, 2, 3])
+    bench.command("snapshot")
+    bench.command("calibrate", camera=2, clicks=sim.click_points(2).tolist())
+    (found,) = bench.messages("calibrated")
+    text = "Das Bild ist zu unscharf oder zu dunkel. Bitte Schärfe und Licht prüfen."
+    assert found == {
+        "type": "calibrated",
+        "camera": 2,
+        "error": text,
+        **dict.fromkeys(("params", "size", "deviation", "jpeg")),
+    }
+
+
 @pytest.mark.parametrize(
     "clicks",
     [[[100, 100], [200, 100], [200, 200], [100, 200]], [[5, 5]] * 4, [[1, 2]]],
@@ -602,6 +732,33 @@ def test_calibration_with_wrong_clicks_reports_the_error(plain, clicks):
 
 
 # ---- commands ----
+
+
+VIEW = {"size": [1280, 720], "params": [1, 0, 0, 0, 1, 0, 0, 0, 0, 0]}
+
+
+@pytest.mark.parametrize(
+    "calibrations",
+    [
+        None,
+        [VIEW] * 2,
+        [VIEW, VIEW, None],
+        [VIEW, VIEW, {"size": [1280, 720], "params": [0] * 10}],
+        [VIEW, VIEW, {"size": [1280, 720], "params": [1, 0, 0, 0, 1, 0, 0, 0]}],
+        [VIEW, VIEW, {"size": [1280, 720], "params": [float("nan")] * 10}],
+    ],
+    ids=["none", "two", "one is missing", "zeros", "too short", "no numbers"],
+)
+def test_damaged_calibrations_end_the_detection(plain, calibrations):
+    """The state is sent although it has not changed: the backend shows "starting"."""
+    plain.calibrations = calibrations
+    plain.detect(3)
+    text = "Die gespeicherte Einmessung ist unbrauchbar. Bitte neu einrichten."
+    assert plain.sent == [
+        {"type": "error", "text": text},
+        {"type": "state", "state": "off", "cameras": []},
+    ]
+    assert plain.hardware.opened == []
 
 
 def test_off_closes_every_device(plain):

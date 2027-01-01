@@ -54,13 +54,15 @@ class Device:
         self._thread.start()
 
     def _run(self) -> None:
-        while self._running:
-            ok, picture = self._capture.read()
-            if ok:
-                self._newest = picture, time.monotonic()
-            else:
-                time.sleep(0.05)
-        self._capture.release()
+        try:
+            while self._running:
+                ok, picture = self._capture.read()
+                if ok:
+                    self._newest = picture, time.monotonic()
+                else:
+                    time.sleep(0.05)
+        finally:
+            self._capture.release()
 
     def read(self) -> np.ndarray | None:
         """The newest picture, None without one in the last two seconds.

@@ -11,13 +11,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from app.camera.calibration import Camera, fit
+from app.camera.calibration import Camera, shows_board
 from app.camera.fields import neighbours
 from app.camera.tracker import Tracker
 
 FIT_TIME = 10.0  # so long somebody may stand in front of the board at the start
 FIT_RETRY = 5.0
-FIT_POINTS, FIT_ERROR = 150, 1.0  # a right calibration has about 300 points, 0.5 mm
+CHECK_INTERVAL = 1.0  # between two checks for the button, because they take long
 STORE_INTERVAL = 60.0
 
 logger = logging.getLogger(__name__)
@@ -30,8 +30,7 @@ def _matching_order(
 
     @cache
     def matches(picture: int, cam: int) -> bool:
-        points, error = fit(pictures[picture], cams[cam])
-        return points >= FIT_POINTS and error < FIT_ERROR
+        return shows_board(pictures[picture], cams[cam])
 
     for order in permutations(range(len(pictures)), len(cams)):
         if all(matches(picture, cam) for cam, picture in enumerate(order)):
@@ -92,14 +91,17 @@ class Detection:
         cams: list[Camera],
         empty_board: EmptyBoard,
         send: Callable[[dict], None],
+        clock: Callable[[], float],
     ) -> None:
         self._cams = cams  # one per calibration
         self._empty_board = empty_board
         self._send = send
+        self._clock = clock
         self.state = "starting"  # as in the message, after find_order() and feed()
         self._store_now = False
         self._need_button = False  # no stored picture of the empty board
         self._compared = False  # the board does not look like the stored picture
+        self._next_check = -np.inf
         self.restart()
 
     def restart(self) -> None:
@@ -147,17 +149,28 @@ class Detection:
             self.state = "board_unknown"
         elif self._tracker.restless:
             self.state = "restless"
+        elif self._tracker.held:
+            self.state = "board_unknown"
         elif self._tracker.empty is not None:
             self.state = "ready"
         else:
             self.state = "board_unknown" if self._compared else "starting"
 
     def set_empty(self) -> None:
-        """The next still picture is the empty board."""
-        self._tracker.set_empty()
+        """The next still picture that shows the whole board is the empty board."""
+        self._next_check = -np.inf
+        self._tracker.set_empty(self._can_be_empty)
         self._need_button = False
         self._compared = self._store_now = True
         self.state = "board_unknown"
+
+    def _can_be_empty(self, pictures: list[np.ndarray]) -> bool:
+        """Whether nobody stands in front of a camera. Not checked too often."""
+        if self._clock() < self._next_check:
+            return False
+        answer = all(shows_board(p, c) for p, c in zip(pictures, self._cams))
+        self._next_check = self._clock() + CHECK_INTERVAL
+        return answer
 
     def _load_empty_board(self) -> None:
         """Let the tracker wait for the stored empty board."""

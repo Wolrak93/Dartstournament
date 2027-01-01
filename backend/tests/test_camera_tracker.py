@@ -136,9 +136,12 @@ def test_start_in_other_light_waits_for_set_empty(simulated, sim):
 
 def test_after_hold_only_the_next_visit_counts(tracker, sim):
     events = throw(tracker, sim, *T20)
+    assert not tracker.held
     tracker.hold()
     events += throw(tracker, sim, *D19)
+    assert tracker.held
     events += pull(tracker, sim)
+    assert not tracker.held
     events += throw(tracker, sim, *D14)
     assert events == ["dart", "empty", "dart"]
     assert fields(tracker) == ["14"]
@@ -147,6 +150,29 @@ def test_after_hold_only_the_next_visit_counts(tracker, sim):
 def test_hold_on_an_empty_board_ends_at_once(tracker, sim):
     tracker.hold()
     assert ticks(tracker, sim) == ["empty"]
+    assert throw(tracker, sim, *T20) == ["dart"]
+
+
+def test_hold_forgets_the_pictures_before_it(tracker, sim):
+    """They must not be averaged with those after the fault."""
+    ticks(tracker, sim, 3)
+    tracker.hold()
+    assert ticks(tracker, sim, 4) == []
+    assert ticks(tracker, sim, 1) == ["empty"]
+
+
+def test_set_empty_waits_for_a_picture_that_passes_the_check(tracker, sim):
+    checked = []
+
+    def check(pictures):
+        checked.append(pictures)
+        return len(checked) == 3
+
+    tracker.set_empty(check)
+    assert ticks(tracker, sim, 9) == [] and tracker.empty is None
+    assert len(checked) == 2
+    assert ticks(tracker, sim, 4) == ["empty"]
+    assert tracker.empty is checked[-1]
     assert throw(tracker, sim, *T20) == ["dart"]
 
 

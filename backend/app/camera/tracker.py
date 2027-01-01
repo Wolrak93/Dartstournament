@@ -1,5 +1,6 @@
 """Decides from the video when a dart landed or the board was emptied."""
 
+from collections.abc import Callable
 from typing import Literal
 
 import cv2
@@ -35,8 +36,14 @@ class Tracker:
         self.small_roi = [self._small(r.astype(np.uint8) * 255) > 128 for r in self.roi]
         self.set_empty()
 
-    def set_empty(self) -> None:
-        """The next still picture is the empty board. Ends a hold and a waiting."""
+    def set_empty(
+        self, check: Callable[[list[np.ndarray]], bool] | None = None
+    ) -> None:
+        """The next still picture is the empty board. Ends a hold and a waiting.
+
+        With check: the next one for which it returns True.
+        """
+        self._check = check
         self.empty: list[np.ndarray] | None = None  # reference; None: not known
         self.still: list[np.ndarray] | None = None
         self.before = None  # difference between the two
@@ -58,6 +65,13 @@ class Tracker:
     def hold(self) -> None:
         """After a fault: no hits until the board is empty."""
         self._held = True
+        # Pictures from before the fault must not be mixed with later ones
+        self.window = []
+        self.last_small = None
+
+    @property
+    def held(self) -> bool:
+        return self._held
 
     @property
     def restless(self) -> bool:
@@ -86,7 +100,7 @@ class Tracker:
         self.moving = not self._is_quiet(frames)
         self.moving_count = self.moving_count + 1 if self.moving else 0
         if self.restless:
-            self.hold()
+            self._held = True  # not hold(): the next picture is compared with this one
         if self.moving:
             self.window = []
             return None
@@ -121,6 +135,8 @@ class Tracker:
             if self._expected is not None:
                 if self._in_board(self._changed(self._expected, now)):
                     return None
+            elif self._check is not None and not self._check(now):
+                return None
             self._adopt(now)
             return "empty"
         total = self._changed(self.empty, now)

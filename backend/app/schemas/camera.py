@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 class CameraInfo(BaseModel):
     index: int
     name: str
+    number: int | None  # in the order of the calibration, as far as known
     ok: bool  # has a picture
 
 
