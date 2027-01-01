@@ -67,7 +67,7 @@ class Hardware:
 
     def list_devices(self):
         if self.search_fails:
-            raise RuntimeError("DirectShow failed")
+            raise RuntimeError(f"DirectShow failed: {self.search_fails}")
         return list(self.infos)
 
     def open_device(self, info):
@@ -689,6 +689,30 @@ def test_failed_search_is_reported_once_and_tried_again(plain):
     plain.run(1)
     assert plain.errors[2:] == [NO_SEARCH, None]
     assert len(plain.hardware.open) == 3
+
+
+def test_failed_search_is_logged_once(plain, caplog):
+    def tracebacks() -> int:
+        return sum(record.exc_info is not None for record in caplog.records)
+
+    def try_again(times: int = 1) -> None:
+        for _ in range(times):
+            plain.now += 5
+            plain.run(1)
+
+    plain.hardware.search_fails = True
+    start_plain(plain)
+    try_again(3)
+    assert tracebacks() == 1
+    plain.hardware.search_fails = "another reason"
+    try_again(2)
+    assert tracebacks() == 2
+    plain.hardware.search_fails = False
+    plain.hardware.infos.pop()
+    try_again()
+    plain.hardware.search_fails = "another reason"
+    try_again(2)
+    assert tracebacks() == 3
 
 
 def test_camera_without_a_first_picture(plain):

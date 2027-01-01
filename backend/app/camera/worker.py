@@ -86,6 +86,7 @@ class Worker:
         self._reported: dict | None = {"state": "off", "cameras": []}
         self._infos: list[DeviceInfo] = []
         self._devices: list[Device | None] = []  # None: could not be opened
+        self._search_error: str | None = None  # the last one, already in the log
         self._reset()
 
     def _reset(self) -> None:
@@ -173,10 +174,15 @@ class Worker:
     def _search(self) -> list[DeviceInfo] | None:
         """All cameras of the computer, None if Windows does not tell them."""
         try:
-            return self._list_devices()
-        except Exception:
-            logger.exception("cannot search the cameras")
+            found = self._list_devices()
+        except Exception as e:
+            # The detection tries again every few seconds
+            if repr(e) != self._search_error:
+                self._search_error = repr(e)
+                logger.exception("cannot search the cameras")
             return None
+        self._search_error = None
+        return found
 
     def _open(self, infos: list[DeviceInfo], exposures: list[float]) -> None:
         """exposures: values for the first devices, the others are automatic."""
