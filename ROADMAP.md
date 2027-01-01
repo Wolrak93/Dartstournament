@@ -159,7 +159,7 @@ A test with 27 phone photos of 9 darts found 8 of them; the ninth was hidden beh
 
 - [x] Live test without the app (throwaway script): three cameras on the ring, 100 darts of different players. Result on 2026-12-31: 94 of the first 100 correct, the goal was 95. All wrong darts were marked as unsure, so Joachim decided to build it in anyway
 - [x] Camera page behind the admin PIN: choose, align and calibrate the three cameras, switch them on and off; the detection runs as a separate program in the background, and swapped or moved cameras are noticed at every start
-- [ ] Entry: darts are assigned to the visits, and those of the next player wait until the visit is confirmed; the camera fills in the darts on the phone, the main screen (matches and Rumble) and in the quickmatch; unsure darts are yellow and offer the neighbouring fields; the referee corrects and confirms
+- [x] Entry: darts are assigned to the visits, and those of the next player wait until the visit is confirmed; the camera fills in the darts on the phone, the main screen (matches and Rumble) and in the quickmatch; unsure darts are yellow and offer the neighbouring fields; the referee corrects and confirms
 - [ ] Trial tournament with the cameras
 
 Design: `docs/superpowers/specs/2026-12-31-camera-entry-design.md`, plan: `docs/superpowers/plans/2026-12-31-camera-entry.md`
@@ -170,6 +170,7 @@ Independent of the cameras:
 - [x] Second checkout suggestion for everybody ("Jetzt: T20 T20 BE"): the route with the best chance to finish in this visit, calculated from the accuracy of the player; shown below the first one on the main screen and the referee phone, only if a finish is possible and the route is a different one. In the last visit of the Rumble it is the only suggestion and replaces the table
 - [x] Quickmatch from the start page: two players, guests or a computer opponent with adjustable accuracy; starting points, legs, sets and the finish can be chosen; nothing is saved (see docs/superpowers/specs/2026-12-28-quickmatch-design.md)
 - [x] Versus screen of the quickmatch: between the setup and the match, also before a rematch; photos, names and a neon "VS" on a blue and a red half; about four seconds, a tap skips it, no sound
+- [ ] Quickmatch on the phone: a phone can enter the darts of the running quickmatch, like a referee in a match. So far, it only exists in the browser of the main screen, so the backend has to pass it on. To be designed first: who may control it (players can be guests), and how main screen and phone share the entry
 
 ---
 
