@@ -44,7 +44,12 @@ export default function CameraFieldSelector({
 
   return (
     <div className="dart-selector dart-selector--camera" aria-label="Dart-Feld-Auswahl">
-      <CameraStatus camera={camera} />
+      <div className="camera-bar">
+        <CameraStatus camera={camera} />
+        {entry.unsureSlot !== null && !disabled && (
+          <UnsurePicker slot={entry.unsureSlot} onChoose={entry.chooseField} />
+        )}
+      </div>
       <div className="dart-slots">
         {[0, 1, 2].map((index) => {
           const slot = slots.at(index)
@@ -83,9 +88,6 @@ export default function CameraFieldSelector({
           </button>
         </div>
       </div>
-      {entry.unsureSlot !== null && !disabled && (
-        <UnsurePicker slot={entry.unsureSlot} onChoose={entry.chooseField} />
-      )}
       <DartGrid onSelect={entry.chooseField} disabled={disabled || entry.isFull} />
     </div>
   )

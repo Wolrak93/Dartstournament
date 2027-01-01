@@ -636,7 +636,12 @@ export default function ScoreEntryScreen() {
       {!matchFinished &&
         !hasReferee &&
         (camera.isOn ? (
-          <CameraFieldSelector key={matchState.total_visits} camera={camera} {...entryProps} />
+          <CameraFieldSelector
+            // Not the number alone: the popups beside it have numbers as keys, too
+            key={`visit-${matchState.total_visits}`}
+            camera={camera}
+            {...entryProps}
+          />
         ) : (
           <DartFieldSelector {...entryProps} />
         ))}

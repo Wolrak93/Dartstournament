@@ -238,8 +238,22 @@
 }
 
 .referee-page .referee-slots .referee-unsure[aria-pressed='true'] {
+  background: #3a2f0b;
   border-color: #4fc3f7;
   color: #fde68a;
+}
+
+/* "Bestätigen (1 unsicher)" on one line */
+.referee-page .referee-primary--unsure {
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+/* The line of the cameras needs space on a small phone */
+@media (max-height: 700px) {
+  .referee-page:has(.camera-status) button {
+    min-height: 42px;
+  }
 }
 
 .referee-page .camera-status button {

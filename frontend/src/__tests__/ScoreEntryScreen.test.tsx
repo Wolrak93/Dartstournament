@@ -994,10 +994,18 @@ describe('ScoreEntryScreen', () => {
         }),
       )
       await open([dart(1, 'T20')])
-      serve({ remaining_p1: 241, total_visits: 1, current_player_id: 20 })
+      // The popup appears before the new score.
+      let loaded: () => void = () => undefined
+      const next = { remaining_p1: 241, total_visits: 1, current_player_id: 20 }
+      vi.mocked(getMatchState).mockReturnValueOnce(
+        new Promise((resolve) => { loaded = () => resolve(makeMatchState(next)) }),
+      )
       await click('✓')
       await screen.findByText('Tripel')
+      expect(slots()).toEqual(['Dart 1: T20', 'Dart 2: leer', 'Dart 3: leer'])
+      await act(async () => loaded())
       await screen.findByText('241')
+      expect(slots()).toEqual(['Dart 1: leer', 'Dart 2: leer', 'Dart 3: leer'])
       report([dart(2, '19')])
       expect(slots()[0]).toBe('Dart 1: 19')
       expect(screen.getByRole('button', { name: 'Dart 1: 19' })).toBeDisabled()

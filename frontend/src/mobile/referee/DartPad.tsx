@@ -126,7 +126,7 @@ export default function DartPad({
         </button>
         <button
           type="button"
-          className="referee-primary"
+          className={`referee-primary${entry.confirmText ? ' referee-primary--unsure' : ''}`}
           onClick={() => onConfirm(darts)}
           disabled={busy || darts.length === 0 || !canConfirm}
         >
