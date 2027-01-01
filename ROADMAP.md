@@ -170,7 +170,7 @@ Independent of the cameras:
 - [x] Second checkout suggestion for everybody ("Jetzt: T20 T20 BE"): the route with the best chance to finish in this visit, calculated from the accuracy of the player; shown below the first one on the main screen and the referee phone, only if a finish is possible and the route is a different one. In the last visit of the Rumble it is the only suggestion and replaces the table
 - [x] Quickmatch from the start page: two players, guests or a computer opponent with adjustable accuracy; starting points, legs, sets and the finish can be chosen; nothing is saved (see docs/superpowers/specs/2026-12-28-quickmatch-design.md)
 - [x] Versus screen of the quickmatch: between the setup and the match, also before a rematch; photos, names and a neon "VS" on a blue and a red half; about four seconds, a tap skips it, no sound
-- [ ] Quickmatch on the phone: a phone can enter the darts of the running quickmatch, like a referee in a match. So far, it only exists in the browser of the main screen, so the backend has to pass it on. To be designed first: who may control it (players can be guests), and how main screen and phone share the entry
+- [ ] Quickmatch on the phone: everybody who is logged in, also the players and guests, can enter the darts of the running quickmatch, by hand or with the cameras; one phone at a time, and the main screen can take the entry back. The match still runs on the main screen, the backend only passes it on (see docs/superpowers/specs/2027-01-01-quickmatch-phone-design.md)
 
 ---
 
