@@ -20,7 +20,7 @@ export interface Slots {
   slots: Slot[]
   // The next free slot, or a filled one that the user has selected
   active: number
-  // Camera darts that had a slot; they are never added again, even if deleted
+  // Camera darts that had a slot or were skipped; they are never added (again), even if deleted
   seen: number[]
 }
 
@@ -49,6 +49,12 @@ export function receive(state: Slots, darts: CameraDart[]): Slots {
     active: isSelected(state) ? state.active : slots.length,
     seen: [...state.seen, ...added.map((dart) => dart.id)],
   }
+}
+
+/** Never fills in these darts, because they have already been entered by hand. */
+export function skip(state: Slots, darts: CameraDart[]): Slots {
+  const skipped = darts.map(({ id }) => id).filter((id) => !state.seen.includes(id))
+  return skipped.length === 0 ? state : { ...state, seen: [...state.seen, ...skipped] }
 }
 
 /** A field entered by hand: replaces the selected slot, otherwise fills the next one. */

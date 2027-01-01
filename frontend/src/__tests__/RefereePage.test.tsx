@@ -19,7 +19,16 @@ import type { MatchRead, MatchStateResponse, Player } from '../api/types'
 import { useWebSocket, type WsEvent } from '../hooks/useWebSocket'
 import { setToken } from '../mobile/mobileAuth'
 import RefereePage from '../mobile/referee/RefereePage'
-import { dart, removedDarts, passLock, report, sent, sentEntries, switchOn } from './fakeCamera'
+import {
+  dart,
+  disconnect,
+  removedDarts,
+  passLock,
+  report,
+  sent,
+  sentEntries,
+  switchOn,
+} from './fakeCamera'
 
 vi.mock('../api/client', () => ({
   WS_BASE: 'ws://test',
@@ -854,6 +863,36 @@ describe('RefereePage', () => {
       expect(screen.queryByRole('button', { name: 'Board ist leer' }) !== null).toBe(hasButton)
       await tap('5')
       expect(slotNames()[0]).toBe('Dart 1: 5')
+    })
+
+    it('does not fill in darts again that were typed during an outage', async () => {
+      await open()
+      const connect = disconnect()
+      expect(
+        screen.getByText('Keine Verbindung zur Kamera – bitte von Hand eingeben'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText('Kamera bereit')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Board ist leer' })).toBeNull()
+      await tap('Triple')
+      await tap('T20')
+      connect([dart(1, 'T20')])
+      expect(screen.getByText('Kamera bereit')).toBeInTheDocument()
+      expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: leer', 'Dart 3: leer'])
+      report([dart(1, 'T20'), dart(2, '5')])
+      expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: 5', 'Dart 3: leer'])
+    })
+
+    it('fills in the darts of an outage if nothing was typed', async () => {
+      await open([dart(1, '1')])
+      const connect = disconnect()
+      await tap('Löschen') // a false alarm
+      connect([dart(1, '1'), dart(2, 'T20'), dart(3, '5')])
+      expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: 5', 'Dart 3: leer'])
+      // The rule only counts for the outage itself.
+      await tap('7')
+      await tap('Löschen')
+      report([dart(1, '1'), dart(2, 'T20'), dart(3, '5'), dart(4, '19')])
+      expect(slotNames()).toEqual(['Dart 1: T20', 'Dart 2: 5', 'Dart 3: 19'])
     })
 
     it('reports the empty board', async () => {

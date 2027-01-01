@@ -100,6 +100,7 @@ describe('useCameraEntry', () => {
   it('goes on with the next visit and a new leg without opening again', () => {
     const { rerender } = render(FIRST)
     open()
+    answer(FIRST)
     rerender({ entry: { ...FIRST!, visit: 1 } })
     rerender({ entry: { ...FIRST!, leg: 2 } })
     expect(socket().sent.slice(1)).toEqual([
@@ -204,6 +205,7 @@ describe('useCameraEntry', () => {
   it('sends only the newest visit after a reconnect', () => {
     const { rerender } = render(FIRST)
     open()
+    answer(FIRST)
     act(() => socket().onclose?.())
     rerender({ entry: { ...FIRST!, visit: 1 } })
     rerender({ entry: { ...FIRST!, visit: 2 } })
@@ -224,6 +226,55 @@ describe('useCameraEntry', () => {
     expect(socket(1).sent).toEqual([entryMessage(true, other)])
   })
 
+  it.each<[string, (() => void) | null, boolean]>([
+    ['again without an answer', null, true],
+    ['again if only an older entry was answered', () => answer({ ...FIRST!, visit: 7 }), true],
+    ['again if the answer came before the entry', () => answer(null), true],
+    ['only once with an answer', () => answer(FIRST), false],
+    ['only once if another device has the darts', () => answer(null, [], 'elsewhere'), false],
+  ])('opens the entry %s on a connection that dies', (_, respond, opened) => {
+    render(FIRST)
+    open()
+    respond?.()
+    reconnect()
+    open(1)
+    expect(socket(1).sent).toEqual([entryMessage(opened, FIRST)])
+  })
+
+  it('is connected again only after the answer to the current entry', () => {
+    const { result, rerender } = render(FIRST)
+    expect(result.current.isConnected).toBe(true) // nothing is lost yet
+    open()
+    answer(FIRST)
+    act(() => socket().onclose?.())
+    expect(result.current).toMatchObject({ isConnected: false, isOn: true, darts: [T20] })
+    act(() => vi.advanceTimersByTime(3000))
+    open(1)
+    const next = { ...FIRST!, visit: 1 }
+    rerender({ entry: next })
+    for (const entry of [null, FIRST]) {
+      answer(entry, [], 'ready', 1)
+      expect(result.current.isConnected).toBe(false)
+    }
+    answer(next, [T20], 'ready', 1)
+    expect(result.current).toMatchObject({ isConnected: true, darts: [T20] })
+    rerender({ entry: { ...FIRST!, visit: 2 } })
+    expect(result.current.isConnected).toBe(true)
+  })
+
+  it.each([
+    ['without an entry', null, 'ready'],
+    ['if another device has the darts', FIRST, 'elsewhere'],
+  ])('is connected again after the first message %s', (_, entry, state) => {
+    const { result } = render(entry)
+    open()
+    reconnect()
+    open(1)
+    expect(result.current.isConnected).toBe(false)
+    answer(null, [], state, 1)
+    expect(result.current.isConnected).toBe(true)
+  })
+
   it('reports a deleted dart and an empty board', () => {
     const { result } = render(FIRST)
     open()
@@ -242,6 +293,7 @@ describe('useCameraEntry', () => {
   it('sends a dart deleted while disconnected after the entry, but no empty board', () => {
     const { result } = render(FIRST)
     open()
+    answer(FIRST)
     act(() => socket().onclose?.())
     act(() => {
       result.current.removeDart(T20.id)
@@ -256,6 +308,7 @@ describe('useCameraEntry', () => {
   it('sends a deletion again that may have gone into a dead connection', () => {
     const { result, rerender } = render(FIRST)
     open()
+    answer(FIRST)
     act(() => result.current.removeDart(T20.id))
     const next = { ...FIRST!, visit: 1 }
     rerender({ entry: next })
@@ -283,6 +336,7 @@ describe('useCameraEntry', () => {
     act(() => result.current.removeDart(T20.id))
     const other = { game: 'match:13', leg: 1, visit: 0 }
     rerender({ entry: other })
+    answer(other)
     reconnect()
     open(1)
     expect(socket(1).sent).toEqual([entryMessage(false, other)])

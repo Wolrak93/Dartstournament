@@ -9,6 +9,8 @@ export type CameraState = ProgramState | 'elsewhere'
 export interface CameraEntry {
   state: CameraState
   isOn: boolean
+  /** False from the end of a connection until the new one has answered the entry */
+  isConnected: boolean
   darts: CameraDart[]
   removeDart(id: number): void
   reportEmpty(): void
@@ -31,6 +33,12 @@ interface CameraData {
 const NO_DARTS: CameraDart[] = []
 const NO_DATA: CameraData = { state: 'off', game: null, leg: null, visit: null, darts: NO_DARTS }
 
+/** Whether the message was sent after the backend had received this entry. */
+const isAnswerTo = (data: CameraData, entry: Visit | null) =>
+  entry === null ||
+  data.state === 'elsewhere' ||
+  (data.game === entry.game && data.leg === entry.leg && data.visit === entry.visit)
+
 // Once per page load. Not crypto.randomUUID: phones use http, where it does not exist.
 const CLIENT_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 
@@ -46,6 +54,7 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
   const visit = entry?.visit ?? null
 
   const [data, setData] = useState(NO_DATA)
+  const [isConnected, setIsConnected] = useState(true)
   // The darts of an earlier answer must not show up again, e.g. after going back a visit
   const [answeredEntry, setAnsweredEntry] = useState({ game, leg, visit })
   if (answeredEntry.game !== game || answeredEntry.leg !== leg || answeredEntry.visit !== visit) {
@@ -55,7 +64,8 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
 
   const socketRef = useRef<WebSocket | null>(null) // only while it is open
   const entryRef = useRef<Visit | null>(null)
-  // The backend still has to learn that this entry was opened, not only reconnected
+  // The backend still has to learn that this entry was opened, not only reconnected. Until
+  // its answer, as a dead connection may have lost the message.
   const isOpeningRef = useRef(false)
   // Deleted darts of this game. A remove sent while the connection is down or dead is
   // lost, so they are sent again on a new connection; doing it twice does no harm.
@@ -70,7 +80,6 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
     if (socketRef.current === null || entryRef.current === null) return
     const opened = isOpeningRef.current
     send({ type: 'entry', client: CLIENT_ID, opened, ...entryRef.current })
-    isOpeningRef.current = false
     // Only after the entry: the backend ignores a remove from a client without one
     if (isResendDueRef.current) {
       isResendDueRef.current = false
@@ -110,12 +119,17 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
       ws.onmessage = (ev: MessageEvent<string>) => {
         if (cancelled) return
         const message = JSON.parse(ev.data) as { type: string; data: CameraData }
-        if (message.type === 'camera') setData(message.data)
+        if (message.type !== 'camera') return
+        setData(message.data)
+        if (!isAnswerTo(message.data, entryRef.current)) return
+        isOpeningRef.current = false
+        setIsConnected(true)
       }
 
       ws.onclose = () => {
         if (cancelled) return
         socketRef.current = null
+        setIsConnected(false)
         timer = window.setTimeout(connect, 3000)
       }
 
@@ -147,6 +161,7 @@ export function useCameraEntry(entry: Visit | null): CameraEntry {
   return {
     state: data.state,
     isOn: data.state !== 'off' && data.state !== 'elsewhere',
+    isConnected,
     darts: game !== null && isAnswer ? data.darts : NO_DARTS,
     removeDart,
     reportEmpty,

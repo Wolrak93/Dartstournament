@@ -13,8 +13,15 @@ const TEXTS: Record<Exclude<CameraState, 'off' | 'elsewhere'>, string> = {
 
 /** Line at the entry; nothing while the cameras are off or used by another device. */
 export default function CameraStatus({ camera }: { camera: CameraEntry }) {
-  const { state, reportEmpty } = camera
+  const { state, isConnected, reportEmpty } = camera
   if (state === 'off' || state === 'elsewhere') return null
+  if (!isConnected) {
+    return (
+      <div className="camera-status">
+        <span role="status">Keine Verbindung zur Kamera – bitte von Hand eingeben</span>
+      </div>
+    )
+  }
   return (
     <div className={`camera-status camera-status--${state}`}>
       <span role="status">{TEXTS[state]}</span>

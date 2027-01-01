@@ -5,6 +5,7 @@ import {
   receive,
   remove,
   select,
+  skip,
   unsureCount,
   type CameraDart,
   type Slots,
@@ -92,7 +93,12 @@ describe('receive', () => {
   })
 
   it('fills everything again into empty slots after a reload', () => {
-    expect(labels(receive(NO_SLOTS, THREE))).toEqual(labels(receive(NO_SLOTS, FOUR)))
+    const darts = [dart(1, 'T20'), dart(2, '5', false, ['20']), dart(3, 'D18'), dart(4, 'BE')]
+    const state = receive(NO_SLOTS, darts)
+    expect(labels(state)).toEqual(['T20', '5', 'D18'])
+    expect(state.slots.map((slot) => slot.cameraId)).toEqual([1, 2, 3])
+    expect(state.slots.map((slot) => slot.isUnsure)).toEqual([false, true, false])
+    expect(state.active).toBe(3)
   })
 
   it('lets a fourth dart wait until a slot gets free', () => {
@@ -101,6 +107,21 @@ describe('receive', () => {
     state = receive(remove(state, 0), FOUR)
     expect(labels(state)).toEqual(['5', 'D18', 'BE'])
     expect(state.slots.map((slot) => slot.cameraId)).toEqual([2, 3, 4])
+  })
+})
+
+describe('skip', () => {
+  it('never fills in these darts, but later ones', () => {
+    const typed = pick(NO_SLOTS, 'T20')
+    const state = skip(typed, [dart(1, 'T20')])
+    expect(state.slots).toBe(typed.slots)
+    expect(labels(receive(state, [dart(1, 'T20'), dart(2, '5')]))).toEqual(['T20', '5'])
+  })
+
+  it('leaves the darts alone that have a slot', () => {
+    const state = receive(NO_SLOTS, THREE)
+    expect(skip(state, THREE)).toBe(state)
+    expect(labels(skip(state, FOUR))).toEqual(['T20', '5', 'D18'])
   })
 })
 

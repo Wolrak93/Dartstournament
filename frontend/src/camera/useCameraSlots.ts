@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { DartField } from '../utils/dartFields'
-import { choose, NO_SLOTS, receive, remove, select, unsureCount, type Slot } from './slots'
+import { choose, NO_SLOTS, receive, remove, select, skip, unsureCount, type Slot } from './slots'
 import type { CameraEntry } from './useCameraEntry'
 
 const SLOTS = 3
@@ -19,9 +19,15 @@ export function useCameraSlots(
   onDartsChange: (darts: DartField[], total: number) => void,
 ) {
   const isOn = camera?.isOn ?? false
+  const isConnected = camera?.isConnected ?? true
   const [stored, setStored] = useState(NO_SLOTS)
+  // Darts that landed during an outage would appear twice if they were also typed
+  const [isTypedOffline, setIsTypedOffline] = useState(false)
+  const isBack = isTypedOffline && isConnected
+  if (isBack) setIsTypedOffline(false)
+  const known = isBack ? skip(stored, camera?.darts ?? []) : stored
   // On every render, as a dart can also wait for a slot that gets free by hand
-  const received = isOn ? receive(stored, camera!.darts) : stored
+  const received = isOn ? receive(known, camera!.darts) : known
   if (received !== stored) setStored(received)
   // Without the cameras no slot can be selected, so one selected before does not count
   const entry = isOn ? received : select(received, SLOTS)
@@ -67,7 +73,10 @@ export function useCameraSlots(
       if (isOn && performance.now() - shownAt.current < CONFIRM_LOCK_MS) return
       save()
     },
-    chooseField: (field: DartField) => setStored(choose(entry, field)),
+    chooseField: (field: DartField) => {
+      setStored(choose(entry, field))
+      if (!isConnected) setIsTypedOffline(true)
+    },
     selectSlot: (index: number) => setStored(select(entry, index)),
     /** Deletes the selected dart, otherwise the last one. */
     deleteDart: () => {

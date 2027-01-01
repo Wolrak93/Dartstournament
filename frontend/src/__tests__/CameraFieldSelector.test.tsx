@@ -16,17 +16,24 @@ interface Props {
   state?: CameraState
   disabled?: boolean
   visit?: number
+  isConnected?: boolean
 }
 
 /** Shows what the parent was told last. */
-function Entry({ darts, state = 'ready', disabled = false, visit = 0 }: Props) {
+function Entry({
+  darts,
+  state = 'ready',
+  disabled = false,
+  visit = 0,
+  isConnected = true,
+}: Props) {
   const [text, setText] = useState('0 in 0')
   return (
     <>
       <p data-testid="reported">{text}</p>
       <CameraFieldSelector
         key={visit}
-        camera={{ state, isOn: true, darts, removeDart, reportEmpty }}
+        camera={{ state, isOn: true, isConnected, darts, removeDart, reportEmpty }}
         onConfirm={onConfirm}
         onDartsChange={(total, count) => setText(`${total} in ${count}`)}
         disabled={disabled}
@@ -128,6 +135,22 @@ describe('CameraFieldSelector', () => {
     const { rerender } = render(<Entry darts={[dart(1, 'T20')]} />)
     rerender(<Entry darts={[]} visit={1} />)
     expect(reported()).toBe('0 in 0')
+  })
+
+  it('does not fill in darts again that were corrected or typed during an outage', async () => {
+    const landed = [dart(1, '1'), dart(2, '5')]
+    const { rerender } = render(<Entry darts={landed.slice(0, 1)} />)
+    rerender(<Entry darts={landed.slice(0, 1)} isConnected={false} />)
+    expect(
+      screen.getByText('Keine Verbindung zur Kamera – bitte von Hand eingeben'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Board ist leer' })).toBeNull()
+    await click('Dart 1: 1')
+    await click('T20')
+    rerender(<Entry darts={landed} />)
+    expect(slots()).toEqual(['Dart 1: T20', 'Dart 2: leer', 'Dart 3: leer'])
+    rerender(<Entry darts={[...landed, dart(3, '19')]} />)
+    expect(slots()).toEqual(['Dart 1: T20', 'Dart 2: 19', 'Dart 3: leer'])
   })
 
   it('shows the state of the cameras', async () => {

@@ -63,7 +63,11 @@ export const dart = (id: number, field: string, ...neighbours: string[]): Camera
 const NO_ENTRY = { game: null, leg: null, visit: null }
 
 /** The answer of the backend, normally for the last entry that was sent. */
-export function report(darts: CameraDart[], state: CameraState = 'ready', entry?: Entry) {
+export function report(
+  darts: CameraDart[],
+  state: CameraState = 'ready',
+  entry?: Entry | typeof NO_ENTRY,
+) {
   const { game, leg, visit } = entry ?? sent('entry').at(-1) ?? NO_ENTRY
   const data = { state, game, leg, visit, darts }
   act(() => socket().onmessage?.({ data: JSON.stringify({ type: 'camera', data }) }))
@@ -79,4 +83,21 @@ export function switchOn(darts: CameraDart[] = [], state: CameraState = 'ready')
   // still due, so afterwards the entry has been sent.
   report([], state)
   report(darts, state)
+}
+
+/** Ends the connection. The result connects again, without waiting for 3 s. */
+export function disconnect(): (darts: CameraDart[]) => void {
+  let connect = () => {}
+  const timer = vi.spyOn(window, 'setTimeout').mockImplementationOnce((callback) => {
+    connect = callback as () => void
+    return 0 as unknown as ReturnType<typeof setTimeout>
+  })
+  act(() => socket().onclose?.())
+  timer.mockRestore()
+  return (darts) => {
+    act(() => connect())
+    act(() => socket().onopen?.())
+    report([], 'ready', NO_ENTRY)
+    report(darts)
+  }
 }
