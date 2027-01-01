@@ -64,13 +64,38 @@ Event protocol (all messages are JSON objects with a "type" field):
                                         now show another one
   referee_update with rumble_id instead of match_id for the Rumble
   {"type": "pong"}
+
+  Client → Server (camera channel)
+  --------------------------------
+  {"type": "entry", "client": <uuid>, "opened": <bool>, "game", "leg", "visit"}
+                                      — the client enters this visit; opened: it gets
+                                        the darts from now on. false: it reconnected or
+                                        goes on with another visit
+                                      — game: "match:12", "rumble:3", "quickmatch:<id>";
+                                        visit: number of recorded visits of the leg
+  {"type": "remove", "dart": <id>}    — the dart was deleted, e.g. a false alarm
+  {"type": "board_empty"}             — button "Board ist leer"
+
+  Server → Client (camera channel)
+  --------------------------------
+  {"type": "camera", "data": {state, game, leg, visit,
+                              darts: [{id, field, sure, neighbours}]}}
+                                      — on connect and after every change; the newest
+                                        one counts, others may be missing
+                                      — state: as in GET /camera/status, or "elsewhere"
+                                        if another client gets the darts
+                                      — game, leg, visit: the entry of the darts; null
+                                        without an entry message and for "elsewhere"
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from contextlib import suppress
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -78,7 +103,15 @@ from app.models.match import MatchStatus
 from app.models.rumble import Rumble
 from app.repositories.match_repo import get_match_by_id
 from app.repositories.tournament_repo import get_tournament_by_id
+from app.schemas.camera import (
+    BoardEmptyMessage,
+    EntryMessage,
+    PingMessage,
+    RemoveMessage,
+    camera_message,
+)
 from app.schemas.referee import PendingBullThrow
+from app.services.camera import camera
 from app.services.referee import pending_bull_throws
 from app.websocket import manager
 
@@ -242,3 +275,54 @@ async def ws_tournament(
         )
     finally:
         manager.disconnect_tournament(tournament_id, websocket)
+
+
+# ---------------------------------------------------------------------------
+# WS /ws/camera
+# ---------------------------------------------------------------------------
+
+
+@router.websocket("/ws/camera")
+async def ws_camera(websocket: WebSocket) -> None:
+    """Darts of the cameras for the device that enters the visits."""
+    await websocket.accept()
+    client: str | None = None  # known after the first entry message
+
+    async def send_news() -> None:
+        # In a task of its own: a slow client misses messages and delays nobody
+        with suppress(WebSocketDisconnect, RuntimeError):  # already closed
+            while True:
+                await news.wait()
+                news.clear()
+                data = camera.entry_view(client)
+                await websocket.send_json({"type": "camera", "data": data})
+
+    with camera.connect() as news:
+        sender = asyncio.create_task(send_news())
+        try:
+            while True:
+                received = await websocket.receive()
+                if received["type"] == "websocket.disconnect":
+                    break
+                text = received.get("text") or received.get("bytes") or ""
+                try:
+                    message = camera_message.validate_json(text, strict=True)
+                except ValidationError:
+                    logger.warning("not a message for the camera: %.200r", text)
+                    continue
+                match message:
+                    case EntryMessage():
+                        client = message.client
+                        camera.enter(**message.model_dump(exclude={"type"}))
+                    case RemoveMessage() if camera.is_owner(client):
+                        camera.remove_dart(message.dart)
+                    case BoardEmptyMessage() if camera.is_owner(client):
+                        camera.report_empty_board()
+                    case PingMessage():
+                        await websocket.send_json({"type": "pong"})
+        except WebSocketDisconnect:
+            pass
+        except Exception:
+            logger.exception("Unexpected error in ws_camera handler")
+        finally:
+            sender.cancel()
