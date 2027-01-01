@@ -18,6 +18,7 @@ from app.routers import (
     mobile,
     players,
     quickmatch,
+    quickmatch_live,
     referee,
     rumble,
     throw_profiles,
@@ -83,6 +84,7 @@ app.include_router(throw_profiles.router)
 app.include_router(referee.router)
 app.include_router(rumble.router)
 app.include_router(quickmatch.router)
+app.include_router(quickmatch_live.router)
 app.include_router(camera.router)
 
 
